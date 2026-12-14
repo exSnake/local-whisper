@@ -200,6 +200,11 @@ final class HotkeyManager: @unchecked Sendable {
         
         switch type {
         case .keyDown:
+            // A repeat only belongs to the hotkey if its fresh press was claimed
+            if currentKeyCode == keyCode && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                return hotkeyKeyHeld
+            }
+
             // Check if this is our hotkey
             if currentKeyCode == keyCode && hasRequiredModifiers {
                 hotkeyKeyHeld = true
@@ -214,11 +219,7 @@ final class HotkeyManager: @unchecked Sendable {
                 return true // Always consume the event to prevent character input
             }
             
-            if currentKeyCode == keyCode && hotkeyKeyHeld {
-                // Modifiers were released first: swallow the auto-repeats of the held key
-                if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-                    return true
-                }
+            if currentKeyCode == keyCode {
                 hotkeyKeyHeld = false
             }
             
