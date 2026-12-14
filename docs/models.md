@@ -7,9 +7,9 @@ LocalWhisper uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), which p
 | Model | Parameters | Disk Size | Speed Factor* | WER** | Memory | Best For |
 |-------|------------|-----------|---------------|-------|--------|----------|
 | `tiny` | 39M | ~75MB | ~180x | ~17% | ~1GB | Quick tests |
-| `base` | 74M | ~140MB | ~111x | ~15% | ~1GB | **Default, good balance** |
+| `base` | 74M | ~140MB | ~111x | ~15% | ~1GB | Good balance |
 | `small` | 244M | ~460MB | ~35x | ~13% | ~2GB | Better accuracy |
-| `medium` | 769M | ~1.5GB | ~15x | ~11% | ~4-5GB | High accuracy |
+| `medium` | 769M | ~1.5GB | ~15x | ~11% | ~4-5GB | **Default**, high accuracy |
 | `large-v3` | 1550M | ~3GB | ~8x | ~8% | ~6-7GB | Maximum accuracy |
 | `large-v3_turbo` | 809M | ~1.6GB | ~25x | ~9% | ~4GB | **Fast + accurate** |
 
