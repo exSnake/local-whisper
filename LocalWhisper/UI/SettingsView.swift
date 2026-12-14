@@ -160,6 +160,12 @@ struct ModelSettingsView: View {
                     .padding()
                     .background(Color(nsColor: .controlBackgroundColor))
                     .cornerRadius(12)
+                    
+                    Toggle("Show on-screen indicator", isOn: $appState.showOverlayIndicator)
+                        .toggleStyle(.switch)
+                        .padding()
+                        .background(Color(nsColor: .controlBackgroundColor))
+                        .cornerRadius(12)
                 }
                 
                 // Text Injection
