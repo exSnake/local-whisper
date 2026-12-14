@@ -4,8 +4,8 @@ import AppKit
 enum OverlayMetrics {
     /// Transparent margin around the pill that holds its shadow and widens the hover target.
     static let shadowPadding: CGFloat = 10
-    /// Distance between the pill and the edge of the screen's visible frame.
-    static let edgeInset: CGFloat = 8
+    /// Distance between the pill and the edge of the screen's visible frame, wider than the shadow so the window stays on one display.
+    static let edgeInset: CGFloat = shadowPadding + 2
     /// Pointer travel that turns a press into a drag.
     static let dragThreshold: CGFloat = 4
     static let transitionDuration: TimeInterval = 0.18
