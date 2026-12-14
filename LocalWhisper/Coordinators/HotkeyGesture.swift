@@ -42,23 +42,24 @@ struct HotkeyGesture {
         return nil
     }
     
-    /// The hotkey went down.
-    mutating func press(at time: TimeInterval) -> Action? {
+    /// The hotkey went down. Returns the actions to carry out, in order.
+    ///
+    /// A press after the double-tap window has passed is a new first press even if
+    /// `tick(at:)` has not been called yet: the old tap expires first.
+    mutating func press(at time: TimeInterval) -> [Action] {
+        let expired = tick(at: time)
         switch phase {
         case .idle, .awaitingRelease:
             phase = .holding(since: time)
-            return .start
-        case .awaitingSecondTap(let until) where time <= until:
-            phase = .latching
-            return nil
+            return [expired, .start].compactMap { $0 }
         case .awaitingSecondTap:
-            phase = .awaitingRelease
-            return .cancel
+            phase = .latching
+            return []
         case .latched:
             phase = .awaitingRelease
-            return .stopAndTranscribe
+            return [.stopAndTranscribe]
         case .holding, .latching:
-            return nil
+            return []
         }
     }
     
