@@ -40,6 +40,8 @@ final class HotkeyManager: @unchecked Sendable {
     /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
     /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
     private var fnKeyHeld = false
+    /// Set while a new shortcut is being recorded.
+    private var isCapturing = false
     
     private init() {}
     
@@ -129,6 +131,7 @@ final class HotkeyManager: @unchecked Sendable {
     }
     
     private func handleFnKeyEvent(_ event: NSEvent) {
+        guard !isCapturing else { return }
         let fnPressed = event.modifierFlags.contains(.function)
         
         // Only check Fn flag - the Globe key sets the .function modifier
@@ -190,6 +193,34 @@ final class HotkeyManager: @unchecked Sendable {
         print("[HotkeyManager] Stopped monitoring")
     }
     
+    /// Stop acting on the hotkey while a new shortcut is being recorded: no event is consumed
+    /// and no callback fires, so the recorder sees every key. A hotkey held at this moment is cancelled.
+    func beginShortcutCapture() {
+        guard !isCapturing else { return }
+        isCapturing = true
+        hotkeyKeyHeld = false
+        modifierChordBlocked = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        if isKeyDown {
+            isKeyDown = false
+            DispatchQueue.main.async { [weak self] in
+                self?.onCancel?()
+            }
+        }
+    }
+    
+    /// Act on the hotkey again after `beginShortcutCapture()`.
+    func endShortcutCapture() {
+        guard isCapturing else { return }
+        isCapturing = false
+        hotkeyKeyHeld = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        // Modifiers still down belong to the shortcut just recorded, so they must not start one.
+        modifierChordBlocked = !CGEventSource.flagsState(.combinedSessionState).intersection(Self.chordModifiers).isEmpty
+    }
+    
     /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
     fileprivate func resetHeldState() {
         hotkeyKeyHeld = false
@@ -205,6 +236,7 @@ final class HotkeyManager: @unchecked Sendable {
     
     /// Handle keyboard event
     fileprivate func handleEvent(_ event: CGEvent) -> Bool {
+        guard !isCapturing else { return false }
         let type = event.type
         let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let currentFlags = event.flags
