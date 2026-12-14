@@ -72,7 +72,7 @@ final class OverlayController {
     private func show() {
         let panel = self.panel ?? makePanel()
         self.panel = panel
-        applyLayout(animated: false)
+        applyLayout(animated: false, isEnabled: true)
         panel.orderFrontRegardless()
     }
     
@@ -187,9 +187,10 @@ final class OverlayController {
     
     /// Fit the window to the pill. When the pill shrinks, the window keeps the larger frame
     /// until the pill's own transition has finished, so the transition is not clipped.
-    private func applyLayout(animated: Bool) {
+    /// `isEnabled` overrides the stored setting, for callers that run before the setting has changed.
+    private func applyLayout(animated: Bool, isEnabled: Bool? = nil) {
         discardStaleDrag()
-        guard let panel, panel.isVisible || appState.showOverlayIndicator, drag == nil,
+        guard let panel, panel.isVisible || (isEnabled ?? appState.showOverlayIndicator), drag == nil,
               let target = targetFrame() else { return }
         
         layoutGeneration += 1
