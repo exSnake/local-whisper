@@ -538,6 +538,10 @@ private func hotkeyCallback(
         return Unmanaged.passUnretained(event)
     }
     
+    if event.getIntegerValueField(.eventSourceUserData) == TextInjectionService.syntheticEventTag {
+        return Unmanaged.passUnretained(event)
+    }
+    
     let manager = Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue()
     
     if manager.handleEvent(event) {

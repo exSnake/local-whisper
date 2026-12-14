@@ -8,6 +8,9 @@ private let injectionLogger = Logger(subsystem: "com.localwispr.app", category: 
 /// Injects transcribed text into the currently focused application
 actor TextInjectionService {
     
+    /// Stored in `.eventSourceUserData` of every event this service posts, so the hotkey tap can tell them from the user's keys.
+    static let syntheticEventTag: Int64 = 0x4C57_5350
+    
     /// Character to keycode mapping for US keyboard layout.
     /// Maps each character to (virtual keycode, needsShift modifier).
     private let charToKeyCode: [Character: (keyCode: UInt16, shift: Bool)] = [
@@ -120,9 +123,9 @@ actor TextInjectionService {
         keyUp.flags = .maskCommand
         
         // Post events to HID tap (works with accessibility permission)
-        keyDown.post(tap: .cghidEventTap)
+        post(keyDown)
         usleep(5000) // 5ms delay between key down and up
-        keyUp.post(tap: .cghidEventTap)
+        post(keyUp)
         
         injectionLogger.info("Cmd+V keystroke posted")
     }
@@ -160,13 +163,19 @@ actor TextInjectionService {
             }
             
             // Post events to HID tap
-            keyDown.post(tap: .cghidEventTap)
+            post(keyDown)
             usleep(2000) // 2ms between key down and up
-            keyUp.post(tap: .cghidEventTap)
+            post(keyUp)
             usleep(2000) // 2ms between characters
         }
         
         injectionLogger.info("Simulated \(text.count) keypresses")
+    }
+    
+    /// Tag `event` as synthetic and post it at the HID tap.
+    private func post(_ event: CGEvent) {
+        event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
+        event.post(tap: .cghidEventTap)
     }
 }
 
