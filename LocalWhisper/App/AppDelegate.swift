@@ -9,6 +9,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var appState: AppState { AppState.shared }
     private let hotkeyManager = HotkeyManager.shared
     private var cancellables = Set<AnyCancellable>()
+    private var overlayController: OverlayController?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon - menu bar only app
@@ -17,6 +18,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupMenuBar()
         setupGlobalShortcut()
         setupStateObserver()
+        
+        overlayController = OverlayController(appState: appState)
+        overlayController?.start()
         
         Task {
             await initializeServices()
