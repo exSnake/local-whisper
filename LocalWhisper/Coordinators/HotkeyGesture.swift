@@ -4,7 +4,9 @@ import Foundation
 ///
 /// - Hold: the press starts recording, the release stops and transcribes.
 /// - Double-tap: two quick presses keep recording after the keys are released,
-///   and the next press stops and transcribes.
+///   and the next press stops and transcribes. For a modifier-only shortcut that press
+///   only arms the stop: a clean release transcribes, while another key or modifier
+///   pressed meanwhile (reported through `interrupt()`) cancels.
 /// - A single quick tap that is not followed by a second one cancels the recording.
 ///
 /// Recording starts on the first press, so holding has no added latency. Times are
@@ -30,6 +32,7 @@ struct HotkeyGesture {
         case latching
         case latched
         case awaitingRelease
+        case awaitingStopRelease
     }
     
     private var phase = Phase.idle
@@ -43,10 +46,11 @@ struct HotkeyGesture {
     }
     
     /// The hotkey went down. Returns the actions to carry out, in order.
+    /// `modifierOnly` tells whether the shortcut is made only of modifiers.
     ///
     /// A press after the double-tap window has passed is a new first press even if
     /// `tick(at:)` has not been called yet: the old tap expires first.
-    mutating func press(at time: TimeInterval) -> [Action] {
+    mutating func press(at time: TimeInterval, modifierOnly: Bool = false) -> [Action] {
         let expired = tick(at: time)
         switch phase {
         case .idle, .awaitingRelease:
@@ -55,10 +59,13 @@ struct HotkeyGesture {
         case .awaitingSecondTap:
             phase = .latching
             return []
+        case .latched where modifierOnly:
+            phase = .awaitingStopRelease
+            return []
         case .latched:
             phase = .awaitingRelease
             return [.stopAndTranscribe]
-        case .holding, .latching:
+        case .holding, .latching, .awaitingStopRelease:
             return []
         }
     }
@@ -78,6 +85,9 @@ struct HotkeyGesture {
         case .awaitingRelease:
             phase = .idle
             return nil
+        case .awaitingStopRelease:
+            phase = .idle
+            return .stopAndTranscribe
         case .idle, .awaitingSecondTap, .latched:
             return nil
         }
@@ -86,7 +96,7 @@ struct HotkeyGesture {
     /// The held hotkey turned out to be part of another shortcut. No release follows.
     mutating func interrupt() -> Action? {
         switch phase {
-        case .holding, .awaitingSecondTap, .latching:
+        case .holding, .awaitingSecondTap, .latching, .awaitingStopRelease:
             phase = .idle
             return .cancel
         case .awaitingRelease:

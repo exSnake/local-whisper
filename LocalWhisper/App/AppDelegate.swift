@@ -200,9 +200,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         gestures.start()
         hotkeyGestures = gestures
         
-        hotkeyManager.onKeyDown = { [weak gestures] in
+        hotkeyManager.onKeyDown = { [weak gestures, hotkeyManager] in
             Task { @MainActor in
-                gestures?.hotkeyPressed()
+                gestures?.hotkeyPressed(modifierOnly: hotkeyManager.keyCode == nil)
             }
         }
         
