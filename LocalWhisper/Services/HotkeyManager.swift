@@ -440,11 +440,11 @@ private func hotkeyCallback(
         if let userInfo = userInfo {
             Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue().resetHeldState()
         }
-        return Unmanaged.passRetained(event)
+        return Unmanaged.passUnretained(event)
     }
     
     guard let userInfo = userInfo else {
-        return Unmanaged.passRetained(event)
+        return Unmanaged.passUnretained(event)
     }
     
     let manager = Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue()
@@ -453,5 +453,5 @@ private func hotkeyCallback(
         return nil // Consume the event
     }
     
-    return Unmanaged.passRetained(event)
+    return Unmanaged.passUnretained(event)
 }
