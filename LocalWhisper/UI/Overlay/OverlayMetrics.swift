@@ -12,13 +12,13 @@ enum OverlayMetrics {
     static let fontSize: CGFloat = 12
     static var errorDisplayFont: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     
-    static let idleOpacity: Double = 0.35
+    static let idleOpacity: Double = 0.85
     static let contentPadding: CGFloat = 12
     static let closeButtonSize: CGFloat = 18
     static let barCount = 8
     
-    private static let idleLength: CGFloat = 36
-    private static let idleThickness: CGFloat = 10
+    private static let idleLength: CGFloat = 44
+    private static let idleThickness: CGFloat = 12
     private static let hoverLength: CGFloat = 96
     private static let hoverThickness: CGFloat = 28
     private static let activeThickness: CGFloat = 32
