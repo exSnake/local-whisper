@@ -77,7 +77,7 @@ struct OverlayPillView: View {
             Capsule()
                 .fill(isError ? Self.errorTint : Self.tint)
             Capsule()
-                .strokeBorder(isError ? Self.errorStroke : Color.white.opacity(0.16), lineWidth: 0.5)
+                .strokeBorder(isError ? Self.errorStroke : Color.white.opacity(isDimmed ? 0.55 : 0.16), lineWidth: isDimmed ? 1 : 0.5)
             Capsule()
                 .stroke(Color.black.opacity(0.35), lineWidth: 0.5)
         }
