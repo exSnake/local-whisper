@@ -37,6 +37,9 @@ final class HotkeyManager: @unchecked Sendable {
     private var hotkeyKeyHeld = false
     /// Set when the held modifiers are part of another shortcut, until every modifier is released.
     private var modifierChordBlocked = false
+    /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
+    /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
+    private var fnKeyHeld = false
     
     private init() {}
     
@@ -183,6 +186,7 @@ final class HotkeyManager: @unchecked Sendable {
         isKeyDown = false
         hotkeyKeyHeld = false
         modifierChordBlocked = false
+        fnKeyHeld = false
         print("[HotkeyManager] Stopped monitoring")
     }
     
@@ -190,6 +194,7 @@ final class HotkeyManager: @unchecked Sendable {
     fileprivate func resetHeldState() {
         hotkeyKeyHeld = false
         modifierChordBlocked = false
+        fnKeyHeld = false
         if isKeyDown {
             isKeyDown = false
             DispatchQueue.main.async { [weak self] in
@@ -208,6 +213,10 @@ final class HotkeyManager: @unchecked Sendable {
         // The Globe key on newer Macs can be key code 179 or triggered via Fn (63)
         if currentKeyCode == 63 || currentKeyCode == 179 || currentFlags.contains(.maskSecondaryFn) {
             NSLog("[HotkeyManager] Fn/Globe key detected - keyCode: %d, flags: %llu", currentKeyCode, currentFlags.rawValue)
+        }
+        
+        if type == .flagsChanged {
+            trackFnKey(keyCode: currentKeyCode, flags: currentFlags)
         }
         
         guard let keyCode else {
@@ -301,9 +310,23 @@ final class HotkeyManager: @unchecked Sendable {
         return false // Don't consume the event
     }
     
+    /// Follow the physical Fn/Globe key from a flagsChanged event.
+    private func trackFnKey(keyCode: UInt16, flags: CGEventFlags) {
+        let hasFn = flags.contains(.maskSecondaryFn)
+        if keyCode == 63 || keyCode == 179 {
+            fnKeyHeld = hasFn
+        } else if !hasFn {
+            fnKeyHeld = false
+        }
+    }
+    
     /// Track a modifier-only shortcut. Its events are never consumed, so other apps still see the modifiers.
+    /// A held Fn/Globe key counts as an extra modifier.
     private func handleModifierChord(type: CGEventType, flags: CGEventFlags) {
-        let held = flags.intersection(Self.chordModifiers)
+        var held = flags.intersection(Self.chordModifiers)
+        if fnKeyHeld {
+            held.insert(.maskSecondaryFn)
+        }
         let required = modifiers.intersection(Self.chordModifiers)
         
         switch type {
