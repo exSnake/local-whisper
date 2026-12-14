@@ -66,12 +66,14 @@ actor TextInjectionService {
         "`": (50, false), "~": (50, true),
     ]
     
-    /// Inject text - copies to clipboard and auto-pastes, or simulates keypresses
+    /// Inject text - copies to clipboard and auto-pastes, or simulates keypresses.
+    /// Stops with `CancellationError` as soon as the calling task is cancelled; a key already pressed is always released.
     func injectText(_ text: String, useClipboardFallback: Bool = true, useSimulateKeypresses: Bool = false) async throws {
+        try Task.checkCancellation()
         injectionLogger.info("Injecting text (\(useSimulateKeypresses ? "keypresses" : "paste")): \(text.prefix(50))...")
         
         if useSimulateKeypresses {
-            simulateKeypresses(text)
+            try simulateKeypresses(text)
         } else {
             // Step 1: Copy to clipboard
             copyToClipboard(text)
@@ -81,6 +83,7 @@ actor TextInjectionService {
             try await Task.sleep(nanoseconds: 100_000_000) // 100ms
             
             // Step 3: Simulate Cmd+V to paste
+            try Task.checkCancellation()
             simulatePaste()
             injectionLogger.info("Paste command sent")
         }
@@ -126,10 +129,12 @@ actor TextInjectionService {
     
     /// Simulate typing each character individually via CGEvent keypresses.
     /// This mode works with apps that don't handle Cmd+V properly (e.g., Emacs, terminals).
-    private func simulateKeypresses(_ text: String) {
+    /// Throws `CancellationError` before the next character once the calling task is cancelled.
+    private func simulateKeypresses(_ text: String) throws {
         let source = CGEventSource(stateID: .combinedSessionState)
         
         for char in text {
+            try Task.checkCancellation()
             guard let (keyCode, needsShift) = charToKeyCode[char] else {
                 injectionLogger.warning("Unsupported character for keypress simulation: \(char)")
                 // Skip characters we don't have a mapping for
