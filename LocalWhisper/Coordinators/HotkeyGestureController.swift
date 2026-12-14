@@ -10,6 +10,8 @@ final class HotkeyGestureController {
     private let now: () -> TimeInterval
     private var gesture = HotkeyGesture()
     private var deadlineWork: DispatchWorkItem?
+    /// Action sequences from `perform` still running on the coordinator.
+    private var actionsInFlight = 0
     private var cancellables = Set<AnyCancellable>()
     
     /// `now` must be monotonic and in seconds.
@@ -29,9 +31,10 @@ final class HotkeyGestureController {
     }
     
     /// The hotkey went down. Ignored while a transcription is running.
-    func hotkeyPressed() {
+    /// `modifierOnly` tells whether the shortcut is made only of modifiers.
+    func hotkeyPressed(modifierOnly: Bool) {
         guard appState.transcriptionState != .transcribing else { return }
-        perform(gesture.press(at: now()))
+        perform(gesture.press(at: now(), modifierOnly: modifierOnly))
     }
     
     /// The hotkey went up.
@@ -45,6 +48,8 @@ final class HotkeyGestureController {
     }
     
     private func transcriptionStateChanged(to state: TranscriptionState) {
+        // The gesture already accounts for the states its own actions produce.
+        guard actionsInFlight == 0 else { return }
         if state == .recording {
             gesture.adoptRunningRecording()
         } else {
@@ -63,7 +68,9 @@ final class HotkeyGestureController {
         guard !actions.isEmpty else { return }
         
         let coordinator = appState.coordinator
+        actionsInFlight += 1
         Task {
+            defer { actionsInFlight -= 1 }
             for action in actions {
                 switch action {
                 case .start:
