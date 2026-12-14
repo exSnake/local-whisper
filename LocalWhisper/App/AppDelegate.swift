@@ -31,11 +31,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupMenuBar() {
-        // Create status item with variable length to fit icon + dot
+        // Create status item with variable length to fit the icon
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
-            button.image = createStatusIcon(dotColor: .yellow) // Yellow = loading
+            button.image = MenuBarGlyph.templateImage()
+            button.contentTintColor = .systemYellow // Yellow = loading
             button.action = #selector(togglePopover)
             button.target = self
         }
@@ -83,64 +84,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
     }
     
-    /// Update status bar icon based on current state
+    /// Update the menu bar glyph tint based on current state; idle with a loaded model uses the system tint
     private func updateStatusIcon() {
-        let dotColor: NSColor
+        let tint: NSColor?
         
         switch appState.transcriptionState {
         case .recording:
-            dotColor = .systemRed
+            tint = .systemRed
         case .transcribing:
-            dotColor = .systemBlue
+            tint = .systemBlue
         case .idle:
-            dotColor = appState.isModelLoaded ? .systemGreen : .systemYellow
+            tint = appState.isModelLoaded ? nil : .systemYellow
         case .error:
-            dotColor = .systemOrange
+            tint = .systemOrange
         }
         
-        statusItem.button?.image = createStatusIcon(dotColor: dotColor)
-    }
-    
-    /// Create a menu bar icon with a microphone emoji and colored status dot
-    private func createStatusIcon(dotColor: NSColor) -> NSImage {
-        let size = NSSize(width: 28, height: 22)
-        let image = NSImage(size: size, flipped: false) { rect in
-            // Draw studio microphone emoji
-            let emoji = "🎙️"
-            let font = NSFont.systemFont(ofSize: 14)
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: font
-            ]
-            let emojiSize = emoji.size(withAttributes: attributes)
-            let emojiPoint = NSPoint(
-                x: 2,
-                y: (rect.height - emojiSize.height) / 2
-            )
-            emoji.draw(at: emojiPoint, withAttributes: attributes)
-            
-            // Draw colored status dot in bottom-right corner
-            let dotSize: CGFloat = 6
-            let dotRect = NSRect(
-                x: rect.width - dotSize - 2,
-                y: 2,
-                width: dotSize,
-                height: dotSize
-            )
-            
-            dotColor.setFill()
-            let dotPath = NSBezierPath(ovalIn: dotRect)
-            dotPath.fill()
-            
-            // Add subtle border to dot for visibility
-            NSColor.black.withAlphaComponent(0.3).setStroke()
-            dotPath.lineWidth = 0.5
-            dotPath.stroke()
-            
-            return true
-        }
-        
-        image.isTemplate = false // Don't use template mode so colors show
-        return image
+        statusItem.button?.contentTintColor = tint
     }
     
     @objc private func togglePopover() {
