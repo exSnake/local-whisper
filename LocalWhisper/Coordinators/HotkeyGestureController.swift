@@ -54,17 +54,26 @@ final class HotkeyGestureController {
     }
     
     private func perform(_ action: HotkeyGesture.Action?) {
+        perform(action.map { [$0] } ?? [])
+    }
+    
+    /// Carry out `actions` one after the other, each waiting for the previous one to finish.
+    private func perform(_ actions: [HotkeyGesture.Action]) {
         scheduleDeadline()
-        guard let action else { return }
+        guard !actions.isEmpty else { return }
         
         let coordinator = appState.coordinator
-        switch action {
-        case .start:
-            Task { await coordinator.startRecordingIfIdle() }
-        case .stopAndTranscribe:
-            Task { await coordinator.stopRecordingAndTranscribe() }
-        case .cancel:
-            Task { await coordinator.cancel() }
+        Task {
+            for action in actions {
+                switch action {
+                case .start:
+                    await coordinator.startRecordingIfIdle()
+                case .stopAndTranscribe:
+                    await coordinator.stopRecordingAndTranscribe()
+                case .cancel:
+                    await coordinator.cancel()
+                }
+            }
         }
     }
     

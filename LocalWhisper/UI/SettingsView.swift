@@ -604,6 +604,10 @@ struct ShortcutRecorderField: NSViewRepresentable {
         return view
     }
     
+    static func dismantleNSView(_ nsView: ShortcutRecorderNSView, coordinator: ()) {
+        nsView.stopMonitoring()
+    }
+    
     func updateNSView(_ nsView: ShortcutRecorderNSView, context: Context) {
         if isRecording {
             // Ensure the view becomes first responder and starts monitoring
@@ -619,10 +623,12 @@ struct ShortcutRecorderField: NSViewRepresentable {
 
 /// Records a shortcut: a key with modifiers, or two or more modifiers pressed and released
 /// together without a key. A `nil` key code in `onShortcutRecorded` means modifier-only.
+/// While monitoring, `HotkeyManager` is in capture mode; closing the window cancels the recording.
 class ShortcutRecorderNSView: NSView {
     var onShortcutRecorded: ((UInt16?, CGEventFlags) -> Void)?
     var onCancel: (() -> Void)?
     nonisolated(unsafe) private var eventMonitor: Any?
+    nonisolated(unsafe) private var windowCloseObserver: NSObjectProtocol?
     /// Every modifier held since the last moment no modifier was down.
     private var heldChord: CGEventFlags = []
     private var keyPressedDuringChord = false
@@ -665,6 +671,7 @@ class ShortcutRecorderNSView: NSView {
         
         heldChord = []
         keyPressedDuringChord = false
+        HotkeyManager.shared.beginShortcutCapture()
         
         // Use local event monitor to capture key events
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
@@ -739,11 +746,42 @@ class ShortcutRecorderNSView: NSView {
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil
+            HotkeyManager.shared.endShortcutCapture()
+        }
+    }
+    
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let observer = windowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+            windowCloseObserver = nil
+        }
+        if newWindow == nil {
+            stopMonitoring()
+        }
+    }
+    
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.eventMonitor != nil else { return }
+                self.stopMonitoring()
+                self.onCancel?()
+            }
         }
     }
     
     deinit {
         stopMonitoring()
+        if let observer = windowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
     
     override func keyDown(with event: NSEvent) {

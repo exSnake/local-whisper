@@ -193,7 +193,9 @@ final class TranscriptionCoordinator: ObservableObject {
         }
         
         if isStarting {
-            pendingAction = .stop
+            if pendingAction != .cancel {
+                pendingAction = .stop
+            }
             return
         }
         

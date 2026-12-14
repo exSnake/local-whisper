@@ -37,6 +37,11 @@ final class HotkeyManager: @unchecked Sendable {
     private var hotkeyKeyHeld = false
     /// Set when the held modifiers are part of another shortcut, until every modifier is released.
     private var modifierChordBlocked = false
+    /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
+    /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
+    private var fnKeyHeld = false
+    /// Set while a new shortcut is being recorded.
+    private var isCapturing = false
     
     private init() {}
     
@@ -126,6 +131,7 @@ final class HotkeyManager: @unchecked Sendable {
     }
     
     private func handleFnKeyEvent(_ event: NSEvent) {
+        guard !isCapturing else { return }
         let fnPressed = event.modifierFlags.contains(.function)
         
         // Only check Fn flag - the Globe key sets the .function modifier
@@ -183,13 +189,43 @@ final class HotkeyManager: @unchecked Sendable {
         isKeyDown = false
         hotkeyKeyHeld = false
         modifierChordBlocked = false
+        fnKeyHeld = false
         print("[HotkeyManager] Stopped monitoring")
+    }
+    
+    /// Stop acting on the hotkey while a new shortcut is being recorded: no event is consumed
+    /// and no callback fires, so the recorder sees every key. A hotkey held at this moment is cancelled.
+    func beginShortcutCapture() {
+        guard !isCapturing else { return }
+        isCapturing = true
+        hotkeyKeyHeld = false
+        modifierChordBlocked = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        if isKeyDown {
+            isKeyDown = false
+            DispatchQueue.main.async { [weak self] in
+                self?.onCancel?()
+            }
+        }
+    }
+    
+    /// Act on the hotkey again after `beginShortcutCapture()`.
+    func endShortcutCapture() {
+        guard isCapturing else { return }
+        isCapturing = false
+        hotkeyKeyHeld = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        // Modifiers still down belong to the shortcut just recorded, so they must not start one.
+        modifierChordBlocked = !CGEventSource.flagsState(.combinedSessionState).intersection(Self.chordModifiers).isEmpty
     }
     
     /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
     fileprivate func resetHeldState() {
         hotkeyKeyHeld = false
         modifierChordBlocked = false
+        fnKeyHeld = false
         if isKeyDown {
             isKeyDown = false
             DispatchQueue.main.async { [weak self] in
@@ -200,6 +236,7 @@ final class HotkeyManager: @unchecked Sendable {
     
     /// Handle keyboard event
     fileprivate func handleEvent(_ event: CGEvent) -> Bool {
+        guard !isCapturing else { return false }
         let type = event.type
         let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let currentFlags = event.flags
@@ -208,6 +245,10 @@ final class HotkeyManager: @unchecked Sendable {
         // The Globe key on newer Macs can be key code 179 or triggered via Fn (63)
         if currentKeyCode == 63 || currentKeyCode == 179 || currentFlags.contains(.maskSecondaryFn) {
             NSLog("[HotkeyManager] Fn/Globe key detected - keyCode: %d, flags: %llu", currentKeyCode, currentFlags.rawValue)
+        }
+        
+        if type == .flagsChanged {
+            trackFnKey(keyCode: currentKeyCode, flags: currentFlags)
         }
         
         guard let keyCode else {
@@ -220,6 +261,11 @@ final class HotkeyManager: @unchecked Sendable {
         
         switch type {
         case .keyDown:
+            // A repeat only belongs to the hotkey if its fresh press was claimed
+            if currentKeyCode == keyCode && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                return hotkeyKeyHeld
+            }
+
             // Check if this is our hotkey
             if currentKeyCode == keyCode && hasRequiredModifiers {
                 hotkeyKeyHeld = true
@@ -234,11 +280,7 @@ final class HotkeyManager: @unchecked Sendable {
                 return true // Always consume the event to prevent character input
             }
             
-            if currentKeyCode == keyCode && hotkeyKeyHeld {
-                // Modifiers were released first: swallow the auto-repeats of the held key
-                if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-                    return true
-                }
+            if currentKeyCode == keyCode {
                 hotkeyKeyHeld = false
             }
             
@@ -300,9 +342,23 @@ final class HotkeyManager: @unchecked Sendable {
         return false // Don't consume the event
     }
     
+    /// Follow the physical Fn/Globe key from a flagsChanged event.
+    private func trackFnKey(keyCode: UInt16, flags: CGEventFlags) {
+        let hasFn = flags.contains(.maskSecondaryFn)
+        if keyCode == 63 || keyCode == 179 {
+            fnKeyHeld = hasFn
+        } else if !hasFn {
+            fnKeyHeld = false
+        }
+    }
+    
     /// Track a modifier-only shortcut. Its events are never consumed, so other apps still see the modifiers.
+    /// A held Fn/Globe key counts as an extra modifier.
     private func handleModifierChord(type: CGEventType, flags: CGEventFlags) {
-        let held = flags.intersection(Self.chordModifiers)
+        var held = flags.intersection(Self.chordModifiers)
+        if fnKeyHeld {
+            held.insert(.maskSecondaryFn)
+        }
         let required = modifiers.intersection(Self.chordModifiers)
         
         switch type {
@@ -534,6 +590,10 @@ private func hotkeyCallback(
     }
     
     guard let userInfo = userInfo else {
+        return Unmanaged.passUnretained(event)
+    }
+    
+    if event.getIntegerValueField(.eventSourceUserData) == TextInjectionService.syntheticEventTag {
         return Unmanaged.passUnretained(event)
     }
     
