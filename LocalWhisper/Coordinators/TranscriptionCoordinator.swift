@@ -41,16 +41,16 @@ final class TranscriptionCoordinator: ObservableObject {
         self.audioMuteService = audioMuteService
     }
     
-    /// Called when the hotkey is pressed: start recording, or stop the one already running
-    func handleHotkeyPressed() async {
-        logger.info("handleHotkeyPressed called")
-        await toggleRecording()
-    }
-    
-    /// Called when the hotkey is released: stop recording and transcribe
-    func handleHotkeyReleased() async {
-        logger.info("handleHotkeyReleased called")
-        await stopRecordingAndTranscribe()
+    /// Start recording when idle; ignored while recording or transcribing
+    func startRecordingIfIdle() async {
+        guard let appState = appState else { return }
+        
+        switch appState.transcriptionState {
+        case .idle, .error:
+            await startRecording()
+        case .recording, .transcribing:
+            logger.info("Already recording or transcribing, ignoring start")
+        }
     }
     
     /// Start recording when idle, stop and transcribe when recording; ignored while transcribing
@@ -184,7 +184,8 @@ final class TranscriptionCoordinator: ObservableObject {
         return action
     }
     
-    private func stopRecordingAndTranscribe() async {
+    /// Stop the current recording and transcribe it; ignored when not recording
+    func stopRecordingAndTranscribe() async {
         guard let appState = appState,
               let audioService = audioService else {
             logger.error("Missing dependencies in stopRecordingAndTranscribe")

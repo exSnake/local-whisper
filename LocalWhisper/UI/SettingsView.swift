@@ -442,7 +442,7 @@ struct ShortcutSettingsView: View {
                     .background(Color(nsColor: .controlBackgroundColor))
                     .cornerRadius(12)
                     
-                    Text("Hold to record, release to transcribe")
+                    Text("Hold to record, release to transcribe. Double-tap to record hands-free, press again to stop.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
