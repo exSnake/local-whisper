@@ -120,19 +120,6 @@ final class HotkeyManager: @unchecked Sendable {
         let otherModifiers: NSEvent.ModifierFlags = [.shift, .control, .option, .command]
         let hasOtherModifiers = !event.modifierFlags.intersection(otherModifiers).isEmpty
         
-        // Log for debugging
-        let logMsg = "[HotkeyManager] NSEvent flagsChanged: fn=\(fnPressed), other=\(hasOtherModifiers), keyCode=\(event.keyCode), flags=\(event.modifierFlags.rawValue)\n"
-        if let data = logMsg.data(using: .utf8) {
-            let fileURL = URL(fileURLWithPath: "/tmp/localwispr_fn.log")
-            if let handle = try? FileHandle(forWritingTo: fileURL) {
-                handle.seekToEndOfFile()
-                handle.write(data)
-                handle.closeFile()
-            } else {
-                try? data.write(to: fileURL)
-            }
-        }
-        
         // Detect Globe/Fn key press and release (only when no other modifiers)
         if fnPressed && !hasOtherModifiers && !fnKeyWasPressed {
             // Fn key just pressed alone
@@ -201,19 +188,6 @@ final class HotkeyManager: @unchecked Sendable {
         let type = event.type
         let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let currentFlags = event.flags
-        
-        // Debug: Log ALL events to verify the tap is working
-        let debugMsg = "Event: type=\(type.rawValue), keyCode=\(currentKeyCode), flags=\(currentFlags.rawValue)\n"
-        if let data = debugMsg.data(using: .utf8) {
-            let fileURL = URL(fileURLWithPath: "/tmp/localwispr_keys.log")
-            if let handle = try? FileHandle(forWritingTo: fileURL) {
-                handle.seekToEndOfFile()
-                handle.write(data)
-                handle.closeFile()
-            } else {
-                try? data.write(to: fileURL)
-            }
-        }
         
         // Debug: Log Fn/Globe key detection (key code 63 or 179)
         // The Globe key on newer Macs can be key code 179 or triggered via Fn (63)
