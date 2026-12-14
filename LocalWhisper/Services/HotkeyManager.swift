@@ -23,6 +23,7 @@ final class HotkeyManager: @unchecked Sendable {
     var onKeyUp: (() -> Void)?
     
     private var isKeyDown = false
+    private var hotkeyKeyHeld = false
     
     private init() {}
     
@@ -179,7 +180,20 @@ final class HotkeyManager: @unchecked Sendable {
         
         eventTap = nil
         runLoopSource = nil
+        isKeyDown = false
+        hotkeyKeyHeld = false
         print("[HotkeyManager] Stopped monitoring")
+    }
+    
+    /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
+    fileprivate func resetHeldState() {
+        hotkeyKeyHeld = false
+        if isKeyDown {
+            isKeyDown = false
+            DispatchQueue.main.async { [weak self] in
+                self?.onKeyUp?()
+            }
+        }
     }
     
     /// Handle keyboard event
@@ -214,6 +228,7 @@ final class HotkeyManager: @unchecked Sendable {
         case .keyDown:
             // Check if this is our hotkey
             if currentKeyCode == keyCode && hasRequiredModifiers {
+                hotkeyKeyHeld = true
                 if !isKeyDown {
                     hotkeyLogger.info("Hotkey DOWN detected!")
                     isKeyDown = true
@@ -225,9 +240,18 @@ final class HotkeyManager: @unchecked Sendable {
                 return true // Always consume the event to prevent character input
             }
             
+            if currentKeyCode == keyCode && hotkeyKeyHeld {
+                // Modifiers were released first: swallow the auto-repeats of the held key
+                if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+                    return true
+                }
+                hotkeyKeyHeld = false
+            }
+            
         case .keyUp:
-            // Check if this is our hotkey key (regardless of modifiers on release)
-            if currentKeyCode == keyCode {
+            // Only consume the release of a key whose press we consumed
+            if currentKeyCode == keyCode && hotkeyKeyHeld {
+                hotkeyKeyHeld = false
                 if isKeyDown {
                     hotkeyLogger.info("Hotkey UP detected!")
                     isKeyDown = false
@@ -438,6 +462,9 @@ private func hotkeyCallback(
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         if let tap = HotkeyManager.shared.eventTap {
             CGEvent.tapEnable(tap: tap, enable: true)
+        }
+        if let userInfo = userInfo {
+            Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue().resetHeldState()
         }
         return Unmanaged.passRetained(event)
     }
