@@ -10,6 +10,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeyManager = HotkeyManager.shared
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
+    private var hotkeyGestures: HotkeyGestureController?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon - menu bar only app
@@ -195,15 +196,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Load saved hotkey or use default (Cmd+Shift+Space)
         hotkeyManager.loadSavedHotkey()
         
-        hotkeyManager.onKeyDown = {
+        let gestures = HotkeyGestureController(appState: appState)
+        gestures.start()
+        hotkeyGestures = gestures
+        
+        hotkeyManager.onKeyDown = { [weak gestures, hotkeyManager] in
             Task { @MainActor in
-                await AppState.shared.coordinator.handleHotkeyPressed()
+                gestures?.hotkeyPressed(modifierOnly: hotkeyManager.keyCode == nil)
             }
         }
         
-        hotkeyManager.onKeyUp = {
+        hotkeyManager.onKeyUp = { [weak gestures] in
             Task { @MainActor in
-                await AppState.shared.coordinator.handleHotkeyReleased()
+                gestures?.hotkeyReleased()
+            }
+        }
+        
+        hotkeyManager.onCancel = { [weak gestures] in
+            Task { @MainActor in
+                gestures?.hotkeyInterrupted()
             }
         }
         
