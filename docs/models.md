@@ -1,84 +1,26 @@
 # Model Guide
 
-LocalWhisper uses [WhisperKit](https://github.com/argmaxinc/WhisperKit), which provides optimized CoreML models for Apple Silicon.
+LocalWhisper runs Whisper through [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift). Models are CoreML builds from [`argmaxinc/whisperkit-coreml`](https://huggingface.co/argmaxinc/whisperkit-coreml) on Hugging Face.
 
-## Available Models
+## Models in Settings
 
-| Model | Parameters | Disk Size | Speed Factor* | WER** | Memory | Best For |
-|-------|------------|-----------|---------------|-------|--------|----------|
-| `tiny` | 39M | ~75MB | ~180x | ~17% | ~1GB | Quick tests |
-| `base` | 74M | ~140MB | ~111x | ~15% | ~1GB | Good balance |
-| `small` | 244M | ~460MB | ~35x | ~13% | ~2GB | Better accuracy |
-| `medium` | 769M | ~1.5GB | ~15x | ~11% | ~4-5GB | **Default**, high accuracy |
-| `large-v3` | 1550M | ~3GB | ~8x | ~8% | ~6-7GB | Maximum accuracy |
-| `large-v3_turbo` | 809M | ~1.6GB | ~25x | ~9% | ~4GB | **Fast + accurate** |
+| Name in Settings | Model id | Download | Languages | When to pick it |
+|------------------|----------|----------|-----------|-----------------|
+| Whisper Large v3 Turbo | `openai_whisper-large-v3-v20240930_turbo_632MB` | 632 MB | Multilingual | Default. Short wait after each recording. |
+| Whisper Large v3 Turbo Full | `openai_whisper-large-v3-v20240930_turbo` | about 1.6 GB | Multilingual | Uncompressed Turbo, for setups that already downloaded it. |
+| Whisper Large v3 | `openai_whisper-large-v3-v20240930_626MB` | 626 MB | Multilingual | Highest accuracy at a compressed size. Slower than Turbo. |
+| Whisper Large v3 Full | `openai_whisper-large-v3-v20240930` | about 3 GB | Multilingual | Uncompressed Large v3, for Macs with plenty of memory. |
+| Whisper Small | `openai_whisper-small_216MB` | 216 MB | Multilingual | Macs with little memory, at lower accuracy. |
+| Whisper Medium | `openai_whisper-medium` | about 1.5 GB | Multilingual | Legacy entry for setups that already use it. |
 
-> \* **Speed Factor**: Seconds of audio processed per second of wall-clock time on M4 chip. Higher is faster.  
-> \*\* **WER**: Word Error Rate (lower is better). Based on [earnings22 dataset](https://huggingface.co/datasets/argmaxinc/earnings22-12hours).
+The sizes in the compressed ids are the download sizes published in the repository.
 
-## Real-World Latency
+If a model fails to load, LocalWhisper loads Whisper Large v3 Turbo instead. A saved selection of a model missing from this table, such as Distil Large v3 Turbo or Parakeet v3, is replaced by the default at launch.
 
-How long you'll wait after releasing the record button:
+## Changing models
 
-| Audio Length | tiny | base | small | medium | large-v3 | turbo |
-|--------------|------|------|-------|--------|----------|-------|
-| 5 seconds | 0.03s | 0.05s | 0.14s | 0.33s | 0.63s | 0.20s |
-| 15 seconds | 0.08s | 0.14s | 0.43s | 1.00s | 1.88s | 0.60s |
-| 30 seconds | 0.17s | 0.27s | 0.86s | 2.00s | 3.75s | 1.20s |
-| 60 seconds | 0.33s | 0.54s | 1.71s | 4.00s | 7.50s | 2.40s |
+1. Click the LocalWhisper icon in the menu bar.
+2. Open **Settings** and go to the **Model** tab.
+3. Select a model.
 
-*Measured on M4 Mac mini. M1/M2/M3 will be slightly slower.*
-
-## Which Model Should I Use?
-
-| Your Priority | Recommended Model | Why |
-|---------------|-------------------|-----|
-| 🚀 **Speed** (instant dictation) | `tiny` or `base` | Near-instant, good enough accuracy |
-| ⚖️ **Balanced** (general use) | `base` or `small` | Good accuracy, minimal latency |
-| 🎯 **Accuracy** (professional) | `large-v3_turbo` | Best speed/accuracy ratio |
-| 🏆 **Maximum quality** | `large-v3` | Lowest error rate, worth the wait |
-| 💾 **Low memory** (8GB Mac) | `tiny` or `base` | Fits comfortably in RAM |
-
-## Changing Models
-
-1. Click the LocalWhisper icon in the menu bar
-2. Click ⚙️ Settings (or the gear icon)
-3. Go to **Model** tab
-4. Select your preferred model
-
-The first time you select a model, it will be downloaded from HuggingFace (~30s to 5min depending on size and connection).
-
-## Why WhisperKit? (vs whisper.cpp)
-
-LocalWhisper uses **WhisperKit** instead of other Whisper implementations like **whisper.cpp**:
-
-| Aspect | WhisperKit | whisper.cpp |
-|--------|------------|-------------|
-| **Apple Silicon optimization** | ✅ Neural Engine via CoreML | ⚠️ Metal/CPU only |
-| **Hardware acceleration** | Neural Engine + GPU + CPU | GPU (Metal) + CPU |
-| **Swift integration** | Native Swift API | Requires C/FFI bridge |
-| **Model format** | CoreML (.mlmodelc) | GGML (.bin) |
-| **Quantization** | CoreML optimized | 4-bit, 8-bit options |
-| **Maintenance** | Active (Argmax) | Active (ggerganov) |
-
-**Bottom line**: On Apple Silicon, WhisperKit leverages the dedicated Neural Engine that whisper.cpp cannot access, resulting in better performance for most use cases.
-
-## Benchmarking
-
-Run the reference benchmark script:
-
-```bash
-swift benchmark_models.swift
-```
-
-For live benchmarking with your hardware, use the [WhisperKit CLI](https://github.com/argmaxinc/WhisperKit):
-
-```bash
-git clone https://github.com/argmaxinc/WhisperKit
-cd WhisperKit
-
-swift run whisperkit-cli transcribe \
-  --audio-path /path/to/audio.wav \
-  --model openai_whisper-base \
-  --verbose
-```
+The first selection of a model downloads it from Hugging Face. Later launches load it from the local cache.

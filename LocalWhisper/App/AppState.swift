@@ -117,7 +117,7 @@ final class AppState: ObservableObject {
     
     private init() {
         // Load settings from UserDefaults
-        self.selectedModel = UserDefaults.standard.string(forKey: "selectedModel") ?? "openai_whisper-medium"
+        self.selectedModel = Self.savedModel()
         self.language = UserDefaults.standard.string(forKey: "language") ?? "en"
         self.useClipboardFallback = UserDefaults.standard.object(forKey: "useClipboardFallback") as? Bool ?? true
         self.useSimulateKeypresses = UserDefaults.standard.object(forKey: "useSimulateKeypresses") as? Bool ?? false
@@ -161,5 +161,14 @@ final class AppState: ObservableObject {
         
         // Apply proxy settings on startup
         applyProxySettings()
+    }
+    
+    /// The saved model, or the default when none is saved or the saved one is no longer offered.
+    private static func savedModel() -> String {
+        guard let saved = UserDefaults.standard.string(forKey: "selectedModel"),
+              WhisperModelOption.isOffered(saved) else {
+            return TranscriptionService.defaultModel
+        }
+        return saved
     }
 }

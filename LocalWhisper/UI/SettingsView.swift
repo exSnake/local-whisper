@@ -53,14 +53,7 @@ struct ModelSettingsView: View {
     @State private var isReloading = false
     @State private var selectedModelIndex = 0
     
-    private let models: [(id: String, name: String, size: String, description: String, repo: String?)] = [
-        ("openai_whisper-medium", "Whisper Medium", "~1.5GB", "High accuracy, balanced performance", nil),
-        ("distil-whisper_distil-large-v3_turbo", "Distil Large v3 Turbo", "~600MB", "Near large-v3 accuracy, much faster", nil),
-        ("openai_whisper-large-v3-v20240930_turbo", "Whisper Large v3 Turbo", "~1.6GB", "Fast & accurate, latest checkpoint", nil),
-        ("openai_whisper-large-v3-v20240930", "Whisper Large v3", "~3GB", "Best Whisper accuracy, latest checkpoint", nil),
-        ("nvidia_parakeet-v3_494MB", "Parakeet v3", "~494MB", "NVIDIA Parakeet v3, compact & accurate", "argmaxinc/parakeetkit-pro"),
-        ("nvidia_parakeet-v3", "Parakeet v3 Full", "~1.3GB", "NVIDIA Parakeet v3, highest accuracy", "argmaxinc/parakeetkit-pro")
-    ]
+    private let models = WhisperModelOption.all
     
     var body: some View {
         ScrollView {
@@ -117,7 +110,7 @@ struct ModelSettingsView: View {
                                 isSelected: appState.selectedModel == model.id,
                                 isLoading: isReloading && appState.selectedModel == model.id
                             ) {
-                                selectModel(model.id, repo: model.repo)
+                                selectModel(model.id)
                             }
                         }
                     }
@@ -193,7 +186,7 @@ struct ModelSettingsView: View {
         }
     }
     
-    private func selectModel(_ modelId: String, repo: String? = nil) {
+    private func selectModel(_ modelId: String) {
         guard modelId != appState.selectedModel || !appState.isModelLoaded else { return }
         
         appState.selectedModel = modelId
@@ -204,7 +197,7 @@ struct ModelSettingsView: View {
             await MainActor.run {
                 appState.isModelLoaded = false
             }
-            await appState.transcriptionService.loadModel(modelName: modelId, modelRepo: repo)
+            await appState.transcriptionService.loadModel(modelName: modelId)
             let loaded = await appState.transcriptionService.isModelLoaded
             await MainActor.run {
                 appState.isModelLoaded = loaded
@@ -216,7 +209,7 @@ struct ModelSettingsView: View {
 
 // MARK: - Model Card
 struct ModelCard: View {
-    let model: (id: String, name: String, size: String, description: String, repo: String?)
+    let model: WhisperModelOption
     let isSelected: Bool
     let isLoading: Bool
     let action: () -> Void
