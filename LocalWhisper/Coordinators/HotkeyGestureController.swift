@@ -10,8 +10,8 @@ final class HotkeyGestureController {
     private let now: () -> TimeInterval
     private var gesture = HotkeyGesture()
     private var deadlineWork: DispatchWorkItem?
-    /// Action sequences from `perform` still running on the coordinator.
-    private var actionsInFlight = 0
+    /// Action sequences from `perform` that contain a start and are still running on the coordinator.
+    private var startsInFlight = 0
     private var cancellables = Set<AnyCancellable>()
     
     /// `now` must be monotonic and in seconds.
@@ -48,8 +48,8 @@ final class HotkeyGestureController {
     }
     
     private func transcriptionStateChanged(to state: TranscriptionState) {
-        // The gesture already accounts for the states its own actions produce.
-        guard actionsInFlight == 0 else { return }
+        // A publication between a fresh press and its release must not reset or latch that hold.
+        guard startsInFlight == 0 else { return }
         if state == .recording {
             gesture.adoptRunningRecording()
         } else {
@@ -68,9 +68,11 @@ final class HotkeyGestureController {
         guard !actions.isEmpty else { return }
         
         let coordinator = appState.coordinator
-        actionsInFlight += 1
+        let startsRecording = actions.contains(.start)
+        if startsRecording {
+            startsInFlight += 1
+        }
         Task {
-            defer { actionsInFlight -= 1 }
             for action in actions {
                 switch action {
                 case .start:
@@ -81,6 +83,18 @@ final class HotkeyGestureController {
                     await coordinator.cancel()
                 }
             }
+            if startsRecording {
+                startFinished()
+            }
+        }
+    }
+    
+    /// Bring the gesture in line with the state reached once the last start has finished,
+    /// which also forgets a double-tap whose start failed.
+    private func startFinished() {
+        startsInFlight -= 1
+        if startsInFlight == 0 {
+            transcriptionStateChanged(to: appState.transcriptionState)
         }
     }
     
