@@ -1,6 +1,6 @@
 # Model Guide
 
-LocalWhisper runs Whisper through [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift). Models are CoreML builds from [`argmaxinc/whisperkit-coreml`](https://huggingface.co/argmaxinc/whisperkit-coreml) on Hugging Face.
+Sottovoce runs Whisper through [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift). Models are CoreML builds from [`argmaxinc/whisperkit-coreml`](https://huggingface.co/argmaxinc/whisperkit-coreml) on Hugging Face.
 
 ## Models in Settings
 
@@ -15,11 +15,11 @@ LocalWhisper runs Whisper through [WhisperKit](https://github.com/argmaxinc/argm
 
 The sizes in the compressed ids are the download sizes published in the repository.
 
-If a model fails to load, LocalWhisper loads Whisper Large v3 Turbo instead. A saved selection of a model missing from this table, such as Distil Large v3 Turbo or Parakeet v3, is replaced by the default at launch.
+If a model fails to load, Sottovoce loads Whisper Large v3 Turbo instead. A saved selection of a model missing from this table, such as Distil Large v3 Turbo or Parakeet v3, is replaced by the default at launch.
 
 ## Changing models
 
-1. Click the LocalWhisper icon in the menu bar.
+1. Click the Sottovoce icon in the menu bar.
 2. Open **Settings** and go to the **Model** tab.
 3. Select a model.
 

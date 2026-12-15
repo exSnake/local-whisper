@@ -3,7 +3,7 @@
 ## Project Structure
 
 ```
-LocalWhisper/
+Sottovoce/
 ├── App/                 # App entry point, delegate, global state
 ├── UI/                  # SwiftUI views (menu bar, settings)
 │   └── Overlay/         # Floating dictation indicator
@@ -56,7 +56,7 @@ Global state container that holds all services and application state. Uses `@Mai
 
 ## Dependencies
 
-- [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (Argmax SDK 1.1.1++) - Local Whisper transcription with CoreML
+- [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (Argmax SDK 1.1.1++) - On-device Whisper transcription with CoreML
 - [MLX Swift LM](https://github.com/ml-explore/mlx-swift-lm) (3.31.3) - Local tag extraction
 
 ## Development
