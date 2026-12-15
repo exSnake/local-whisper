@@ -32,6 +32,9 @@ final class AppState: ObservableObject {
     @Published var muteAudioWhileRecording: Bool {
         didSet { UserDefaults.standard.set(muteAudioWhileRecording, forKey: "muteAudioWhileRecording") }
     }
+    @Published var showOverlayIndicator: Bool {
+        didSet { UserDefaults.standard.set(showOverlayIndicator, forKey: "showOverlayIndicator") }
+    }
     
     // MARK: - Proxy Settings
     @Published var proxyEnabled: Bool {
@@ -120,6 +123,7 @@ final class AppState: ObservableObject {
         self.useSimulateKeypresses = UserDefaults.standard.object(forKey: "useSimulateKeypresses") as? Bool ?? false
         self.customVocabulary = UserDefaults.standard.stringArray(forKey: "customVocabulary") ?? []
         self.muteAudioWhileRecording = UserDefaults.standard.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
+        self.showOverlayIndicator = UserDefaults.standard.object(forKey: "showOverlayIndicator") as? Bool ?? true
         
         // Load proxy settings
         self.proxyEnabled = UserDefaults.standard.bool(forKey: "proxyEnabled")
