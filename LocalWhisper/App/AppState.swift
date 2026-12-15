@@ -117,7 +117,7 @@ final class AppState: ObservableObject {
     
     private init() {
         // Load settings from UserDefaults
-        self.selectedModel = UserDefaults.standard.string(forKey: "selectedModel") ?? "openai_whisper-medium"
+        self.selectedModel = Self.savedModel()
         self.language = UserDefaults.standard.string(forKey: "language") ?? "en"
         self.useClipboardFallback = UserDefaults.standard.object(forKey: "useClipboardFallback") as? Bool ?? true
         self.useSimulateKeypresses = UserDefaults.standard.object(forKey: "useSimulateKeypresses") as? Bool ?? false
@@ -161,5 +161,21 @@ final class AppState: ObservableObject {
         
         // Apply proxy settings on startup
         applyProxySettings()
+    }
+    
+    /// Models that were once offered and can no longer be selected.
+    private static let retiredModels: Set<String> = [
+        "distil-whisper_distil-large-v3_turbo",
+        "nvidia_parakeet-v3_494MB",
+        "nvidia_parakeet-v3"
+    ]
+    
+    /// The saved model, or the default when none is saved or the saved one was retired.
+    private static func savedModel() -> String {
+        guard let saved = UserDefaults.standard.string(forKey: "selectedModel"),
+              !retiredModels.contains(saved) else {
+            return TranscriptionService.defaultModel
+        }
+        return saved
     }
 }

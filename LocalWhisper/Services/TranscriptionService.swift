@@ -24,15 +24,13 @@ actor TranscriptionService {
         self.progressContinuation = continuation
     }
     
-    /// Load the Whisper model
-    /// Available models from HuggingFace:
-    /// - openai_whisper-medium (~1.5GB, high accuracy)
-    /// - distil-whisper_distil-large-v3_turbo (~600MB, fast & accurate)
-    /// - openai_whisper-large-v3-v20240930_turbo (~1.6GB, latest checkpoint)
-    /// - openai_whisper-large-v3-v20240930 (~3GB, best Whisper accuracy)
-    /// - nvidia_parakeet-v3_494MB (~494MB, from argmaxinc/parakeetkit-pro)
-    /// - nvidia_parakeet-v3 (~1.3GB, from argmaxinc/parakeetkit-pro)
-    func loadModel(modelName: String = "openai_whisper-medium", modelRepo: String? = nil) async {
+    /// The model loaded when none is saved, and the one tried when another fails to load.
+    static let defaultModel = "openai_whisper-large-v3-v20240930_turbo_632MB"
+    
+    /// Load a Whisper model from `argmaxinc/whisperkit-coreml`, downloading it on first use.
+    /// If `modelName` fails to load, `defaultModel` is tried instead.
+    /// The models offered in Settings are listed in `docs/models.md`.
+    func loadModel(modelName: String = TranscriptionService.defaultModel) async {
         guard !isLoading && whisperKit == nil else { 
             print("[TranscriptionService] Skipping load - isLoading: \(isLoading), whisperKit exists: \(whisperKit != nil)")
             return 
@@ -57,7 +55,6 @@ actor TranscriptionService {
             // which respects system proxy settings
             whisperKit = try await WhisperKit(
                 model: modelName,
-                modelRepo: modelRepo,
                 verbose: true,
                 logLevel: .debug,
                 prewarm: true,
@@ -85,11 +82,11 @@ actor TranscriptionService {
             logToFile(errorMessage)
             
             // Try with a smaller model as fallback
-            if modelName != "openai_whisper-medium" {
-                print("[TranscriptionService] 🔄 Retrying with medium model...")
-                logToFile("[TranscriptionService] 🔄 Retrying with medium model...")
+            if modelName != Self.defaultModel {
+                print("[TranscriptionService] 🔄 Retrying with default model...")
+                logToFile("[TranscriptionService] 🔄 Retrying with default model...")
                 isLoading = false
-                await loadModel(modelName: "openai_whisper-medium")
+                await loadModel(modelName: Self.defaultModel)
                 return
             }
             progressContinuation.yield(0.0)
