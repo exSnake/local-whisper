@@ -11,7 +11,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
-    
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        LegacySettingsMigration.runIfNeeded()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon - menu bar only app
         NSApp.setActivationPolicy(.accessory)
