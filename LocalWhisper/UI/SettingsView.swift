@@ -53,13 +53,7 @@ struct ModelSettingsView: View {
     @State private var isReloading = false
     @State private var selectedModelIndex = 0
     
-    private let models: [(id: String, name: String, size: String, description: String)] = [
-        ("openai_whisper-large-v3-v20240930_turbo_632MB", "Whisper Large v3 Turbo", "632MB", "Default. Fast, multilingual, compressed"),
-        ("openai_whisper-large-v3-v20240930_626MB", "Whisper Large v3", "626MB", "Best accuracy, compressed, slower than Turbo"),
-        ("openai_whisper-large-v3-v20240930", "Whisper Large v3 Full", "~3GB", "Uncompressed Large v3, needs the most memory"),
-        ("openai_whisper-small_216MB", "Whisper Small", "216MB", "Low memory, lower accuracy"),
-        ("openai_whisper-medium", "Whisper Medium", "~1.5GB", "Legacy, kept for existing setups")
-    ]
+    private let models = WhisperModelOption.all
     
     var body: some View {
         ScrollView {
@@ -215,7 +209,7 @@ struct ModelSettingsView: View {
 
 // MARK: - Model Card
 struct ModelCard: View {
-    let model: (id: String, name: String, size: String, description: String)
+    let model: WhisperModelOption
     let isSelected: Bool
     let isLoading: Bool
     let action: () -> Void

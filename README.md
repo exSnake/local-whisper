@@ -49,7 +49,7 @@ In **System Settings > Privacy & Security**, grant **Microphone** access for rec
 
 ## Models and vocabulary
 
-- **Settings > Model** defaults to Whisper Large v3 Turbo (632 MB, multilingual). The picker also lists Whisper Large v3 (626 MB), Whisper Large v3 Full (about 3 GB), Whisper Small (216 MB) and the legacy Whisper Medium (about 1.5 GB). See the [model guide](docs/models.md) for when to pick each one.
+- **Settings > Model** defaults to Whisper Large v3 Turbo (632 MB, multilingual). The picker also lists Whisper Large v3 Turbo Full (about 1.6 GB), Whisper Large v3 (626 MB), Whisper Large v3 Full (about 3 GB), Whisper Small (216 MB) and the legacy Whisper Medium (about 1.5 GB). See the [model guide](docs/models.md) for when to pick each one.
 - **Language** defaults to English. The picker includes Chinese, Spanish, French, German, Japanese, Korean and Auto-detect. See [Fork](#fork) for the Italian and language detection changes.
 - **Settings > Vocabulary** accepts names and technical terms. WhisperKit receives the list as spelling hints in the transcription prompt.
 

@@ -163,17 +163,10 @@ final class AppState: ObservableObject {
         applyProxySettings()
     }
     
-    /// Models that were once offered and can no longer be selected.
-    private static let retiredModels: Set<String> = [
-        "distil-whisper_distil-large-v3_turbo",
-        "nvidia_parakeet-v3_494MB",
-        "nvidia_parakeet-v3"
-    ]
-    
-    /// The saved model, or the default when none is saved or the saved one was retired.
+    /// The saved model, or the default when none is saved or the saved one is no longer offered.
     private static func savedModel() -> String {
         guard let saved = UserDefaults.standard.string(forKey: "selectedModel"),
-              !retiredModels.contains(saved) else {
+              WhisperModelOption.isOffered(saved) else {
             return TranscriptionService.defaultModel
         }
         return saved
