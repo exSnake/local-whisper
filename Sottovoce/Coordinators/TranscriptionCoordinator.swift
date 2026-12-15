@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 import os.log
 
-private let logger = Logger(subsystem: "com.localwispr.app", category: "Coordinator")
+private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Coordinator")
 
 /// Orchestrates the hotkey → record → transcribe → inject workflow
 @MainActor

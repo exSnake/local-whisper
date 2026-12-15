@@ -11,7 +11,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
-    
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        LegacySettingsMigration.runIfNeeded()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon - menu bar only app
         NSApp.setActivationPolicy(.accessory)
@@ -139,7 +143,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "LocalWhisper Settings"
+        window.title = "Sottovoce Settings"
         window.minSize = NSSize(width: 600, height: 500)
         window.contentViewController = NSHostingController(rootView: settingsView)
         window.center()
@@ -206,7 +210,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func log(_ message: String) {
         print(message)
         let logFile = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/LocalWhisper.log")
+            .appendingPathComponent("Library/Logs/Sottovoce.log")
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let logMessage = "[\(timestamp)] \(message)\n"
         if let data = logMessage.data(using: .utf8) {

@@ -1,12 +1,12 @@
 #!/bin/bash
 set -e
 
-# LocalWhisper Release Script
+# Sottovoce Release Script
 # Creates a distributable .app bundle and DMG
 
 VERSION="${1:-1.0.0}"
-APP_NAME="LocalWhisper"
-BUNDLE_ID="com.localwhisper.app"
+APP_NAME="Sottovoce"
+BUNDLE_ID="com.exsnake.sottovoce"
 
 # Directories
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,7 @@ BUILD_DIR="$PROJECT_DIR/.build/release"
 DIST_DIR="$PROJECT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 
-echo "🚀 Building LocalWhisper v$VERSION"
+echo "🚀 Building Sottovoce v$VERSION"
 echo "================================"
 
 # Clean previous builds
@@ -33,13 +33,13 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
 # Copy executable
-cp "$BUILD_DIR/LocalWhisper" "$APP_BUNDLE/Contents/MacOS/"
+cp "$BUILD_DIR/Sottovoce" "$APP_BUNDLE/Contents/MacOS/"
 
 # Copy icon
-if [ -f "$PROJECT_DIR/LocalWhisper/Resources/AppIcon.icns" ]; then
-    cp "$PROJECT_DIR/LocalWhisper/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
-elif [ -f "$PROJECT_DIR/LocalWhisper.app/Contents/Resources/AppIcon.icns" ]; then
-    cp "$PROJECT_DIR/LocalWhisper.app/Contents/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
+if [ -f "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" ]; then
+    cp "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
+elif [ -f "$PROJECT_DIR/Sottovoce.app/Contents/Resources/AppIcon.icns" ]; then
+    cp "$PROJECT_DIR/Sottovoce.app/Contents/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
 fi
 
 # Create Info.plist
@@ -69,7 +69,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
     <key>LSUIElement</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>LocalWhisper needs microphone access to record audio for voice-to-text transcription.</string>
+    <string>Sottovoce needs microphone access to record audio for voice-to-text transcription.</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>LSApplicationCategoryType</key>
@@ -139,8 +139,8 @@ echo "  • $ZIP_NAME ($ZIP_SIZE)"
 echo ""
 echo "To install:"
 echo "  1. Open $DMG_NAME"
-echo "  2. Drag LocalWhisper to Applications"
-echo "  3. Open LocalWhisper from Applications"
+echo "  2. Drag Sottovoce to Applications"
+echo "  3. Open Sottovoce from Applications"
 echo "  4. Grant Microphone and Accessibility permissions when prompted"
 echo ""
 echo "For GitHub release, upload: $ZIP_PATH"

@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "LocalWhisper",
+    name: "Sottovoce",
     platforms: [
         .macOS(.v15)
     ],
     products: [
-        .executable(name: "LocalWhisper", targets: ["LocalWhisper"])
+        .executable(name: "Sottovoce", targets: ["Sottovoce"])
     ],
     dependencies: [
         // Argmax Open-Source SDK (WhisperKit v1.0.0+)
@@ -20,7 +20,7 @@ let package = Package(
     ],
     targets: [
         .executableTarget(
-            name: "LocalWhisper",
+            name: "Sottovoce",
             dependencies: [
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
                 // MLX LLM for tag extraction
@@ -30,8 +30,8 @@ let package = Package(
                 .product(name: "MLXLMTokenizers", package: "swift-tokenizers-mlx"),
                 .product(name: "MLXLMHFAPI", package: "swift-hf-api-mlx"),
             ],
-            path: "LocalWhisper",
-            exclude: ["LocalWhisper.entitlements"],
+            path: "Sottovoce",
+            exclude: ["Sottovoce.entitlements"],
             resources: [
                 .copy("Resources/AppIcon.icns")
             ],

@@ -3,7 +3,7 @@ import AppKit
 import Carbon.HIToolbox
 import os.log
 
-private let injectionLogger = Logger(subsystem: "com.localwispr.app", category: "TextInjection")
+private let injectionLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "TextInjection")
 
 /// Injects transcribed text into the currently focused application
 actor TextInjectionService {

@@ -40,12 +40,10 @@ Run these commands from the repository root.
 ```sh
 xcodebuild -downloadComponent MetalToolchain
 swift build
-.build/debug/LocalWhisper
+.build/debug/Sottovoce
 ```
 
-The executable, Swift module and app permission entries still use `LocalWhisper`, and the app bundle identifier is `com.localwhisper.app`.
-
-In **System Settings > Privacy & Security**, grant **Microphone** access for recording and **Accessibility** access for global shortcuts and text insertion. **Quit and restart the app after granting Accessibility.**
+In **System Settings > Privacy & Security**, the app is listed as **Sottovoce**. Grant it **Microphone** access for recording and **Accessibility** access for global shortcuts and text insertion. Grants given to builds named LocalWhisper do not apply, because the bundle identifier is now `com.exsnake.sottovoce`. Settings saved by those builds are copied over on the first launch. **Quit and restart the app after granting Accessibility.**
 
 ## Models and vocabulary
 
@@ -70,4 +68,4 @@ See the [architecture guide](docs/architecture.md) for the recording and transcr
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2024 LocalWhisper.
+[MIT](LICENSE). Copyright (c) 2024 LocalWhisper, Copyright (c) 2026 exSnake.

@@ -878,7 +878,7 @@ struct PermissionsSettingsView: View {
                     Text("Permissions")
                         .font(.title2)
                         .fontWeight(.semibold)
-                    Text("LocalWhisper needs these permissions to work properly.")
+                    Text("Sottovoce needs these permissions to work properly.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -993,7 +993,7 @@ struct AboutView: View {
             
             // App name and version
             VStack(spacing: 4) {
-                Text("LocalWhisper")
+                Text("Sottovoce")
                     .font(.largeTitle)
                     .fontWeight(.bold)
                 
@@ -1028,7 +1028,7 @@ struct AboutView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 
-                Text("© 2024 LocalWhisper")
+                Text("© 2026 exSnake")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

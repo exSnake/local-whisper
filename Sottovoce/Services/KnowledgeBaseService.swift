@@ -1,7 +1,7 @@
 import Foundation
 import os.log
 
-private let logger = Logger(subsystem: "com.localwhisper.app", category: "KnowledgeBase")
+private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "KnowledgeBase")
 
 /// Generates and maintains the knowledge base from ledger entries
 actor KnowledgeBaseService {
@@ -40,7 +40,7 @@ actor KnowledgeBaseService {
     
     static var defaultBasePath: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Documents/LocalWhisper/knowledge")
+            .appendingPathComponent("Documents/Sottovoce/knowledge")
     }
     
     /// Update the base path
