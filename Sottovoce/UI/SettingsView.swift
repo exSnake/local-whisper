@@ -53,14 +53,7 @@ struct ModelSettingsView: View {
     @State private var isReloading = false
     @State private var selectedModelIndex = 0
     
-    private let models: [(id: String, name: String, size: String, description: String, repo: String?)] = [
-        ("openai_whisper-medium", "Whisper Medium", "~1.5GB", "High accuracy, balanced performance", nil),
-        ("distil-whisper_distil-large-v3_turbo", "Distil Large v3 Turbo", "~600MB", "Near large-v3 accuracy, much faster", nil),
-        ("openai_whisper-large-v3-v20240930_turbo", "Whisper Large v3 Turbo", "~1.6GB", "Fast & accurate, latest checkpoint", nil),
-        ("openai_whisper-large-v3-v20240930", "Whisper Large v3", "~3GB", "Best Whisper accuracy, latest checkpoint", nil),
-        ("nvidia_parakeet-v3_494MB", "Parakeet v3", "~494MB", "NVIDIA Parakeet v3, compact & accurate", "argmaxinc/parakeetkit-pro"),
-        ("nvidia_parakeet-v3", "Parakeet v3 Full", "~1.3GB", "NVIDIA Parakeet v3, highest accuracy", "argmaxinc/parakeetkit-pro")
-    ]
+    private let models = WhisperModelOption.all
     
     var body: some View {
         ScrollView {
@@ -117,7 +110,7 @@ struct ModelSettingsView: View {
                                 isSelected: appState.selectedModel == model.id,
                                 isLoading: isReloading && appState.selectedModel == model.id
                             ) {
-                                selectModel(model.id, repo: model.repo)
+                                selectModel(model.id)
                             }
                         }
                     }
@@ -161,6 +154,12 @@ struct ModelSettingsView: View {
                     .padding()
                     .background(Color(nsColor: .controlBackgroundColor))
                     .cornerRadius(12)
+                    
+                    Toggle("Show on-screen indicator", isOn: $appState.showOverlayIndicator)
+                        .toggleStyle(.switch)
+                        .padding()
+                        .background(Color(nsColor: .controlBackgroundColor))
+                        .cornerRadius(12)
                 }
                 
                 // Text Injection
@@ -188,7 +187,7 @@ struct ModelSettingsView: View {
         }
     }
     
-    private func selectModel(_ modelId: String, repo: String? = nil) {
+    private func selectModel(_ modelId: String) {
         guard modelId != appState.selectedModel || !appState.isModelLoaded else { return }
         
         appState.selectedModel = modelId
@@ -199,7 +198,7 @@ struct ModelSettingsView: View {
             await MainActor.run {
                 appState.isModelLoaded = false
             }
-            await appState.transcriptionService.loadModel(modelName: modelId, modelRepo: repo)
+            await appState.transcriptionService.loadModel(modelName: modelId)
             let loaded = await appState.transcriptionService.isModelLoaded
             await MainActor.run {
                 appState.isModelLoaded = loaded
@@ -211,7 +210,7 @@ struct ModelSettingsView: View {
 
 // MARK: - Model Card
 struct ModelCard: View {
-    let model: (id: String, name: String, size: String, description: String, repo: String?)
+    let model: WhisperModelOption
     let isSelected: Bool
     let isLoading: Bool
     let action: () -> Void
@@ -437,7 +436,7 @@ struct ShortcutSettingsView: View {
                     .background(Color(nsColor: .controlBackgroundColor))
                     .cornerRadius(12)
                     
-                    Text("Hold to record, release to transcribe")
+                    Text("Hold to record, release to transcribe. Double-tap to record hands-free, press again to stop.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -478,6 +477,13 @@ struct ShortcutSettingsView: View {
                             label: "Fn+F5",
                             keyCode: UInt16(kVK_F5),
                             modifiers: [],
+                            currentShortcut: $currentShortcut
+                        )
+                        
+                        PresetShortcutButton(
+                            label: "⌥⌘",
+                            keyCode: nil,
+                            modifiers: [.maskAlternate, .maskCommand],
                             currentShortcut: $currentShortcut
                         )
                     }
@@ -592,6 +598,10 @@ struct ShortcutRecorderField: NSViewRepresentable {
         return view
     }
     
+    static func dismantleNSView(_ nsView: ShortcutRecorderNSView, coordinator: ()) {
+        nsView.stopMonitoring()
+    }
+    
     func updateNSView(_ nsView: ShortcutRecorderNSView, context: Context) {
         if isRecording {
             // Ensure the view becomes first responder and starts monitoring
@@ -605,10 +615,17 @@ struct ShortcutRecorderField: NSViewRepresentable {
     }
 }
 
+/// Records a shortcut: a key with modifiers, or two or more modifiers pressed and released
+/// together without a key. A `nil` key code in `onShortcutRecorded` means modifier-only.
+/// While monitoring, `HotkeyManager` is in capture mode; closing the window cancels the recording.
 class ShortcutRecorderNSView: NSView {
-    var onShortcutRecorded: ((UInt16, CGEventFlags) -> Void)?
+    var onShortcutRecorded: ((UInt16?, CGEventFlags) -> Void)?
     var onCancel: (() -> Void)?
     nonisolated(unsafe) private var eventMonitor: Any?
+    nonisolated(unsafe) private var windowCloseObserver: NSObjectProtocol?
+    /// Every modifier held since the last moment no modifier was down.
+    private var heldChord: CGEventFlags = []
+    private var keyPressedDuringChord = false
     
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
@@ -646,9 +663,21 @@ class ShortcutRecorderNSView: NSView {
     func startMonitoring() {
         guard eventMonitor == nil else { return }
         
+        heldChord = []
+        keyPressedDuringChord = false
+        HotkeyManager.shared.beginShortcutCapture()
+        
         // Use local event monitor to capture key events
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             guard let self = self else { return event }
+            
+            if event.type == .flagsChanged {
+                self.recordModifierChord(event)
+                return event
+            }
+            if !self.heldChord.isEmpty {
+                self.keyPressedDuringChord = true
+            }
             
             // Escape to cancel
             if event.keyCode == UInt16(kVK_Escape) {
@@ -656,20 +685,7 @@ class ShortcutRecorderNSView: NSView {
                 return nil // Consume the event
             }
             
-            // Get modifiers
-            var modifiers: CGEventFlags = []
-            if event.modifierFlags.contains(.control) {
-                modifiers.insert(.maskControl)
-            }
-            if event.modifierFlags.contains(.option) {
-                modifiers.insert(.maskAlternate)
-            }
-            if event.modifierFlags.contains(.shift) {
-                modifiers.insert(.maskShift)
-            }
-            if event.modifierFlags.contains(.command) {
-                modifiers.insert(.maskCommand)
-            }
+            let modifiers = Self.chordModifiers(of: event)
             
             // Require at least one modifier (unless it's a function key or Globe key)
             let isFunctionKey = (event.keyCode >= UInt16(kVK_F1) && event.keyCode <= UInt16(kVK_F20))
@@ -686,15 +702,80 @@ class ShortcutRecorderNSView: NSView {
         }
     }
     
+    /// Record the modifiers as a shortcut once they are all released, if no key was pressed meanwhile.
+    private func recordModifierChord(_ event: NSEvent) {
+        let held = Self.chordModifiers(of: event)
+        guard held.isEmpty else {
+            heldChord.formUnion(held)
+            return
+        }
+        
+        let chord = heldChord
+        let keyPressed = keyPressedDuringChord
+        heldChord = []
+        keyPressedDuringChord = false
+        if !keyPressed && HotkeyManager.isValidModifierOnlyShortcut(chord) {
+            onShortcutRecorded?(nil, chord)
+        }
+    }
+    
+    private static func chordModifiers(of event: NSEvent) -> CGEventFlags {
+        var modifiers: CGEventFlags = []
+        if event.modifierFlags.contains(.control) {
+            modifiers.insert(.maskControl)
+        }
+        if event.modifierFlags.contains(.option) {
+            modifiers.insert(.maskAlternate)
+        }
+        if event.modifierFlags.contains(.shift) {
+            modifiers.insert(.maskShift)
+        }
+        if event.modifierFlags.contains(.command) {
+            modifiers.insert(.maskCommand)
+        }
+        return modifiers
+    }
+    
     nonisolated func stopMonitoring() {
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil
+            HotkeyManager.shared.endShortcutCapture()
+        }
+    }
+    
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if let observer = windowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+            windowCloseObserver = nil
+        }
+        if newWindow == nil {
+            stopMonitoring()
+        }
+    }
+    
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        windowCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.eventMonitor != nil else { return }
+                self.stopMonitoring()
+                self.onCancel?()
+            }
         }
     }
     
     deinit {
         stopMonitoring()
+        if let observer = windowCloseObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
     
     override func keyDown(with event: NSEvent) {
@@ -705,7 +786,8 @@ class ShortcutRecorderNSView: NSView {
 // MARK: - Preset Shortcut Button
 struct PresetShortcutButton: View {
     let label: String
-    let keyCode: UInt16
+    /// `nil` for a modifier-only shortcut.
+    let keyCode: UInt16?
     let modifiers: CGEventFlags
     @Binding var currentShortcut: String
     var isRecommended: Bool = false
@@ -797,7 +879,7 @@ struct PermissionsSettingsView: View {
                     Text("Permissions")
                         .font(.title2)
                         .fontWeight(.semibold)
-                    Text("LocalWhisper needs these permissions to work properly.")
+                    Text("Sottovoce needs these permissions to work properly.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -912,7 +994,7 @@ struct AboutView: View {
             
             // App name and version
             VStack(spacing: 4) {
-                Text("LocalWhisper")
+                Text("Sottovoce")
                     .font(.largeTitle)
                     .fontWeight(.bold)
                 
@@ -947,7 +1029,7 @@ struct AboutView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 
-                Text("© 2024 LocalWhisper")
+                Text("© 2026 exSnake")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }

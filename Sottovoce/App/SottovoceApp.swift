@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct LocalWhisperApp: App {
+struct SottovoceApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     var body: some Scene {
