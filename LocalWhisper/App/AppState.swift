@@ -32,9 +32,6 @@ final class AppState: ObservableObject {
     @Published var muteAudioWhileRecording: Bool {
         didSet { UserDefaults.standard.set(muteAudioWhileRecording, forKey: "muteAudioWhileRecording") }
     }
-    @Published var showOverlayIndicator: Bool {
-        didSet { UserDefaults.standard.set(showOverlayIndicator, forKey: "showOverlayIndicator") }
-    }
     
     // MARK: - Proxy Settings
     @Published var proxyEnabled: Bool {
@@ -117,13 +114,12 @@ final class AppState: ObservableObject {
     
     private init() {
         // Load settings from UserDefaults
-        self.selectedModel = Self.savedModel()
+        self.selectedModel = UserDefaults.standard.string(forKey: "selectedModel") ?? "openai_whisper-medium"
         self.language = UserDefaults.standard.string(forKey: "language") ?? "en"
         self.useClipboardFallback = UserDefaults.standard.object(forKey: "useClipboardFallback") as? Bool ?? true
         self.useSimulateKeypresses = UserDefaults.standard.object(forKey: "useSimulateKeypresses") as? Bool ?? false
         self.customVocabulary = UserDefaults.standard.stringArray(forKey: "customVocabulary") ?? []
         self.muteAudioWhileRecording = UserDefaults.standard.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
-        self.showOverlayIndicator = UserDefaults.standard.object(forKey: "showOverlayIndicator") as? Bool ?? true
         
         // Load proxy settings
         self.proxyEnabled = UserDefaults.standard.bool(forKey: "proxyEnabled")
@@ -161,14 +157,5 @@ final class AppState: ObservableObject {
         
         // Apply proxy settings on startup
         applyProxySettings()
-    }
-    
-    /// The saved model, or the default when none is saved or the saved one is no longer offered.
-    private static func savedModel() -> String {
-        guard let saved = UserDefaults.standard.string(forKey: "selectedModel"),
-              WhisperModelOption.isOffered(saved) else {
-            return TranscriptionService.defaultModel
-        }
-        return saved
     }
 }

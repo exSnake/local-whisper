@@ -9,13 +9,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var appState: AppState { AppState.shared }
     private let hotkeyManager = HotkeyManager.shared
     private var cancellables = Set<AnyCancellable>()
-    private var overlayController: OverlayController?
-    private var hotkeyGestures: HotkeyGestureController?
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        LegacySettingsMigration.runIfNeeded()
-    }
-
+    
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Hide dock icon - menu bar only app
         NSApp.setActivationPolicy(.accessory)
@@ -23,9 +17,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupMenuBar()
         setupGlobalShortcut()
         setupStateObserver()
-        
-        overlayController = OverlayController(appState: appState)
-        overlayController?.start()
         
         Task {
             await initializeServices()
@@ -35,12 +26,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupMenuBar() {
-        // Create status item with variable length to fit the icon
+        // Create status item with variable length to fit icon + dot
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
-            button.image = MenuBarGlyph.templateImage()
-            button.contentTintColor = .systemYellow // Yellow = loading
+            button.image = createStatusIcon(dotColor: .yellow) // Yellow = loading
             button.action = #selector(togglePopover)
             button.target = self
         }
@@ -88,22 +78,64 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
     }
     
-    /// Update the menu bar glyph tint based on current state; idle with a loaded model uses the system tint
+    /// Update status bar icon based on current state
     private func updateStatusIcon() {
-        let tint: NSColor?
+        let dotColor: NSColor
         
         switch appState.transcriptionState {
         case .recording:
-            tint = .systemRed
+            dotColor = .systemRed
         case .transcribing:
-            tint = .systemBlue
+            dotColor = .systemBlue
         case .idle:
-            tint = appState.isModelLoaded ? nil : .systemYellow
+            dotColor = appState.isModelLoaded ? .systemGreen : .systemYellow
         case .error:
-            tint = .systemOrange
+            dotColor = .systemOrange
         }
         
-        statusItem.button?.contentTintColor = tint
+        statusItem.button?.image = createStatusIcon(dotColor: dotColor)
+    }
+    
+    /// Create a menu bar icon with a microphone emoji and colored status dot
+    private func createStatusIcon(dotColor: NSColor) -> NSImage {
+        let size = NSSize(width: 28, height: 22)
+        let image = NSImage(size: size, flipped: false) { rect in
+            // Draw studio microphone emoji
+            let emoji = "🎙️"
+            let font = NSFont.systemFont(ofSize: 14)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font
+            ]
+            let emojiSize = emoji.size(withAttributes: attributes)
+            let emojiPoint = NSPoint(
+                x: 2,
+                y: (rect.height - emojiSize.height) / 2
+            )
+            emoji.draw(at: emojiPoint, withAttributes: attributes)
+            
+            // Draw colored status dot in bottom-right corner
+            let dotSize: CGFloat = 6
+            let dotRect = NSRect(
+                x: rect.width - dotSize - 2,
+                y: 2,
+                width: dotSize,
+                height: dotSize
+            )
+            
+            dotColor.setFill()
+            let dotPath = NSBezierPath(ovalIn: dotRect)
+            dotPath.fill()
+            
+            // Add subtle border to dot for visibility
+            NSColor.black.withAlphaComponent(0.3).setStroke()
+            dotPath.lineWidth = 0.5
+            dotPath.stroke()
+            
+            return true
+        }
+        
+        image.isTemplate = false // Don't use template mode so colors show
+        return image
     }
     
     @objc private func togglePopover() {
@@ -143,7 +175,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Sottovoce Settings"
+        window.title = "LocalWhisper Settings"
         window.minSize = NSSize(width: 600, height: 500)
         window.contentViewController = NSHostingController(rootView: settingsView)
         window.center()
@@ -159,25 +191,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Load saved hotkey or use default (Cmd+Shift+Space)
         hotkeyManager.loadSavedHotkey()
         
-        let gestures = HotkeyGestureController(appState: appState)
-        gestures.start()
-        hotkeyGestures = gestures
-        
-        hotkeyManager.onKeyDown = { [weak gestures, hotkeyManager] in
+        hotkeyManager.onKeyDown = {
             Task { @MainActor in
-                gestures?.hotkeyPressed(modifierOnly: hotkeyManager.keyCode == nil)
+                await AppState.shared.coordinator.handleHotkeyPressed()
             }
         }
         
-        hotkeyManager.onKeyUp = { [weak gestures] in
+        hotkeyManager.onKeyUp = {
             Task { @MainActor in
-                gestures?.hotkeyReleased()
-            }
-        }
-        
-        hotkeyManager.onCancel = { [weak gestures] in
-            Task { @MainActor in
-                gestures?.hotkeyInterrupted()
+                await AppState.shared.coordinator.handleHotkeyReleased()
             }
         }
         
@@ -210,7 +232,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func log(_ message: String) {
         print(message)
         let logFile = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Sottovoce.log")
+            .appendingPathComponent("Library/Logs/LocalWhisper.log")
         let timestamp = ISO8601DateFormatter().string(from: Date())
         let logMessage = "[\(timestamp)] \(message)\n"
         if let data = logMessage.data(using: .utf8) {

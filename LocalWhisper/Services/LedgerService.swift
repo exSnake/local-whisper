@@ -1,7 +1,7 @@
 import Foundation
 import os.log
 
-private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Ledger")
+private let logger = Logger(subsystem: "com.localwhisper.app", category: "Ledger")
 
 /// Append-only transcription ledger stored as weekly markdown files
 actor LedgerService {
@@ -23,7 +23,7 @@ actor LedgerService {
     
     static var defaultBasePath: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Documents/Sottovoce/ledger")
+            .appendingPathComponent("Documents/LocalWhisper/ledger")
     }
     
     /// Update the base path (when user changes settings)

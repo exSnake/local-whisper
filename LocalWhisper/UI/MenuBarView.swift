@@ -45,7 +45,7 @@ struct MenuBarView: View {
             Text("🎙️")
                 .font(.title2)
             
-            Text("Sottovoce")
+            Text("LocalWhisper")
                 .font(.headline)
             
             Spacer()

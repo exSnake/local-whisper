@@ -3,13 +3,10 @@ import AppKit
 import Carbon.HIToolbox
 import os.log
 
-private let injectionLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "TextInjection")
+private let injectionLogger = Logger(subsystem: "com.localwispr.app", category: "TextInjection")
 
 /// Injects transcribed text into the currently focused application
 actor TextInjectionService {
-    
-    /// Stored in `.eventSourceUserData` of every event this service posts, so the hotkey tap can tell them from the user's keys.
-    static let syntheticEventTag: Int64 = 0x4C57_5350
     
     /// Character to keycode mapping for US keyboard layout.
     /// Maps each character to (virtual keycode, needsShift modifier).
@@ -69,14 +66,12 @@ actor TextInjectionService {
         "`": (50, false), "~": (50, true),
     ]
     
-    /// Inject text - copies to clipboard and auto-pastes, or simulates keypresses.
-    /// Stops with `CancellationError` as soon as the calling task is cancelled; a key already pressed is always released.
+    /// Inject text - copies to clipboard and auto-pastes, or simulates keypresses
     func injectText(_ text: String, useClipboardFallback: Bool = true, useSimulateKeypresses: Bool = false) async throws {
-        try Task.checkCancellation()
         injectionLogger.info("Injecting text (\(useSimulateKeypresses ? "keypresses" : "paste")): \(text.prefix(50))...")
         
         if useSimulateKeypresses {
-            try simulateKeypresses(text)
+            simulateKeypresses(text)
         } else {
             // Step 1: Copy to clipboard
             copyToClipboard(text)
@@ -86,7 +81,6 @@ actor TextInjectionService {
             try await Task.sleep(nanoseconds: 100_000_000) // 100ms
             
             // Step 3: Simulate Cmd+V to paste
-            try Task.checkCancellation()
             simulatePaste()
             injectionLogger.info("Paste command sent")
         }
@@ -123,21 +117,19 @@ actor TextInjectionService {
         keyUp.flags = .maskCommand
         
         // Post events to HID tap (works with accessibility permission)
-        post(keyDown)
+        keyDown.post(tap: .cghidEventTap)
         usleep(5000) // 5ms delay between key down and up
-        post(keyUp)
+        keyUp.post(tap: .cghidEventTap)
         
         injectionLogger.info("Cmd+V keystroke posted")
     }
     
     /// Simulate typing each character individually via CGEvent keypresses.
     /// This mode works with apps that don't handle Cmd+V properly (e.g., Emacs, terminals).
-    /// Throws `CancellationError` before the next character once the calling task is cancelled.
-    private func simulateKeypresses(_ text: String) throws {
+    private func simulateKeypresses(_ text: String) {
         let source = CGEventSource(stateID: .combinedSessionState)
         
         for char in text {
-            try Task.checkCancellation()
             guard let (keyCode, needsShift) = charToKeyCode[char] else {
                 injectionLogger.warning("Unsupported character for keypress simulation: \(char)")
                 // Skip characters we don't have a mapping for
@@ -163,19 +155,13 @@ actor TextInjectionService {
             }
             
             // Post events to HID tap
-            post(keyDown)
+            keyDown.post(tap: .cghidEventTap)
             usleep(2000) // 2ms between key down and up
-            post(keyUp)
+            keyUp.post(tap: .cghidEventTap)
             usleep(2000) // 2ms between characters
         }
         
         injectionLogger.info("Simulated \(text.count) keypresses")
-    }
-    
-    /// Tag `event` as synthetic and post it at the HID tap.
-    private func post(_ event: CGEvent) {
-        event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        event.post(tap: .cghidEventTap)
     }
 }
 

@@ -1,8 +1,8 @@
-# CLAUDE.md - Sottovoce Development Guidelines
+# CLAUDE.md - LocalWhisper Development Guidelines
 
 ## Project Overview
 
-Sottovoce is a macOS menu bar application for local voice-to-text transcription using WhisperKit. It captures audio via global hotkeys and injects transcribed text into any focused application.
+LocalWhisper is a macOS menu bar application for local voice-to-text transcription using WhisperKit. It captures audio via global hotkeys and injects transcribed text into any focused application.
 
 ## Build Commands
 
@@ -66,7 +66,7 @@ let config = WhisperKitConfig(..., verbose: true)
 
 ## Dependencies
 
-- **WhisperKit** (0.9.0+): On-device Whisper transcription with CoreML
+- **WhisperKit** (0.9.0+): Local Whisper transcription with CoreML
 - **KeyboardShortcuts** (2.0.0+): Global hotkey handling
 
 ## Testing Notes

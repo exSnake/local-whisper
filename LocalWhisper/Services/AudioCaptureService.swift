@@ -10,25 +10,6 @@ actor AudioCaptureService {
     // Whisper requires 16kHz sample rate
     private let targetSampleRate: Double = 16000
     
-    private static let levelFloorDecibels: Float = -55
-    private static let levelCeilingDecibels: Float = -15
-    private static let levelDecay: Float = 0.7
-    private static let levelInterval: Duration = .milliseconds(40)
-    
-    private let levelContinuation: AsyncStream<Float>.Continuation
-    private var smoothedLevel: Float = 0
-    private var lastLevelEmission = ContinuousClock.now
-    
-    /// Microphone level while recording, normalized to 0...1 and smoothed.
-    /// Throttled to a rate suited to an on-screen meter; emits 0 when recording stops.
-    nonisolated let levelStream: AsyncStream<Float>
-    
-    init() {
-        let (stream, continuation) = AsyncStream.makeStream(of: Float.self, bufferingPolicy: .bufferingNewest(1))
-        self.levelStream = stream
-        self.levelContinuation = continuation
-    }
-    
     var isRecording: Bool {
         isCurrentlyRecording
     }
@@ -39,8 +20,6 @@ actor AudioCaptureService {
         }
         
         audioBuffers.removeAll()
-        smoothedLevel = 0
-        lastLevelEmission = .now - Self.levelInterval
         
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
@@ -102,9 +81,6 @@ actor AudioCaptureService {
         let samples = audioBuffers
         audioBuffers.removeAll()
         
-        smoothedLevel = 0
-        levelContinuation.yield(0)
-        
         return AudioData(samples: samples)
     }
     
@@ -154,29 +130,6 @@ actor AudioCaptureService {
     private func appendSamples(_ samples: [Float]) {
         guard isCurrentlyRecording else { return }
         audioBuffers.append(contentsOf: samples)
-        publishLevel(of: samples)
-    }
-    
-    /// Fold the loudness of a captured chunk into the smoothed level and emit it when the throttle allows
-    private func publishLevel(of samples: [Float]) {
-        guard !samples.isEmpty else { return }
-        
-        let meanSquare = samples.reduce(Float(0)) { $0 + $1 * $1 } / Float(samples.count)
-        let decibels = 10 * log10(max(meanSquare, 1e-12))
-        let range = Self.levelCeilingDecibels - Self.levelFloorDecibels
-        let level = min(max((decibels - Self.levelFloorDecibels) / range, 0), 1)
-        
-        // Rise at once and fall gradually, so short syllables stay visible
-        if level > smoothedLevel {
-            smoothedLevel = level
-        } else {
-            smoothedLevel = smoothedLevel * Self.levelDecay + level * (1 - Self.levelDecay)
-        }
-        
-        let now = ContinuousClock.now
-        guard now - lastLevelEmission >= Self.levelInterval else { return }
-        lastLevelEmission = now
-        levelContinuation.yield(smoothedLevel)
     }
 }
 

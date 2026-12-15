@@ -6,7 +6,7 @@ on:
       - 'v*'
 
 env:
-  APP_NAME: Sottovoce
+  APP_NAME: LocalWhisper
 
 jobs:
   release:
