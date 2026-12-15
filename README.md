@@ -1,98 +1,73 @@
-# LocalWhisper
-
 <p align="center">
-  <strong>Local voice-to-text for macOS</strong><br>
-  100% offline • Apple Silicon optimized • Menu bar app
+  <img src="docs/brand/logo-a.svg" width="112" height="112" alt="">
+</p>
+<h1 align="center">Sottovoce</h1>
+<p align="center">A macOS menu bar app that uses WhisperKit to transcribe speech on your Mac and insert text at the cursor.</p>
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-126963" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-263D51" alt="macOS 15 or later">
+  <img src="https://img.shields.io/badge/Swift_tools-6.0-B34422" alt="Swift tools 6.0">
 </p>
 
-<p align="center">
-  <a href="https://github.com/t2o2/local-whisper/actions/workflows/ci.yml"><img src="https://github.com/t2o2/local-whisper/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/t2o2/local-whisper/releases/latest"><img src="https://img.shields.io/github/v/release/t2o2/local-whisper" alt="Latest Release"></a>
-  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License">
-</p>
+## Dictate
 
----
+Click in a text field and wait for the model to load. The default shortcut is **Control + Shift + Space**.
 
-A macOS menu bar app for local speech-to-text powered by [WhisperKit](https://github.com/argmaxinc/WhisperKit). Press a hotkey, speak, and text appears in any app — no internet required.
+| Gesture | Action |
+| --- | --- |
+| Hold to talk | Hold the shortcut while speaking. Release it to transcribe and insert the text. |
+| Double-tap | Tap the shortcut twice to record hands-free. Press it again to finish. |
+| Single quick tap | Recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. |
 
-## Quick Start
+To change the shortcut, open **Settings > Shortcuts** from the menu bar. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
 
-### Install (Recommended)
+### On-screen indicator
 
-1. Download the latest `.dmg` from [GitHub Releases](https://github.com/t2o2/local-whisper/releases/latest)
-2. Open the DMG and drag **LocalWhisper** to your Applications folder
-3. Open LocalWhisper from Applications
-4. Grant **Microphone** and **Accessibility** permissions when prompted
+The pill stays visible while idle. Click it to start recording and click again to finish. Click **X** during recording or transcription to cancel. Drag the pill to the left, bottom or right edge of the screen.
 
-> **Note**: On first launch, you may see "unidentified developer" warning. Right-click the app and select "Open" to bypass this.
+| Idle | Live microphone level | Transcribing | Error |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/pill-idle.png" width="240" alt="Dimmed pill"> | <img src="docs/images/pill-recording.png" width="240" alt="Recording dot, level bars and elapsed time"> | <img src="docs/images/pill-transcribing.png" width="240" alt="Three dots and the word Transcribing"> | <img src="docs/images/pill-error.png" width="240" alt="Microphone unavailable"> |
 
-### Install from Source
+These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Model**.
 
-```bash
-git clone https://github.com/t2o2/local-whisper.git
-cd local-whisper
-swift build && swift run
+## Install from source
+
+Sottovoce has no published releases yet. Build from source on an Apple silicon Mac running macOS 15 or later with Xcode and Swift 6. The MLX dependency requires Xcode's Metal Toolchain component.
+
+Run these commands from the repository root.
+
+```sh
+xcodebuild -downloadComponent MetalToolchain
+swift build
+.build/debug/LocalWhisper
 ```
 
-### Use
+The executable, Swift module and app permission entries still use `LocalWhisper`, and the app bundle identifier is `com.localwhisper.app`.
 
-1. Grant **Microphone** and **Accessibility** permissions when prompted
-2. **Hold** your shortcut key (default: `Ctrl+Shift+Space`) to start recording
-3. Speak while holding the key
-4. **Release** to stop recording and transcribe
+In **System Settings > Privacy & Security**, grant **Microphone** access for recording and **Accessibility** access for global shortcuts and text insertion. **Quit and restart the app after granting Accessibility.**
 
-Text is automatically typed into your focused app.
+## Models and vocabulary
 
-## Features
-
-- 🎤 **Global Hotkey** — Hold to record, release to transcribe (default: `Ctrl+Shift+Space`)
-- 🔒 **100% Offline** — All processing on-device, no data leaves your Mac
-- ⚡ **Fast** — CoreML + Neural Engine acceleration on Apple Silicon
-- 📝 **Auto-inject** — Transcribed text typed directly into focused field
-- 📖 **Custom Dictionary** — Add words/names for accurate transcription of technical terms, proper nouns, etc.
-
-## Requirements
-
-- macOS 14.0+ (Sonoma)
-- Apple Silicon (M1/M2/M3/M4)
-- 8GB RAM minimum (16GB+ for large models)
-
-## Configuration
-
-Click the menu bar icon to:
-- Change keyboard shortcut
-- Select transcription model (tiny → large-v3)
-- Add custom vocabulary (product names, technical terms, proper nouns)
-- Adjust settings
-
-### Custom Dictionary
-
-Add words you want transcribed correctly in Settings → Custom Vocabulary. This helps the model recognize:
-- Product names (e.g., "WhisperKit", "CoreML")
-- Technical terms (e.g., "Kubernetes", "PostgreSQL")  
-- Proper nouns (e.g., names of people, places, companies)
-
-> **Tip**: Works best with larger models (small, medium, large-v3). The dictionary provides spelling hints, not instructions.
-
-<p align="center">
-  <img src="docs/images/settings.png" alt="LocalWhisper Settings" width="600">
-</p>
-
-## Documentation
-
-- [Model Guide](docs/models.md) — Model comparison, benchmarks, recommendations
-- [Architecture](docs/architecture.md) — Project structure, development guide
+- **Settings > Model** defaults to Whisper Medium (about 1.5 GB). The picker also lists Whisper Large v3, Whisper Large v3 Turbo, Distil Large v3 Turbo and two Parakeet v3 variants. See the [model guide](docs/models.md) for Whisper benchmarks.
+- **Language** defaults to English. The picker includes Chinese, Spanish, French, German, Japanese, Korean and Auto-detect. See [Fork](#fork) for the Italian and language detection changes.
+- **Settings > Vocabulary** accepts names and technical terms. WhisperKit receives the list as spelling hints in the transcription prompt.
 
 ## Privacy
 
-All transcription happens locally. No audio is sent over the network. No analytics or telemetry.
+Audio capture and transcription run on your Mac. The first download of each model requires an internet connection. By default, the app replaces the clipboard contents with the transcript and sends Command + V. Enable **Simulate keypresses** to type the text directly.
+
+## Fork
+
+Sottovoce is a fork of [t2o2/local-whisper](https://github.com/t2o2/local-whisper), whose last commit is dated 14 May 2026.
+
+- The shortcut handler consumes a key release only when the matching press triggered the shortcut. Ordinary presses of keys such as Space pass through to other apps.
+- The fork removes debug logging that wrote every key event to `/tmp`.
+- The fork adds the draggable recording indicator, hold-to-talk and hands-free gestures, and modifier-only shortcuts.
+- The `add-italian-language` branch adds Italian to the language picker and enables WhisperKit language detection for Auto-detect.
+
+See the [architecture guide](docs/architecture.md) for the recording and transcription workflow.
 
 ## License
 
-MIT
-
-## Acknowledgments
-
-- [WhisperKit](https://github.com/argmaxinc/WhisperKit) — Swift Whisper with CoreML
-- [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) — Global hotkeys
-- [OpenAI Whisper](https://github.com/openai/whisper) — Original model
+[MIT](LICENSE). Copyright (c) 2024 LocalWhisper.
