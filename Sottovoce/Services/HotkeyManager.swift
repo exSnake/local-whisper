@@ -4,7 +4,7 @@ import Carbon.HIToolbox
 import ObjectiveC
 import os.log
 
-private let hotkeyLogger = Logger(subsystem: "com.localwispr.app", category: "HotkeyManager")
+private let hotkeyLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "HotkeyManager")
 
 /// Manages global keyboard shortcuts using CGEvent API
 final class HotkeyManager: @unchecked Sendable {

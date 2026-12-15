@@ -5,7 +5,7 @@ import MLXLMHFAPI
 import MLXLMTokenizers
 import os.log
 
-private let logger = Logger(subsystem: "com.localwhisper.app", category: "TagExtraction")
+private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "TagExtraction")
 
 /// Extracts tags from transcriptions using a local LLM (Qwen via MLX)
 actor TagExtractionService {
