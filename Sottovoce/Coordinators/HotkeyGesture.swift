@@ -19,8 +19,8 @@ import Foundation
 ///   (`confirmingSecondTap`); the window passing or an interruption forgets the tap.
 /// - `confirmingSecondTap`: a clean release, or holding it for `chordHoldThreshold`, starts
 ///   recording and latches it; an interruption forgets it.
-/// The caller reports an interruption for any key pressed between two taps, and for monitoring
-/// stopping or the shortcut changing while one of these states is pending.
+/// The caller reports an interruption for any other input while one of these states is pending,
+/// as `HotkeyMatcher` defines it, so a tap is only ever followed by the same shortcut.
 ///
 /// Times are seconds on any monotonic clock, supplied by the caller, so the type has no timers
 /// of its own: whoever drives it calls `tick(at:)` once `deadline` has passed.

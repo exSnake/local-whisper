@@ -30,6 +30,91 @@ enum HotkeyScenarios {
         ]
     }
 
+    /// A state of the Command+Option gesture: the steps that reach it, the modifiers they leave held,
+    /// and how many recordings it has started.
+    private struct ChordState {
+        let name: String
+        let steps: [HotkeyStep]
+        let held: CGEventFlags
+        let starts: Int
+    }
+
+    private static let chordStates: [ChordState] = [
+        ChordState(name: "held short of the threshold", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+        ], held: co, starts: 0),
+        ChordState(name: "tapped", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+            .flagsChanged(kVK_Option, .maskCommand), .flagsChanged(kVK_Command, []),
+        ], held: [], starts: 0),
+        ChordState(name: "tapped with Command still held", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+            .flagsChanged(kVK_Option, .maskCommand),
+        ], held: .maskCommand, starts: 0),
+        ChordState(name: "pressed a second time", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+            .flagsChanged(kVK_Option, .maskCommand), .flagsChanged(kVK_Option, co),
+        ], held: co, starts: 0),
+        ChordState(name: "held and recording", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co), .hold,
+        ], held: co, starts: 1),
+        ChordState(name: "pressed to stop a latched recording", steps: [
+            .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+            .flagsChanged(kVK_Option, .maskCommand), .flagsChanged(kVK_Option, co),
+            .flagsChanged(kVK_Option, .maskCommand), .hold, .flagsChanged(kVK_Option, co),
+        ], held: co, starts: 1),
+    ]
+
+    /// Every input the matcher can receive other than the chord's own modifiers, with `held` modifiers down.
+    private static func foreignInputs(held h: CGEventFlags) -> [(name: String, steps: [HotkeyStep])] {
+        [
+            ("a key", [.keyDown(kVK_ANSI_A, h), .keyUp(kVK_ANSI_A, h)]),
+            ("a key repeat", [.keyDown(kVK_ANSI_A, h, autorepeat: true)]),
+            ("a key release alone", [.keyUp(kVK_ANSI_A, h)]),
+            ("an arrow with the Fn flag", [.keyDown(kVK_LeftArrow, h.union(fn)), .keyUp(kVK_LeftArrow, h.union(fn))]),
+            ("Globe", [.flagsChanged(kVK_Function, h.union(fn)), .flagsChanged(kVK_Function, h)]),
+            ("the Globe key of newer keyboards", [.flagsChanged(179, h.union(fn)), .flagsChanged(179, h)]),
+            ("Caps Lock", [.flagsChanged(kVK_CapsLock, h.union(.maskAlphaShift)), .flagsChanged(kVK_CapsLock, h)]),
+            ("Shift", [.flagsChanged(kVK_Shift, h.union(.maskShift)), .flagsChanged(kVK_Shift, h)]),
+            ("Control", [.flagsChanged(kVK_Control, h.union(.maskControl)), .flagsChanged(kVK_Control, h)]),
+            ("the Fn monitor", [.fnMonitor(.function), .fnMonitor([])]),
+            ("a tap disabled", [.tapReset]),
+            ("monitoring stopping", [.stopMonitoring]),
+            ("a new shortcut", [.setHotkey(keyCode: kVK_F5, [])]),
+            ("a shortcut capture", [.beginCapture, .endCapture(held: h)]),
+        ]
+    }
+
+    /// Steps that release `held`, Option first.
+    private static func release(_ held: CGEventFlags) -> [HotkeyStep] {
+        var steps: [HotkeyStep] = []
+        if held.contains(.maskAlternate) {
+            steps.append(.flagsChanged(kVK_Option, held.subtracting(.maskAlternate)))
+        }
+        if held.contains(.maskCommand) {
+            steps.append(.flagsChanged(kVK_Command, []))
+        }
+        return steps
+    }
+
+    /// Every chord state against every foreign input, then the modifiers released, a fresh chord tap
+    /// and time passing: nothing records beyond what the state started, nothing is left recording,
+    /// no timer is pending, no event is consumed and no released modifier stays shown downstream.
+    static let commandOptionMatrix: [HotkeyScenario] = chordStates.flatMap { state in
+        foreignInputs(held: state.held).map { input in
+            let tap: [HotkeyStep] = [
+                .flagsChanged(kVK_Command, .maskCommand), .flagsChanged(kVK_Option, co),
+                .flagsChanged(kVK_Option, .maskCommand), .flagsChanged(kVK_Command, []),
+            ]
+            return HotkeyScenario(
+                "\(input.name) while \(state.name)",
+                commandOptionChord,
+                steps: state.steps + input.steps + release(state.held) + tap + [.hold],
+                recordings: (state.starts, false)
+            )
+        }
+    }
+
     static let commandOption: [HotkeyScenario] = [
         HotkeyScenario("Command then Option held records until Option is released", commandOptionChord, [
             (.flagsChanged(kVK_Command, .maskCommand), false, []),
@@ -147,6 +232,68 @@ enum HotkeyScenarios {
             (.setHotkey(keyCode: kVK_F5, []), false, [.cancel]),
             (.hold, false, []),
         ], recordings: (0, false)),
+        HotkeyScenario("a tap disabled during the second press cancels it", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.tapReset, false, [.cancel]),
+            (.keyDown(kVK_ANSI_D, co), false, []),
+            (.keyUp(kVK_ANSI_D, co), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.hold, false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("a tap disabled during the first press leaves no tap for a later one", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.tapReset, false, [.cancel]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.keyDown(kVK_ANSI_A), false, []),
+            (.keyUp(kVK_ANSI_A), false, []),
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.stopMonitoring, false, [.cancel]),
+            (.hold, false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("Globe between two chord taps forgets the first tap", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.flagsChanged(kVK_Function, fn), false, [.cancel]),
+            (.flagsChanged(kVK_Function, []), false, []),
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.hold, false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("the Globe key of newer keyboards between two chord taps forgets the first tap", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.flagsChanged(179, fn), false, [.cancel]),
+            (.flagsChanged(179, []), false, []),
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.hold, false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("a stray Fn flag on the chord's own keys keeps a double tap", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, [.maskCommand, .maskSecondaryFn]), false, [.up]),
+            (.flagsChanged(kVK_Option, [.maskCommand, .maskAlternate, .maskSecondaryFn]), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.hold, false, []),
+        ], recordings: (1, true)),
         HotkeyScenario("Command Option Esc reaches the system", commandOptionChord,
                        commandOptionShortcut(kVK_Escape, co), recordings: (0, false)),
         HotkeyScenario("Command Option D reaches the app", commandOptionChord,
@@ -605,9 +752,9 @@ enum HotkeyScenarios {
         HotkeyScenario("a tap reset while up reports nothing", controlShiftSpace, [
             (.tapReset, false, []),
         ]),
-        HotkeyScenario("a tap reset while the chord is held reports up", chord, [
+        HotkeyScenario("a tap reset while the chord is held cancels it", chord, [
             (.flagsChanged(kVK_Shift, cs), false, [.down]),
-            (.tapReset, false, [.up]),
+            (.tapReset, false, [.cancel]),
             (.flagsChanged(kVK_Shift, .maskControl), false, []),
         ]),
         HotkeyScenario("a tap reset unblocks the chord", chord, [

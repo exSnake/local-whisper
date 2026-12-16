@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import CoreGraphics
 
 /// Follows the dictation shortcut through tap events, the Fn/Globe key monitors, shortcut capture
@@ -7,8 +8,11 @@ import CoreGraphics
 /// its repeats and its release, and reports one `down` and one `up`. A release is consumed only
 /// when its press was. Events of a modifier-only shortcut are never consumed; pressing a key or an
 /// extra modifier while it is held reports `cancel` and blocks it until every modifier is released.
-/// After it is released, the next key pressed reports `cancel` once, and so do stopping and
-/// rebinding while it is held or a release is unanswered, so a pending tap is never completed later.
+/// While it is held, or released with nothing since (its release unanswered), any other input
+/// reports `cancel` once and forgets it: a key pressed or released, a modifier key outside the shortcut
+/// (Fn/Globe, Caps Lock included), an Fn/Globe key monitor report, a tap reset, a capture, stopping
+/// and rebinding. A held one also blocks it until every modifier is released. The shortcut's own
+/// modifier keys, whatever flags they carry, never interrupt it.
 /// A Globe shortcut claims an Fn press under the same exact modifier rule, from the tap or the Fn/Globe
 /// key monitors; an Fn press refused for its modifiers keeps both from claiming until Fn is released.
 /// While it is held, another modifier pressed reports `cancel` and one of its modifiers released reports
@@ -70,6 +74,9 @@ struct HotkeyMatcher {
     /// Only Fn pressed alone counts, and a press already reported by the tap is not reported again.
     mutating func handleFnMonitor(fnPressed: Bool, otherModifiersHeld: Bool) -> Callback? {
         guard !isCapturing else { return nil }
+        if shortcut.keyCode == nil {
+            return fnPressed ? interruptPendingChord(blocking: isKeyDown) : nil
+        }
         if !fnPressed {
             globePressRefused = false
         }
@@ -91,6 +98,7 @@ struct HotkeyMatcher {
     /// Stop acting on the hotkey while a new shortcut is recorded. Returns `cancel` when a hotkey was held.
     mutating func beginCapture() -> Callback? {
         guard !isCapturing else { return nil }
+        let pendingChord = interruptPendingChord(blocking: false)
         isCapturing = true
         hotkeyKeyHeld = false
         globePressHidden = false
@@ -98,7 +106,7 @@ struct HotkeyMatcher {
         fnKeyHeld = false
         fnKeyWasPressed = false
         globePressRefused = false
-        guard isKeyDown else { return nil }
+        guard isKeyDown else { return pendingChord }
         isKeyDown = false
         return .cancel
     }
@@ -117,13 +125,14 @@ struct HotkeyMatcher {
     }
 
     /// Drop the held state after the tap was disabled, since events may have been missed.
-    /// Returns `up` when a hotkey was held.
+    /// Returns `cancel` for a pending modifier-only shortcut, and `up` when another hotkey was held.
     mutating func resetHeldState() -> Callback? {
+        let pendingChord = interruptPendingChord(blocking: false)
         hotkeyKeyHeld = false
         globePressHidden = false
         modifierChordBlocked = false
         fnKeyHeld = false
-        guard isKeyDown else { return nil }
+        guard isKeyDown else { return pendingChord }
         isKeyDown = false
         return .up
     }
@@ -131,15 +140,14 @@ struct HotkeyMatcher {
     /// Forget the held state as monitoring stops. Returns `cancel` when a modifier-only shortcut is
     /// held or its release is unanswered; a held key or Globe shortcut is forgotten without a report.
     mutating func stop() -> Callback? {
-        let pendingChord = shortcut.keyCode == nil && (isKeyDown || chordReleaseUnanswered)
-        chordReleaseUnanswered = false
+        let pendingChord = interruptPendingChord(blocking: false)
         isKeyDown = false
         hotkeyKeyHeld = false
         globePressHidden = false
         modifierChordBlocked = false
         fnKeyHeld = false
         globePressRefused = false
-        return pendingChord ? .cancel : nil
+        return pendingChord
     }
 
     /// Follow `newShortcut` from now on. Returns `cancel` when a hotkey was held, or a modifier-only
@@ -257,13 +265,13 @@ struct HotkeyMatcher {
         let required = shortcut.modifiers.intersection(Shortcut.chordModifiers)
 
         switch event.kind {
-        case .keyDown:
+        case .keyDown, .keyUp:
             if isKeyDown {
                 isKeyDown = false
                 modifierChordBlocked = true
                 return Outcome(consumed: false, transition: .chordCancelledByKey)
             }
-            if !held.isEmpty {
+            if event.kind == .keyDown && !held.isEmpty {
                 modifierChordBlocked = true
             }
             guard chordReleaseUnanswered else { return .pass }
@@ -273,6 +281,11 @@ struct HotkeyMatcher {
         case .flagsChanged:
             if held.isEmpty {
                 modifierChordBlocked = false
+            }
+            if !isShortcutModifierKey(event.keyCode) && (isKeyDown || chordReleaseUnanswered) {
+                let transition: Transition = isKeyDown ? .chordCancelledByModifier : .chordTapInterruptedByKey
+                _ = interruptPendingChord(blocking: isKeyDown || !held.isEmpty)
+                return Outcome(consumed: false, transition: transition)
             }
             if isKeyDown {
                 guard held != required else { return .pass }
@@ -288,9 +301,29 @@ struct HotkeyMatcher {
             chordReleaseUnanswered = false
             isKeyDown = true
             return Outcome(consumed: false, transition: .chordPressed)
+        }
+    }
 
-        case .keyUp:
-            return .pass
+    /// Forgets a modifier-only shortcut that is held or whose release is unanswered, and returns
+    /// `cancel` when there was one. `blocking` keeps it from being pressed again until every modifier is released.
+    private mutating func interruptPendingChord(blocking: Bool) -> Callback? {
+        guard shortcut.keyCode == nil && (isKeyDown || chordReleaseUnanswered) else { return nil }
+        isKeyDown = false
+        chordReleaseUnanswered = false
+        if blocking {
+            modifierChordBlocked = true
+        }
+        return .cancel
+    }
+
+    /// Whether `keyCode` is the left or right key of one of the shortcut's modifiers.
+    private func isShortcutModifierKey(_ keyCode: UInt16) -> Bool {
+        let keys: [(CGEventFlags, [Int])] = [
+            (.maskCommand, [kVK_Command, kVK_RightCommand]), (.maskAlternate, [kVK_Option, kVK_RightOption]),
+            (.maskControl, [kVK_Control, kVK_RightControl]), (.maskShift, [kVK_Shift, kVK_RightShift]),
+        ]
+        return keys.contains { flag, codes in
+            shortcut.modifiers.contains(flag) && codes.contains(Int(keyCode))
         }
     }
 

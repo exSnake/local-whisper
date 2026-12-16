@@ -26,6 +26,11 @@ struct HotkeyManagerEventTests {
         #expect(!replay.hasPendingDeadline, "a gesture timer is left pending")
     }
 
+    @Test(arguments: HotkeyScenarios.commandOptionMatrix)
+    func commandOptionMatrix(_ scenario: HotkeyScenario) async {
+        await commandOption(scenario)
+    }
+
     @Test(arguments: HotkeyScenarios.globeKey)
     func globeKey(_ scenario: HotkeyScenario) async {
         var replay = await play(scenario)
@@ -102,7 +107,9 @@ struct HotkeyManagerEventTests {
             let fired = Array(await callbacks.settled().dropFirst(before))
 
             #expect(consumed == line.consumed, "step \(index + 1): \(line.step)")
-            #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            if scenario.checksCallbacks {
+                #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            }
             let stale = downstream.releasedModifiersStillShown
             #expect(stale.isEmpty, "step \(index + 1): another app sees released modifiers \(stale.rawValue) as held")
             replay.play(fired)
