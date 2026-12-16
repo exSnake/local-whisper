@@ -2,13 +2,14 @@ import Foundation
 import Testing
 @testable import Sottovoce
 
+@Suite(.timeLimit(.minutes(1)))
 struct WhisperLoadingTests {
     private let loader = FakeWhisperLoader()
     private let small = "openai_whisper-small_216MB"
     private let turbo = "openai_whisper-large-v3-v20240930_turbo_632MB"
 
     private func makeService() -> WhisperEngine {
-        WhisperEngine(console: { _ in }, appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0) })
+        WhisperEngine(console: { _ in }, appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0, progress: $1) })
     }
 
     private func progress(of service: WhisperEngine, count: Int) async -> [Double] {
@@ -21,14 +22,33 @@ struct WhisperLoadingTests {
         return values
     }
 
-    @Test func successfulLoadReportsProgressAndTheModel() async {
+    @Test func successfulLoadReportsTheDownloadByWholePercentsOfItsShareAndTheModel() async {
+        await loader.report([0.25, 0.252, 0.5, 1])
         let service = makeService()
         await service.loadModel(id: small)
 
-        #expect(await progress(of: service, count: 3) == [0, 0.1, 1])
+        #expect(await progress(of: service, count: 5) == [0, 0.2, 0.4, 0.8, 1])
         #expect(await service.isModelLoaded)
         #expect(await service.loadedModelID == small)
         #expect(await loader.requestedIDs == [small])
+    }
+
+    @Test func downloadProgressNeverGoesBackAndReachesOneOnlyWhenLoaded() async {
+        await loader.report([0.5, 0.25, 1, 0.75])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await progress(of: service, count: 4) == [0, 0.4, 0.8, 1])
+    }
+
+    @Test func failedLoadAfterDownloadProgressFallsBackToZero() async {
+        await loader.report([0.5, 1])
+        await loader.fail(for: turbo)
+        let service = makeService()
+        await service.loadModel(id: turbo)
+
+        #expect(await progress(of: service, count: 4) == [0, 0.4, 0.8, 0])
+        #expect(await !service.isModelLoaded)
     }
 
     @Test func failedModelFallsBackToTheDefaultOnce() async {
@@ -36,7 +56,7 @@ struct WhisperLoadingTests {
         let service = makeService()
         await service.loadModel(id: small)
 
-        #expect(await progress(of: service, count: 5) == [0, 0.1, 0, 0.1, 1])
+        #expect(await progress(of: service, count: 3) == [0, 0, 1])
         #expect(await service.loadedModelID == turbo)
         #expect(await loader.requestedIDs == [small, turbo])
     }
@@ -47,7 +67,7 @@ struct WhisperLoadingTests {
         let service = makeService()
         await service.loadModel(id: small)
 
-        #expect(await progress(of: service, count: 5) == [0, 0.1, 0, 0.1, 0])
+        #expect(await progress(of: service, count: 3) == [0, 0, 0])
         #expect(await !service.isModelLoaded)
         #expect(await service.loadedModelID == nil)
         #expect(await loader.requestedIDs == [small, turbo])
@@ -58,7 +78,7 @@ struct WhisperLoadingTests {
         let service = makeService()
         await service.loadModel(id: turbo)
 
-        #expect(await progress(of: service, count: 3) == [0, 0.1, 0])
+        #expect(await progress(of: service, count: 2) == [0, 0])
         #expect(await loader.requestedIDs == [turbo])
     }
 

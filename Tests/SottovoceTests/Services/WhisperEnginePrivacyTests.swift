@@ -12,7 +12,7 @@ struct WhisperEnginePrivacyTests {
         let engine = WhisperEngine(
             console: console.write,
             appendToLog: file.write,
-            loadWhisperModel: { [loader] in try await loader.load($0) }
+            loadWhisperModel: { [loader] in try await loader.load($0, progress: $1) }
         )
         await engine.loadModel(id: "openai_whisper-small_216MB")
 
