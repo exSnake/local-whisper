@@ -34,6 +34,7 @@ struct SettingsSnapshotTests {
         ("settings-permissions", .permissions, { permissions(microphone: true, accessibility: true) }),
         ("settings-permissions-microphone-missing", .permissions, { permissions(microphone: false, accessibility: true) }),
         ("settings-permissions-accessibility-missing", .permissions, { permissions(microphone: true, accessibility: false) }),
+        ("settings-permissions-accessibility-missing-macos27", .permissions, { permissions(microphone: true, accessibility: false, name: .deviceControlAndDataAccess) }),
         ("settings-permissions-restart", .permissions, { permissions(microphone: true, accessibility: true, needsRelaunch: true) }),
         ("settings-about", .about, { AnyView(AboutPane(logo: logo, version: AppVersion(info: ["CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "12"]))) }),
     ]
@@ -90,10 +91,16 @@ struct SettingsSnapshotTests {
         AnyView(VocabularyPane(terms: terms, newWord: .constant(""), add: {}, remove: { _ in }))
     }
 
-    private static func permissions(microphone: Bool, accessibility: Bool, needsRelaunch: Bool = false) -> AnyView {
+    private static func permissions(
+        microphone: Bool,
+        accessibility: Bool,
+        needsRelaunch: Bool = false,
+        name: AccessibilityPermissionName = .accessibility
+    ) -> AnyView {
         AnyView(PermissionsPane(
             microphoneGranted: microphone,
             accessibilityGranted: accessibility,
+            accessibilityTitle: name.title,
             needsRelaunch: needsRelaunch,
             actions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {})
         ))

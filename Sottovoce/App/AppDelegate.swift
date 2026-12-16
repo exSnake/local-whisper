@@ -20,7 +20,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        dependencies = AppDependencies(defaults: .standard, environment: ProcessEnvironment(), log: .app)
+        dependencies = AppDependencies(
+            defaults: .standard,
+            environment: ProcessEnvironment(),
+            log: .app,
+            systemMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        )
         NSApp.setActivationPolicy(.accessory)
         
         let formatter = ShortcutFormatter()
@@ -64,6 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions: permissionActions,
                 indicator: indicator,
                 shortcuts: shortcutController,
+                accessibilityName: dependencies.accessibilityPermissionName,
                 copyToClipboard: { [clipboard = dependencies.clipboard] in CopyFeedback(writing: $0, to: clipboard) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
@@ -101,7 +107,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             models: dependencies.modelController,
             preferences: dependencies.preferences,
             permissions: dependencies.permissionsService,
-            recovery: dependencies.permissionRecovery
+            recovery: dependencies.permissionRecovery,
+            accessibilityName: dependencies.accessibilityPermissionName
         )
         GlyphAppearance(tone: status.tone).apply(to: button, accessibilityLabel: status.accessibilityLabel)
     }
@@ -130,6 +137,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     permissionStatus: dependencies.permissionsService,
                     recovery: dependencies.permissionRecovery,
                     shortcuts: shortcutController,
+                    accessibilityName: dependencies.accessibilityPermissionName,
                     version: AppVersion(info: Bundle.main.infoDictionary ?? [:])
                 )
                 .environmentObject(dependencies.session)

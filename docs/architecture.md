@@ -46,7 +46,8 @@ Sottovoce/
 │   ├── USKeyMap.swift                  # US key code and Shift for each typeable character
 │   ├── ModelOption.swift               # Model catalog, its engines, the default and the fallback
 │   ├── ModelEngine.swift               # Whisper or Parakeet
-│   └── ModelLoadFailure.swift          # The models a failed load could not bring into memory
+│   ├── ModelLoadFailure.swift          # The models a failed load could not bring into memory
+│   └── AccessibilityPermissionName.swift # Name System Settings shows for Accessibility on each macOS version
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
 │   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
@@ -105,6 +106,7 @@ Sottovoce/
 - `permissionsService`, `audioService` and the `coordinator`. The engine is an `EngineSwitch` over a `WhisperEngine` and a `ParakeetEngine`, built here and nowhere else. It goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
 - `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `isStarting`, `errorMessage`, `deliveryFailure` and `lastTranscription`. `isBusy` and `busyChanges` tell whether a dictation relies on the model in memory, from the checks of its start until it returns to idle or ends in an error. It is built before `ModelController`, which follows it.
 - `permissionRecovery` (`PermissionRecovery`), described under Permissions.
+- `accessibilityPermissionName` (`AccessibilityPermissionName`), from the macOS major version `AppDelegate` reads from `ProcessInfo` and passes in: Accessibility, or Device Control and Data Access from macOS 27. It reaches the coordinator's permission error, `MenuBarStatus` (status line and row title) and the Permissions pane.
 - `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ParakeetEngine`, `ModelController`, `ProxyEnvironment` and `AppDelegate`.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
@@ -238,9 +240,9 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`, and keep it first in `Shortc
 
 | Issue | Solution |
 |-------|----------|
-| Hotkey not working | Check Accessibility permission in System Settings; if the popover says Needs a restart, quit and reopen |
+| Hotkey not working | Check Accessibility permission in System Settings (on macOS 27: Device Control and Data Access); if the popover says Needs a restart, quit and reopen |
 | No audio captured | Check Microphone permission |
-| Text not injected | Check Accessibility access and try Simulate keypresses |
+| Text not injected | Check Accessibility access (on macOS 27: Device Control and Data Access) and try Simulate keypresses |
 | Model load fails | Check network for first download, then cached locally |
 
 ### Text Injection Notes

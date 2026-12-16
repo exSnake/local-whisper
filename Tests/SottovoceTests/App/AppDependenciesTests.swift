@@ -16,6 +16,16 @@ struct AppDependenciesTests {
         #expect(!dependencies.modelController.isModelLoaded)
     }
 
+    @Test(arguments: [
+        (26, AccessibilityPermissionName.accessibility),
+        (27, .deviceControlAndDataAccess),
+    ])
+    func namesThePermissionAfterTheSystemVersionItIsGiven(_ majorVersion: Int, _ name: AccessibilityPermissionName) {
+        let dependencies = makeDependencies(IsolatedDefaults(), systemMajorVersion: majorVersion)
+
+        #expect(dependencies.accessibilityPermissionName == name)
+    }
+
     @Test func constructionWritesNothing() {
         let store = IsolatedDefaults()
         _ = makeDependencies(store)
@@ -176,7 +186,7 @@ struct AppDependenciesTests {
         logDirectory.url.appendingPathComponent("Sottovoce.log")
     }
 
-    private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy()) -> AppDependencies {
-        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logFile, console: console.write))
+    private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy(), systemMajorVersion: Int = 26) -> AppDependencies {
+        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logFile, console: console.write), systemMajorVersion: systemMajorVersion)
     }
 }

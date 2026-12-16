@@ -4,6 +4,8 @@ import SwiftUI
 struct PermissionsPane: View {
     let microphoneGranted: Bool
     let accessibilityGranted: Bool
+    /// The name System Settings shows for the Accessibility permission.
+    let accessibilityTitle: String
     /// Shows the note asking to quit and reopen Sottovoce.
     let needsRelaunch: Bool
     let actions: PermissionActions
@@ -20,7 +22,7 @@ struct PermissionsPane: View {
                 )
                 PermissionRow(
                     symbol: "accessibility",
-                    title: "Accessibility",
+                    title: accessibilityTitle,
                     detail: "Listens for the shortcut and inserts text at the cursor.",
                     isGranted: accessibilityGranted,
                     openSettings: actions.grantAccessibility

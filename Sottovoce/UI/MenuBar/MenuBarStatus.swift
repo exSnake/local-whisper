@@ -44,13 +44,15 @@ struct MenuBarStatus: Equatable {
     let model: ModelRow
     let microphoneGranted: Bool
     let accessibilityGranted: Bool
+    /// The name System Settings shows for the Accessibility permission.
+    let accessibilityName: AccessibilityPermissionName
     /// Whether Accessibility is granted while the shortcut could not start until Sottovoce is reopened.
     let needsRelaunch: Bool
     /// Text of the last transcription, nil when there is none.
     let lastTranscription: String?
 
     /// `model` is the catalog entry of the model in memory when one is loaded, of the selected model
-    /// otherwise. `loadPhase` is the load in flight. `language` is a language code, empty when the model detects it. `deliveryFailure` keeps
+    /// otherwise. `loadPhase` is the load in flight. `accessibilityName` names the Accessibility permission as System Settings does. `language` is a language code, empty when the model detects it. `deliveryFailure` keeps
     /// the status on the kept-back text until the next recording starts.
     init(
         state: TranscriptionState,
@@ -60,6 +62,7 @@ struct MenuBarStatus: Equatable {
         language: String,
         microphoneGranted: Bool,
         accessibilityGranted: Bool,
+        accessibilityName: AccessibilityPermissionName,
         needsRelaunch: Bool = false,
         lastTranscription: String,
         deliveryFailure: DeliveryFailure? = nil,
@@ -83,7 +86,7 @@ struct MenuBarStatus: Equatable {
         case .idle where !microphoneGranted:
             (statusLine, tone) = ("Needs Microphone access", .attention)
         case .idle where !accessibilityGranted:
-            (statusLine, tone) = ("Needs Accessibility access", .attention)
+            (statusLine, tone) = (accessibilityName.missingStatus, .attention)
         case .idle where needsRelaunch:
             (statusLine, tone) = ("Needs a restart", .attention)
         case .idle where failed:
@@ -116,8 +119,14 @@ struct MenuBarStatus: Equatable {
         self.sessionNotice = Self.sessionNotice(deliveryFailure: keptBack ? deliveryFailure : nil, isShowing: failureShowing)
         self.microphoneGranted = microphoneGranted
         self.accessibilityGranted = accessibilityGranted
+        self.accessibilityName = accessibilityName
         self.needsRelaunch = needsRelaunch
         self.lastTranscription = lastTranscription.isEmpty ? nil : lastTranscription
+    }
+
+    /// Title of the Accessibility row in the permissions block.
+    var accessibilityTitle: String {
+        accessibilityName.title
     }
 
     /// Whether the permissions block is shown.

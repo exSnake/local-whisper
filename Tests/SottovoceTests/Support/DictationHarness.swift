@@ -2,7 +2,7 @@ import Foundation
 @testable import Sottovoce
 
 /// A coordinator in an isolated defaults domain running on fakes and virtual time,
-/// with both permissions granted.
+/// with both permissions granted. `accessibilityName` is the name System Settings shows for Accessibility.
 @MainActor
 final class DictationHarness {
     let store = IsolatedDefaults()
@@ -20,7 +20,7 @@ final class DictationHarness {
 
     var state: TranscriptionState { session.state }
 
-    init() {
+    init(accessibilityName: AccessibilityPermissionName = .accessibility) {
         preferences = Preferences(defaults: store.defaults)
         recorder = FakeAudioRecorder(log: log)
         transcriber = FakeTranscriptionEngine(log: log)
@@ -39,6 +39,7 @@ final class DictationHarness {
             textInjectionService: injector,
             audioMuteService: muter,
             destinationProbe: destination,
+            accessibilityName: accessibilityName,
             sleep: { [sleeper] in try await sleeper.sleep(for: $0) }
         )
     }

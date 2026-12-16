@@ -6,6 +6,8 @@ struct SettingsView: View {
     let permissionStatus: PermissionsService
     let recovery: PermissionRecovery
     let shortcuts: ShortcutController
+    /// The name System Settings shows for the Accessibility permission.
+    let accessibilityName: AccessibilityPermissionName
     let version: AppVersion
     @State private var pane: SettingsPane = .dictation
 
@@ -19,7 +21,7 @@ struct SettingsView: View {
         case .dictation: DictationSettingsView(shortcuts: shortcuts)
         case .model: ModelSettingsView()
         case .vocabulary: VocabularySettingsView()
-        case .permissions: PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus, recovery: recovery)
+        case .permissions: PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus, recovery: recovery, accessibilityName: accessibilityName)
         case .about: AboutView(version: version)
         }
     }
