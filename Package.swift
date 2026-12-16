@@ -39,6 +39,17 @@ let package = Package(
                 // Disable strict concurrency for compatibility
                 .unsafeFlags(["-Xfrontend", "-strict-concurrency=minimal"])
             ]
+        ),
+        .testTarget(
+            name: "SottovoceTests",
+            dependencies: [
+                "Sottovoce",
+                .product(name: "WhisperKit", package: "argmax-oss-swift"),
+            ],
+            path: "Tests/SottovoceTests",
+            swiftSettings: [
+                .unsafeFlags(["-Xfrontend", "-strict-concurrency=minimal"])
+            ]
         )
     ]
 )
