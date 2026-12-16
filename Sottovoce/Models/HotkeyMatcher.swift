@@ -221,19 +221,6 @@ struct HotkeyMatcher {
         if modifiers.isEmpty || modifiers == .maskSecondaryFn {
             return true
         }
-
-        let hasControl = !modifiers.contains(.maskControl) || flags.contains(.maskControl)
-        let hasShift = !modifiers.contains(.maskShift) || flags.contains(.maskShift)
-        let hasOption = !modifiers.contains(.maskAlternate) || flags.contains(.maskAlternate)
-        let hasCommand = !modifiers.contains(.maskCommand) || flags.contains(.maskCommand)
-
-        let flagsWithoutFn = CGEventFlags(rawValue: flags.rawValue & ~CGEventFlags.maskSecondaryFn.rawValue)
-        let controlMatch = modifiers.contains(.maskControl) == flagsWithoutFn.contains(.maskControl)
-        let shiftMatch = modifiers.contains(.maskShift) == flagsWithoutFn.contains(.maskShift)
-        let optionMatch = modifiers.contains(.maskAlternate) == flagsWithoutFn.contains(.maskAlternate)
-        let commandMatch = modifiers.contains(.maskCommand) == flagsWithoutFn.contains(.maskCommand)
-
-        return hasControl && hasShift && hasOption && hasCommand &&
-               controlMatch && shiftMatch && optionMatch && commandMatch
+        return flags.intersection(Shortcut.chordModifiers) == modifiers.intersection(Shortcut.chordModifiers)
     }
 }
