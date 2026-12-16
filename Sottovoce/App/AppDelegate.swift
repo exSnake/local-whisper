@@ -57,6 +57,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 quit: { NSApplication.shared.terminate(nil) }
             )
             .environmentObject(appState)
+            .environmentObject(appState.preferences)
+            .environmentObject(appState.modelController)
         )
         
         print("[AppDelegate] Menu bar setup complete")
@@ -88,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         case .transcribing:
             tint = .systemBlue
         case .idle:
-            tint = appState.isModelLoaded ? nil : .systemYellow
+            tint = appState.modelController.isModelLoaded ? nil : .systemYellow
         case .error:
             tint = .systemOrange
         }
@@ -112,7 +114,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settingsWindowController = SettingsWindowController(
         makeWindow: { [appState, permissionActions] in
             SettingsWindowController.makeStandardWindow(
-                content: SettingsView(permissions: permissionActions).environmentObject(appState)
+                content: SettingsView(permissions: permissionActions)
+                    .environmentObject(appState)
+                    .environmentObject(appState.preferences)
+                    .environmentObject(appState.modelController)
             )
         },
         activateApp: { NSApp.activate(ignoringOtherApps: true) }

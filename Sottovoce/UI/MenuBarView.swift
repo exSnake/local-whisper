@@ -2,6 +2,8 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
     /// Opens the Settings window.
     let openSettings: () -> Void
@@ -68,7 +70,7 @@ struct MenuBarView: View {
     private var statusColor: Color {
         switch appState.transcriptionState {
         case .idle:
-            return appState.isModelLoaded ? .green : .yellow
+            return models.isModelLoaded ? .green : .yellow
         case .recording:
             return .red
         case .transcribing:
@@ -82,17 +84,17 @@ struct MenuBarView: View {
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: appState.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle")
-                    .foregroundColor(appState.isModelLoaded ? .green : .orange)
+                Image(systemName: models.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .foregroundColor(models.isModelLoaded ? .green : .orange)
                 
-                if appState.isModelLoaded {
-                    Text("Model loaded: \(appState.selectedModel)")
+                if models.isModelLoaded {
+                    Text("Model loaded: \(preferences.selectedModel)")
                         .font(.caption)
-                } else if appState.modelLoadProgress > 0 {
+                } else if models.loadProgress > 0 {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Loading model...")
                             .font(.caption)
-                        ProgressView(value: appState.modelLoadProgress)
+                        ProgressView(value: models.loadProgress)
                             .progressViewStyle(.linear)
                     }
                 } else {

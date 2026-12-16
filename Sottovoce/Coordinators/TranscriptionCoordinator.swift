@@ -139,7 +139,7 @@ final class TranscriptionCoordinator: ObservableObject {
         
         do {
             // Mute system audio if enabled (so mic doesn't pick up speaker audio)
-            if appState.muteAudioWhileRecording, let audioMuteService = audioMuteService {
+            if appState.preferences.muteAudioWhileRecording, let audioMuteService = audioMuteService {
                 do {
                     try await audioMuteService.muteSystemAudio()
                 } catch {
@@ -236,7 +236,7 @@ final class TranscriptionCoordinator: ObservableObject {
         do {
             let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
                 audio: audioData,
-                language: appState.language,
+                language: appState.preferences.language,
                 vocabulary: appState.preferences.vocabulary
             ))
             
@@ -252,7 +252,7 @@ final class TranscriptionCoordinator: ObservableObject {
             if !text.isEmpty {
                 try await textInjectionService.injectText(
                     text,
-                    useSimulateKeypresses: appState.useSimulateKeypresses
+                    useSimulateKeypresses: appState.preferences.useSimulateKeypresses
                 )
             }
             
@@ -290,7 +290,7 @@ final class TranscriptionCoordinator: ObservableObject {
     /// Restore system audio if we muted it
     private func restoreSystemAudio() async {
         guard let appState = appState,
-              appState.muteAudioWhileRecording,
+              appState.preferences.muteAudioWhileRecording,
               let audioMuteService = audioMuteService else { return }
         do {
             try await audioMuteService.restoreSystemAudio()

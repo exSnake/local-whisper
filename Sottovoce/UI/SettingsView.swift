@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
     @State private var selectedTab = 0
     
@@ -44,5 +46,7 @@ struct SettingsView: View {
         .frame(minWidth: 600, minHeight: 500)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environmentObject(appState)
+        .environmentObject(preferences)
+        .environmentObject(models)
     }
 }

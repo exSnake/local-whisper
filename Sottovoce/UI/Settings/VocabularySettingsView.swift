@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct VocabularySettingsView: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
     @State private var newWord = ""
     
     var body: some View {
@@ -32,7 +32,7 @@ struct VocabularySettingsView: View {
                     .disabled(Vocabulary.term(from: newWord) == nil)
                 }
                 
-                if vocabulary.terms.isEmpty {
+                if preferences.vocabulary.terms.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "text.book.closed")
                             .font(.system(size: 40))
@@ -51,7 +51,7 @@ struct VocabularySettingsView: View {
                     .cornerRadius(12)
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(vocabulary.terms.enumerated()), id: \.offset) { index, word in
+                        ForEach(Array(preferences.vocabulary.terms.enumerated()), id: \.offset) { index, word in
                             HStack {
                                 Text(word)
                                     .font(.body)
@@ -69,7 +69,7 @@ struct VocabularySettingsView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
                             
-                            if index < vocabulary.terms.count - 1 {
+                            if index < preferences.vocabulary.terms.count - 1 {
                                 Divider()
                                     .padding(.leading, 16)
                             }
@@ -109,15 +109,11 @@ struct VocabularySettingsView: View {
         }
     }
     
-    private var vocabulary: Vocabulary {
-        appState.preferences.vocabulary
-    }
-    
     private func addWord() {
         guard let term = Vocabulary.term(from: newWord) else { return }
-        if let updated = vocabulary.adding(term) {
+        if let updated = preferences.vocabulary.adding(term) {
             withAnimation {
-                appState.preferences.vocabulary = updated
+                preferences.vocabulary = updated
             }
         }
         newWord = ""
@@ -125,7 +121,7 @@ struct VocabularySettingsView: View {
     
     private func removeWord(at index: Int) {
         withAnimation {
-            appState.preferences.vocabulary = vocabulary.removing(at: index)
+            preferences.vocabulary = preferences.vocabulary.removing(at: index)
         }
     }
 }
