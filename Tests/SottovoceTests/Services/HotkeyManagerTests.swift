@@ -86,6 +86,40 @@ struct HotkeyManagerTests {
         #expect(manager.modifiers == controlShift)
     }
 
+    @Test func malformedSavedKeyCodeKeepsTheKeyAlreadySet() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: .maskCommand)
+        store.defaults.set(-1, forKey: "hotkeyKeyCode")
+        store.defaults.set(CGEventFlags.maskAlternate.rawValue, forKey: "hotkeyModifiers")
+
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(kVK_F5))
+        #expect(manager.modifiers == .maskAlternate)
+    }
+
+    @Test func savedValuesOfAnotherTypeAreIgnored() {
+        store.defaults.set("49", forKey: "hotkeyKeyCode")
+        store.defaults.set("1", forKey: "hotkeyModifiers")
+
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(kVK_Space))
+        #expect(manager.modifiers == controlShift)
+    }
+
+    @Test func savedModifierOnlyCodeWithoutModifiersUsesTheDefaultModifiers() {
+        store.defaults.set(65_535, forKey: "hotkeyKeyCode")
+
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == nil)
+        #expect(manager.modifiers == controlShift)
+        #expect(manager.shortcutString == "⌃⇧")
+    }
+
     // MARK: Shortcut rules
 
     @Test func modifierOnlyShortcutNeedsTwoChordModifiersAndNothingElse() {
@@ -110,6 +144,22 @@ struct HotkeyManagerTests {
         #expect(manager.shortcutString == "F12")
         manager.setHotkey(keyCode: UInt16(kVK_Escape), modifiers: [.maskSecondaryFn, .maskCommand])
         #expect(manager.shortcutString == "🌐⌘Esc")
+        manager.setHotkey(keyCode: UInt16(kVK_Space), modifiers: [.maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn])
+        #expect(manager.shortcutString == "🌐⌃⌥⇧⌘Space")
+    }
+
+    @Test func namedKeysShowTheirNames() {
+        let named: [(keyCode: Int, shown: String)] = [
+            (kVK_Space, "Space"), (kVK_Return, "Return"), (kVK_Tab, "Tab"), (kVK_Escape, "Esc"),
+            (kVK_F1, "F1"), (kVK_F2, "F2"), (kVK_F3, "F3"), (kVK_F4, "F4"),
+            (kVK_F5, "F5"), (kVK_F6, "F6"), (kVK_F7, "F7"), (kVK_F8, "F8"),
+            (kVK_F9, "F9"), (kVK_F10, "F10"), (kVK_F11, "F11"), (kVK_F12, "F12"),
+        ]
+        let manager = HotkeyManager(defaults: store.defaults)
+        for key in named {
+            manager.setHotkey(keyCode: UInt16(key.keyCode), modifiers: .maskCommand)
+            #expect(manager.shortcutString == "⌘" + key.shown)
+        }
     }
 
     @Test func settingsPresetsSurviveSaveAndReload() {
