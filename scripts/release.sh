@@ -48,6 +48,7 @@ readonly DIST_DIR="$PROJECT_DIR/dist"
 readonly APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 readonly DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION.dmg"
 readonly APPCAST_PATH="$DIST_DIR/appcast.xml"
+readonly SPARKLE_NAMESPACE="http://www.andymatuschak.org/xml-namespaces/sparkle"
 readonly SPARKLE_BIN="$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin"
 readonly SPARKLE_FRAMEWORK="$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
 WORK_DIR="$(mktemp -d)"
@@ -235,25 +236,31 @@ create_dmg() {
     fi
 }
 
-# Writes the appcast for the final DMG, signed with the EdDSA private key; never echoes the key.
+# Runs generate_appcast with the private key from SPARKLE_PRIVATE_KEY, SPARKLE_PRIVATE_KEY_FILE
+# or the login Keychain. Tracing is off inside the subshell, so the key never reaches a log.
+run_generate_appcast() (
+    set +x
+    if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
+        printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" --ed-key-file - "$@"
+    elif [[ -n "$SPARKLE_PRIVATE_KEY_FILE" ]]; then
+        "$SPARKLE_BIN/generate_appcast" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$@"
+    else
+        "$SPARKLE_BIN/generate_appcast" "$@"
+    fi
+)
+
+# Writes the appcast for the final DMG, signed with the EdDSA private key.
 generate_appcast() {
     step "Writing $(basename "$APPCAST_PATH")"
     local archives="$WORK_DIR/appcast"
-    local options=(
-        --download-url-prefix "$DOWNLOAD_URL_PREFIX"
-        --full-release-notes-url "$RELEASE_NOTES_URL"
-        --maximum-deltas 0
-        -o "$APPCAST_PATH"
-    )
     mkdir -p "$archives"
     cp "$DMG_PATH" "$archives/"
-    if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
-        printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" --ed-key-file - "${options[@]}" "$archives"
-    elif [[ -n "$SPARKLE_PRIVATE_KEY_FILE" ]]; then
-        "$SPARKLE_BIN/generate_appcast" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "${options[@]}" "$archives"
-    else
-        "$SPARKLE_BIN/generate_appcast" "${options[@]}" "$archives"
-    fi
+    run_generate_appcast \
+        --download-url-prefix "$DOWNLOAD_URL_PREFIX" \
+        --full-release-notes-url "$RELEASE_NOTES_URL" \
+        --maximum-deltas 0 \
+        -o "$APPCAST_PATH" \
+        "$archives"
     validate_appcast "$APPCAST_PATH"
 }
 
@@ -261,21 +268,38 @@ appcast_value() {
     xmllint --xpath "$2" "$1" 2>/dev/null || true
 }
 
-# Fails unless the appcast is well-formed and offers exactly this version's signed DMG.
+sparkle_name() {
+    printf 'local-name()="%s" and namespace-uri()="%s"' "$1" "$SPARKLE_NAMESPACE"
+}
+
+# The SUPublicEDKey the app in the DMG carries, read from the bundle the DMG was made from.
+bundled_public_key() {
+    plutil -extract SUPublicEDKey raw -o - "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || true
+}
+
+# Fails unless the appcast is well-formed and offers exactly this version's DMG, with its
+# length and an EdDSA signature that the app's public key verifies over the DMG's bytes.
 validate_appcast() {
     local appcast="$1"
-    local name items url signature version
+    local name items url length size signature public_key version
     name="$(basename "$appcast")"
     xmllint --noout "$appcast" || fail "$name is not well-formed XML"
     items="$(appcast_value "$appcast" 'count(/rss/channel/item)')"
     [[ "$items" == "1" ]] || fail "$name has ${items:-no} items, expected 1"
     url="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@url)')"
     [[ "$url" == "$DOWNLOAD_URL_PREFIX$(basename "$DMG_PATH")" ]] || fail "$name enclosure URL is '$url'"
-    signature="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@*[local-name()="edSignature"])')"
+    length="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@length)')"
+    size="$(stat -f %z "$DMG_PATH")"
+    [[ "$length" == "$size" ]] || fail "$name enclosure length is '$length', the DMG has $size bytes"
+    signature="$(appcast_value "$appcast" "string(/rss/channel/item/enclosure/@*[$(sparkle_name edSignature)])")"
     [[ -n "$signature" ]] || fail "$name enclosure has no sparkle:edSignature"
-    version="$(appcast_value "$appcast" 'string(/rss/channel/item/*[local-name()="version"])')"
+    public_key="$(bundled_public_key)"
+    [[ -n "$public_key" ]] || fail "$APP_NAME.app has no SUPublicEDKey to verify $name with"
+    swift "$PROJECT_DIR/scripts/verify_ed_signature.swift" "$public_key" "$signature" "$DMG_PATH" \
+        || fail "$name sparkle:edSignature does not verify over $(basename "$DMG_PATH") with SUPublicEDKey"
+    version="$(appcast_value "$appcast" "string(/rss/channel/item/*[$(sparkle_name version)])")"
     [[ "$version" == "$VERSION" ]] || fail "$name sparkle:version is '$version', expected $VERSION"
-    echo "$name: one item, $url, EdDSA signed, version $version"
+    echo "$name: one item, $url, $length bytes, EdDSA signature verified, version $version"
 }
 
 verify_gatekeeper() {
@@ -329,4 +353,7 @@ main() {
     print_summary
 }
 
-main
+# Sourcing the script defines its functions for tests without building anything.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main
+fi
