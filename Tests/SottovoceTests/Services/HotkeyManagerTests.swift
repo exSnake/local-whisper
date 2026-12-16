@@ -296,17 +296,18 @@ struct HotkeyManagerTests {
         #expect(await callbacks.settled() == [.down])
     }
 
-    @Test func shortcutWithoutModifiersMatchesWhateverIsHeld() {
+    @Test func shortcutWithoutModifiersLetsCommandF5Through() {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
-        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskCommand)))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskCommand)))
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_F5, .maskCommand)))
     }
 
-    @Test func shortcutWithOnlyFnMatchesWhateverIsHeld() {
+    @Test func shortcutWithoutModifiersMatchesFnF5() {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
-        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: .maskSecondaryFn)
-        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, [.maskCommand, .maskControl])))
-        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_F5)))
+        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskSecondaryFn)))
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_F5, .maskSecondaryFn)))
     }
 
     // MARK: Shortcut capture

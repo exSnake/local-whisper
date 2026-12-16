@@ -61,18 +61,21 @@ enum HotkeyScenarios {
             (.keyDown(kVK_Space, cs), true, []),
             (.keyUp(kVK_Space, cs), true, [.up]),
         ]),
-        HotkeyScenario("a shortcut without modifiers matches whatever is held", bareF5, [
-            (.keyDown(kVK_F5, .maskCommand), true, [.down]),
-            (.flagsChanged(kVK_Command, []), false, []),
-            (.keyUp(kVK_F5), true, [.up]),
-            (.keyDown(kVK_F5, [.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]), true, [.down]),
-            (.keyUp(kVK_F5), true, [.up]),
+        HotkeyScenario("a shortcut without modifiers lets Command and the others through", bareF5, [
+            (.keyDown(kVK_F5, .maskCommand), false, []),
+            (.keyUp(kVK_F5, .maskCommand), false, []),
+            (.keyDown(kVK_F5, [.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]), false, []),
+            (.keyUp(kVK_F5), false, []),
         ]),
-        HotkeyScenario("a shortcut with only Fn matches whatever is held", fnF5, [
+        HotkeyScenario("a shortcut without modifiers matches with Fn held", bareF5, [
+            (.keyDown(kVK_F5, .maskSecondaryFn), true, [.down]),
+            (.keyUp(kVK_F5, .maskSecondaryFn), true, [.up]),
+        ]),
+        HotkeyScenario("a shortcut with only Fn matches with or without Fn and nothing else", fnF5, [
             (.keyDown(kVK_F5), true, [.down]),
             (.keyUp(kVK_F5, .maskControl), true, [.up]),
-            (.keyDown(kVK_F5, [.maskCommand, .maskControl]), true, [.down]),
-            (.keyUp(kVK_F5), true, [.up]),
+            (.keyDown(kVK_F5, [.maskCommand, .maskControl]), false, []),
+            (.keyUp(kVK_F5), false, []),
         ]),
     ]
 

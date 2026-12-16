@@ -3,7 +3,7 @@ import CoreGraphics
 /// Follows the dictation shortcut through tap events, the Fn/Globe key monitors, shortcut capture
 /// and tap resets, and decides what each input means for the hotkey.
 ///
-/// A key shortcut claims its key press when the required modifiers are held, consumes that press,
+/// A key shortcut claims its key press when exactly its modifiers are held, Fn aside, consumes that press,
 /// its repeats and its release, and reports one `down` and one `up`. A release is consumed only
 /// when its press was. Events of a modifier-only shortcut are never consumed; pressing a key or an
 /// extra modifier while it is held reports `cancel` and blocks it until every modifier is released.
@@ -219,13 +219,9 @@ struct HotkeyMatcher {
         }
     }
 
-    /// Whether `flags` hold the shortcut's modifiers. No modifiers, or Fn alone, accept any;
-    /// otherwise Control, Option, Shift and Command must be exactly the required ones, and Fn is ignored.
+    /// Whether `flags` hold exactly the shortcut's Control, Option, Shift and Command. Fn is ignored,
+    /// because keys on the Fn layer of Apple keyboards, such as function keys, carry it when pressed.
     private func hasRequiredModifiers(_ flags: CGEventFlags) -> Bool {
-        let modifiers = shortcut.modifiers
-        if modifiers.isEmpty || modifiers == .maskSecondaryFn {
-            return true
-        }
-        return flags.intersection(Shortcut.chordModifiers) == modifiers.intersection(Shortcut.chordModifiers)
+        flags.intersection(Shortcut.chordModifiers) == shortcut.modifiers.intersection(Shortcut.chordModifiers)
     }
 }
