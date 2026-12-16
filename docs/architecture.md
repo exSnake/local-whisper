@@ -31,6 +31,7 @@ Sottovoce/
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
 │   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
+│   ├── ShortcutCapture.swift           # Recorder decisions for each key event
 │   └── WhisperModelOption.swift        # Model catalog and default model id
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
@@ -99,6 +100,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 - `SettingsWindowController` shows the Settings window and reuses it while it is visible.
 - `ShortcutController` gives the Shortcuts tab the shortcut in use from `HotkeyManager`, its keycaps from `ShortcutFormatter`, and `apply(_:)`, which the presets and the recorder both call. `HotkeyManager` rejects a modifier-only shortcut with fewer than two modifiers and keeps the current one.
+- `ShortcutRecorderNSView` draws the recorder, installs the local key monitor and puts `HotkeyManager` in capture mode while it records. It turns each event into a `ShortcutCapture.Input` and acts on the `ShortcutCapture.Decision`: pass, beep, cancel or accept a shortcut. Modifier events always reach the rest of the app; key events are consumed.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also prints them to standard output.
 
