@@ -129,7 +129,8 @@ struct HotkeyGestureTests {
         latch(&gesture)
         #expect(gesture.press(at: 10, modifierOnly: true) == [])
         #expect(gesture.release(at: 10.1) == .stopAndTranscribe)
-        #expect(gesture.press(at: 11, modifierOnly: true) == [.start])
+        #expect(gesture.press(at: 11, modifierOnly: true) == [])
+        #expect(gesture.tick(at: 11.2) == .start)
     }
 
     @Test func modifierOnlyArmedStopIsCancelledByAnotherKey() {
@@ -148,10 +149,78 @@ struct HotkeyGestureTests {
         #expect(gesture.release(at: 10.1) == .stopAndTranscribe)
     }
 
-    @Test func modifierOnlyHoldBehavesLikeAKeyHold() {
+    @Test func modifierOnlyPressStartsOnlyOnceHeldPastTheThreshold() {
         var gesture = HotkeyGesture()
-        #expect(gesture.press(at: 0, modifierOnly: true) == [.start])
+        #expect(gesture.press(at: 0, modifierOnly: true) == [])
+        #expect(gesture.deadline == HotkeyGesture.chordHoldThreshold)
+        #expect(gesture.tick(at: 0.1) == nil)
+        #expect(gesture.tick(at: HotkeyGesture.chordHoldThreshold) == .start)
+        #expect(gesture.deadline == nil)
         #expect(gesture.release(at: 2) == .stopAndTranscribe)
+    }
+
+    @Test func chordHoldThresholdIsShorterThanATap() {
+        #expect(HotkeyGesture.chordHoldThreshold == 0.2)
+        #expect(HotkeyGesture.chordHoldThreshold < HotkeyGesture.tapMaxDuration)
+    }
+
+    @Test func keyJoiningBeforeTheThresholdCancelsSilently() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        #expect(gesture.interrupt() == nil)
+        #expect(gesture.deadline == nil)
+        #expect(gesture.tick(at: 1) == nil)
+        #expect(gesture.release(at: 1.1) == nil)
+    }
+
+    @Test func keyJoiningAfterTheThresholdCancelsTheRecording() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        _ = gesture.tick(at: 0.25)
+        #expect(gesture.interrupt() == .cancel)
+    }
+
+    @Test func quickChordReleaseRecordsNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        #expect(gesture.release(at: 0.1) == nil)
+        #expect(gesture.tick(at: 5) == nil)
+        #expect(gesture.press(at: 6, modifierOnly: true) == [])
+    }
+
+    @Test func chordDoubleTapStartsOnTheSecondPressAndLatches() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.press(at: 0.3, modifierOnly: true) == [.start])
+        #expect(gesture.release(at: 0.4) == nil)
+        #expect(gesture.tick(at: 5) == nil)
+        #expect(gesture.press(at: 6, modifierOnly: true) == [])
+        #expect(gesture.release(at: 6.1) == .stopAndTranscribe)
+    }
+
+    @Test func chordHeldPastTheThresholdThenTappedAgainLatches() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        #expect(gesture.tick(at: 0.2) == .start)
+        #expect(gesture.release(at: 0.25) == nil)
+        #expect(gesture.press(at: 0.4, modifierOnly: true) == [])
+        #expect(gesture.release(at: 0.5) == nil)
+        #expect(gesture.tick(at: 5) == nil)
+    }
+
+    @Test func pressAfterTheThresholdPassedUntickedStartsOnce() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        #expect(gesture.press(at: 0.5, modifierOnly: true) == [.start])
+        #expect(gesture.release(at: 2) == .stopAndTranscribe)
+    }
+
+    @Test func resetKeepsAChordWaitingForItsThreshold() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        gesture.reset()
+        #expect(gesture.tick(at: 0.2) == .start)
     }
 
     // MARK: Interrupt

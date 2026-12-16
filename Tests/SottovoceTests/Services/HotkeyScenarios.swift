@@ -14,6 +14,115 @@ enum HotkeyScenarios {
     private static let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
     private static let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
     private static let controlGlobe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: .maskControl)
+    private static let co: CGEventFlags = [.maskCommand, .maskAlternate]
+    private static let commandOptionChord = Shortcut(keyCode: nil, modifiers: co)
+
+    /// Command and Option pressed in that order, then `key` with `flags`, pressed and released while both
+    /// are held, before the chord's hold threshold. The key always reaches the app and nothing records.
+    private static func commandOptionShortcut(_ key: Int, _ flags: CGEventFlags) -> [HotkeyScenario.Line] {
+        [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.keyDown(key, flags), false, [.cancel]),
+            (.keyUp(key, flags), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ]
+    }
+
+    static let commandOption: [HotkeyScenario] = [
+        HotkeyScenario("Command then Option held records until Option is released", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.hold, false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (1, false)),
+        HotkeyScenario("Option then Command held records until Command is released", commandOptionChord, [
+            (.flagsChanged(kVK_Option, .maskAlternate), false, []),
+            (.flagsChanged(kVK_Command, co), false, [.down]),
+            (.hold, false, []),
+            (.flagsChanged(kVK_Command, .maskAlternate), false, [.up]),
+            (.flagsChanged(kVK_Option, []), false, []),
+        ], recordings: (1, false)),
+        HotkeyScenario("a double tap latches the recording", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.hold, false, []),
+        ], recordings: (1, true)),
+        HotkeyScenario("the chord pressed again stops a latched recording on its release", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.hold, false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Option, .maskCommand), false, [.up]),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (1, false)),
+        HotkeyScenario("Command Option Esc reaches the system", commandOptionChord,
+                       commandOptionShortcut(kVK_Escape, co), recordings: (0, false)),
+        HotkeyScenario("Command Option D reaches the app", commandOptionChord,
+                       commandOptionShortcut(kVK_ANSI_D, co), recordings: (0, false)),
+        HotkeyScenario("Command Option V reaches the app", commandOptionChord,
+                       commandOptionShortcut(kVK_ANSI_V, co), recordings: (0, false)),
+        HotkeyScenario("Command Option arrow reaches the app", commandOptionChord,
+                       commandOptionShortcut(kVK_LeftArrow, [.maskCommand, .maskAlternate, .maskSecondaryFn]), recordings: (0, false)),
+        HotkeyScenario("Shift joining the chord cancels it and the shortcut reaches the app", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.flagsChanged(kVK_Shift, [.maskCommand, .maskAlternate, .maskShift]), false, [.cancel]),
+            (.keyDown(kVK_ANSI_K, [.maskCommand, .maskAlternate, .maskShift]), false, []),
+            (.keyUp(kVK_ANSI_K, [.maskCommand, .maskAlternate, .maskShift]), false, []),
+            (.flagsChanged(kVK_Shift, co), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("Command Shift Option pressed before the key never presses the chord", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Shift, [.maskCommand, .maskShift]), false, []),
+            (.flagsChanged(kVK_Option, [.maskCommand, .maskAlternate, .maskShift]), false, []),
+            (.keyDown(kVK_ANSI_K, [.maskCommand, .maskAlternate, .maskShift]), false, []),
+            (.keyUp(kVK_ANSI_K, [.maskCommand, .maskAlternate, .maskShift]), false, []),
+            (.flagsChanged(kVK_Shift, co), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("a key joining a running recording cancels it and reaches the app", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, [.down]),
+            (.hold, false, []),
+            (.keyDown(kVK_ANSI_D, co), false, [.cancel]),
+            (.keyUp(kVK_ANSI_D, co), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (1, false)),
+        HotkeyScenario("Command Tab, Command C and Option A never trigger it", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.keyDown(kVK_Tab, .maskCommand), false, []),
+            (.keyUp(kVK_Tab, .maskCommand), false, []),
+            (.keyDown(kVK_ANSI_C, .maskCommand), false, []),
+            (.keyUp(kVK_ANSI_C, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.flagsChanged(kVK_Option, .maskAlternate), false, []),
+            (.keyDown(kVK_ANSI_A, .maskAlternate), false, []),
+            (.keyUp(kVK_ANSI_A, .maskAlternate), false, []),
+            (.flagsChanged(kVK_Option, []), false, []),
+        ], recordings: (0, false)),
+        HotkeyScenario("Option joining Command after Command Tab stays blocked until Command lifts", commandOptionChord, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.keyDown(kVK_Tab, .maskCommand), false, []),
+            (.keyUp(kVK_Tab, .maskCommand), false, []),
+            (.flagsChanged(kVK_Option, co), false, []),
+            (.flagsChanged(kVK_Option, .maskCommand), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+        ], recordings: (0, false)),
+    ]
 
     static let keyShortcut: [HotkeyScenario] = [
         HotkeyScenario("unclaimed Space press, repeats and release pass", controlShiftSpace, [

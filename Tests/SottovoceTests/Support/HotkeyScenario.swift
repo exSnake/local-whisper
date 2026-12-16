@@ -9,10 +9,13 @@ struct HotkeyScenario: Sendable, CustomTestStringConvertible {
     let testDescription: String
     let shortcut: Shortcut
     let lines: [Line]
+    /// How many recordings the replayed gesture starts, and whether one is running at the end.
+    let recordings: (starts: Int, runningAtEnd: Bool)?
 
-    init(_ name: String, _ shortcut: Shortcut, _ lines: [Line]) {
+    init(_ name: String, _ shortcut: Shortcut, _ lines: [Line], recordings: (starts: Int, runningAtEnd: Bool)? = nil) {
         testDescription = name
         self.shortcut = shortcut
         self.lines = lines
+        self.recordings = recordings
     }
 }

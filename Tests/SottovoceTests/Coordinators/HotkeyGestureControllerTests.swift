@@ -112,12 +112,23 @@ struct HotkeyGestureControllerTests {
 
     @Test func interruptedHoldCancels() async {
         press(at: 0, modifierOnly: true)
+        clock.now = HotkeyGesture.chordHoldThreshold
         #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
 
         controller.hotkeyInterrupted()
         #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
         #expect(harness.state == .idle)
         #expect(await harness.transcriber.requests.isEmpty)
+    }
+
+    @Test func chordInterruptedBeforeItsThresholdNeverMutesOrRecords() async {
+        press(at: 0, modifierOnly: true)
+        controller.hotkeyInterrupted()
+        clock.now = 1
+        try? await Task.sleep(for: .milliseconds(Int(HotkeyGesture.chordHoldThreshold * 1000) + 100))
+
+        #expect(await harness.calls().isEmpty)
+        #expect(harness.state == .idle)
     }
 
     @Test func pressIsIgnoredWhileTranscribing() async {

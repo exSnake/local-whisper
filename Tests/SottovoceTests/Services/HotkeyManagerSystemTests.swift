@@ -128,6 +128,30 @@ struct HotkeyManagerSystemTests {
         manager.stop()
     }
 
+    @Test func ourPasteAndTypingWhileCommandOptionIsHeldNeitherCancelNorEndTheChord() async {
+        let commandOption: CGEventFlags = [.maskCommand, .maskAlternate]
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: nil, modifiers: commandOption))
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.loadSavedHotkey()
+        let callbacks = HotkeyCallbacks(observing: manager)
+        manager.start()
+
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Command, .maskCommand))
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Option, commandOption))
+        let synthetic = [
+            KeyEvents.keyDown(kVK_ANSI_V, .maskCommand), KeyEvents.keyUp(kVK_ANSI_V, .maskCommand),
+            KeyEvents.keyDown(kVK_ANSI_A), KeyEvents.keyUp(kVK_ANSI_A),
+        ]
+        for event in synthetic {
+            event.setIntegerValueField(.eventSourceUserData, value: KeyEventPoster.syntheticEventTag)
+            #expect(system.deliver(event.type, event) === event)
+        }
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Option, .maskCommand))
+
+        #expect(await callbacks.settled() == [.down, .up])
+        manager.stop()
+    }
+
     @Test(arguments: [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput])
     func disabledTapIsEnabledAgainAndAHeldHotkeyReleased(_ disabled: CGEventType) async {
         let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
