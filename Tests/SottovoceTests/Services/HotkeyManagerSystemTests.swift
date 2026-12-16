@@ -18,18 +18,33 @@ struct HotkeyManagerSystemTests {
         system.trusted = false
         let manager = globeManager()
 
-        manager.start()
+        #expect(!manager.start())
 
+        #expect(!manager.isMonitoring)
         #expect(system.requestedLocations.isEmpty)
         #expect(system.enables.isEmpty)
         #expect(system.liveMonitors.isEmpty)
     }
 
+    @Test func aStartRefusedWithoutTrustSucceedsOnceTrustIsGranted() {
+        system.trusted = false
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.start()
+
+        system.trusted = true
+
+        #expect(manager.start())
+        #expect(manager.isMonitoring)
+        #expect(system.requestedLocations == [.cghidEventTap])
+        manager.stop()
+    }
+
     @Test func hidTapWatchesKeysAndModifiersAndStartsTheFnMonitors() {
         let manager = globeManager()
 
-        manager.start()
+        #expect(manager.start())
 
+        #expect(manager.isMonitoring)
         #expect(system.requestedLocations == [.cghidEventTap])
         let keys: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         #expect(system.requestedMask == keys | (1 << CGEventType.flagsChanged.rawValue))
@@ -67,7 +82,8 @@ struct HotkeyManagerSystemTests {
         system.failingLocations = [.cghidEventTap, .cgSessionEventTap]
         let manager = globeManager()
 
-        manager.start()
+        #expect(!manager.start())
+        #expect(!manager.isMonitoring)
 
         #expect(system.requestedLocations == [.cghidEventTap, .cgSessionEventTap])
         #expect(system.enables.isEmpty)
@@ -78,7 +94,7 @@ struct HotkeyManagerSystemTests {
         let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
 
         manager.start()
-        manager.start()
+        #expect(manager.start())
 
         #expect(system.requestedLocations == [.cghidEventTap])
         manager.stop()
@@ -147,6 +163,7 @@ struct HotkeyManagerSystemTests {
 
         manager.stop()
 
+        #expect(!manager.isMonitoring)
         #expect(system.enables == [true, false])
         #expect(!system.tapIsOnMainRunLoop)
         #expect(Set(system.removedMonitors) == Set(system.globalMonitors.keys).union(system.localMonitors.keys))

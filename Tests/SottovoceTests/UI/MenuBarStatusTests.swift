@@ -53,6 +53,44 @@ struct MenuBarStatusTests {
         #expect(missing.showsPermissions)
     }
 
+    @Test func aShortcutWaitingForARelaunchAsksForIt() {
+        let restart = MenuBarStatus.fixture(needsRelaunch: true)
+
+        #expect(restart.statusLine == "Needs a restart")
+        #expect(restart.tone == .attention)
+        #expect(restart.block == .none)
+        #expect(restart.showsPermissions)
+        #expect(restart.needsRelaunch)
+    }
+
+    @Test func aMissingAccessibilityPermissionAsksForTheGrantBeforeARelaunch() {
+        let missing = MenuBarStatus.fixture(accessibilityGranted: false)
+
+        #expect(missing.statusLine == "Needs Accessibility access")
+        #expect(!missing.needsRelaunch)
+    }
+
+    @MainActor
+    @Test func theLiveStatusDropsTheLastErrorOnceTheSessionIsIdle() {
+        let store = IsolatedDefaults()
+        let preferences = Preferences(defaults: store.defaults)
+        let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
+        permissions.recheck()
+        let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
+        let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, catalog: ModelOption.all, report: { _ in })
+        let session = DictationSession()
+        session.errorMessage = "Too short to transcribe"
+        session.state = .error("Too short to transcribe")
+        #expect(MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery).block == .error("Too short to transcribe"))
+
+        session.state = .idle
+        let idle = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+
+        #expect(idle.block != .error("Too short to transcribe"))
+        #expect(idle.statusLine != "Last dictation failed")
+        #expect(idle.sessionNotice == nil)
+    }
+
     @Test func aDownloadShowsItsProgress() {
         let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadProgress: 0.339)
 

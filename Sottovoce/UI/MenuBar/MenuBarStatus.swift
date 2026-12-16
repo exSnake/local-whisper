@@ -44,6 +44,8 @@ struct MenuBarStatus: Equatable {
     let model: ModelRow
     let microphoneGranted: Bool
     let accessibilityGranted: Bool
+    /// Whether Accessibility is granted while the shortcut could not start until Sottovoce is reopened.
+    let needsRelaunch: Bool
     /// Text of the last transcription, nil when there is none.
     let lastTranscription: String?
 
@@ -57,6 +59,7 @@ struct MenuBarStatus: Equatable {
         language: String,
         microphoneGranted: Bool,
         accessibilityGranted: Bool,
+        needsRelaunch: Bool = false,
         lastTranscription: String,
         sessionNotice: String? = nil,
         modelNotice: String? = nil
@@ -76,6 +79,8 @@ struct MenuBarStatus: Equatable {
             (statusLine, tone) = ("Needs Microphone access", .attention)
         case .idle where !accessibilityGranted:
             (statusLine, tone) = ("Needs Accessibility access", .attention)
+        case .idle where needsRelaunch:
+            (statusLine, tone) = ("Needs a restart", .attention)
         case .idle where failed:
             (statusLine, tone) = ("No model loaded", .attention)
         case .idle where downloading:
@@ -104,12 +109,13 @@ struct MenuBarStatus: Equatable {
         self.sessionNotice = sessionNotice
         self.microphoneGranted = microphoneGranted
         self.accessibilityGranted = accessibilityGranted
+        self.needsRelaunch = needsRelaunch
         self.lastTranscription = lastTranscription.isEmpty ? nil : lastTranscription
     }
 
     /// Whether the permissions block is shown.
     var showsPermissions: Bool {
-        !microphoneGranted || !accessibilityGranted
+        !microphoneGranted || !accessibilityGranted || needsRelaunch
     }
 
     /// Accessibility label of the status item button.

@@ -92,6 +92,42 @@ final class ModelControllerTests {
         #expect(controller.isModelLoaded)
     }
 
+    // MARK: Idle
+
+    @Test func aControllerWithoutAModelIsIdleUntilALoadStarts() async {
+        #expect(controller.isIdleWithoutModel)
+
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+        #expect(!controller.isIdleWithoutModel)
+
+        await gate.open()
+        await launch.value
+        #expect(!controller.isIdleWithoutModel)
+    }
+
+    @Test func aReloadIsNotIdleFromTheMomentItIsRequested() async {
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+
+        let reload = controller.select(small)
+        #expect(!controller.isIdleWithoutModel)
+
+        #expect(await gate.waitForArrival())
+        await gate.open()
+        await reload?.value
+        #expect(!controller.isIdleWithoutModel)
+    }
+
+    @Test func aFailedLoadLeavesTheControllerIdleWithoutAModel() async {
+        await engine.failLoads(of: ModelOption.defaultID)
+        await controller.loadSelected()
+
+        #expect(controller.isIdleWithoutModel)
+    }
+
     @Test func onReloadedRunsOnceTheLoadStateIsPublished() async {
         var loadedWhenReloaded: Bool?
         let reload = controller.select(small, onReloaded: { [unowned self] in

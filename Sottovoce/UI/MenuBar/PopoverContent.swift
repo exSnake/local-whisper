@@ -21,6 +21,7 @@ struct PopoverContent: View {
                 PermissionsBlock(
                     microphoneGranted: status.microphoneGranted,
                     accessibilityGranted: status.accessibilityGranted,
+                    needsRelaunch: status.needsRelaunch,
                     permissions: permissions
                 )
             }

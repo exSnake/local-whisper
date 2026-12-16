@@ -4,6 +4,8 @@ import SwiftUI
 struct PermissionsPane: View {
     let microphoneGranted: Bool
     let accessibilityGranted: Bool
+    /// Shows the note asking to quit and reopen Sottovoce.
+    let needsRelaunch: Bool
     let actions: PermissionActions
 
     var body: some View {
@@ -25,10 +27,12 @@ struct PermissionsPane: View {
                 )
             } footer: {
                 VStack(alignment: .trailing, spacing: 10) {
-                    Text("After allowing Accessibility, quit and reopen Sottovoce.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if needsRelaunch {
+                        Text("Quit and reopen Sottovoce to turn on the shortcut.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     Button("Check Again") {
                         Task { await actions.refresh() }
                     }

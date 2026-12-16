@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// The Microphone and Accessibility rows, shown while either permission is off.
+/// The Microphone and Accessibility rows, shown while either permission is off or the shortcut
+/// waits for Sottovoce to be reopened.
 struct PermissionsBlock: View {
     let microphoneGranted: Bool
     let accessibilityGranted: Bool
+    /// Shows the note asking to quit and reopen Sottovoce.
+    let needsRelaunch: Bool
     let permissions: PermissionActions
 
     var body: some View {
@@ -27,8 +30,8 @@ struct PermissionsBlock: View {
                 )
             }
             .popoverCard(padded: false)
-            if !accessibilityGranted {
-                Text("Quit and reopen Sottovoce after allowing Accessibility.")
+            if needsRelaunch {
+                Text("Quit and reopen Sottovoce to turn on the shortcut.")
                     .font(.system(size: PopoverMetrics.statusSize))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

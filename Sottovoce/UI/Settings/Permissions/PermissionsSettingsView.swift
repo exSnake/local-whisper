@@ -1,19 +1,16 @@
 import SwiftUI
 
-/// The Permissions pane wired to the permission state, read again on each redraw.
+/// The Permissions pane wired to the permission state, redrawn whenever it changes.
 struct PermissionsSettingsView: View {
-    // Unread: their publications redraw the rows, which read the permission state on each redraw.
-    @EnvironmentObject var session: DictationSession
-    @EnvironmentObject var preferences: Preferences
-    @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
-    /// Read on each redraw for the permission rows.
-    let permissionStatus: PermissionsService
+    @ObservedObject var permissionStatus: PermissionsService
+    @ObservedObject var recovery: PermissionRecovery
 
     var body: some View {
         PermissionsPane(
             microphoneGranted: permissionStatus.microphoneGranted,
             accessibilityGranted: permissionStatus.accessibilityGranted,
+            needsRelaunch: recovery.needsRelaunch,
             actions: permissions
         )
     }

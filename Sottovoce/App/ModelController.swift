@@ -18,6 +18,7 @@ final class ModelController: ObservableObject {
     private let engine: any TranscriptionEngine
     private let preferences: Preferences
     private let report: (String) -> Void
+    private var runningLoads = 0
 
     /// `report` records launch outcomes on the console and in the diagnostic log.
     init(
@@ -51,10 +52,22 @@ final class ModelController: ObservableObject {
             report("[AppDelegate] ⚠️ Skipping model load - microphone permission not granted")
             return
         }
+        await loadSelected()
+    }
+
+    /// Loads the selected model and returns once the load has ended.
+    func loadSelected() async {
         report("[AppDelegate] 🚀 Starting model load: \(preferences.selectedModel)")
+        runningLoads += 1
         await engine.loadModel(id: preferences.selectedModel)
         await publishLoadState()
+        runningLoads -= 1
         report("[AppDelegate] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
+    }
+
+    /// Whether no model is in memory and none is loading.
+    var isIdleWithoutModel: Bool {
+        !isModelLoaded && runningLoads == 0
     }
 
     /// Saves `id` as the selected model and replaces the model in memory with it, unless `id` is already
@@ -64,12 +77,14 @@ final class ModelController: ObservableObject {
     func select(_ id: String, onReloaded: @escaping () -> Void = {}) -> Task<Void, Never>? {
         guard id != preferences.selectedModel || !isModelLoaded || loadedModelID != id else { return nil }
         preferences.selectedModel = id
+        runningLoads += 1
         return Task {
             await engine.unloadModel()
             isModelLoaded = false
             loadedModelID = nil
             await engine.loadModel(id: id)
             await publishLoadState()
+            runningLoads -= 1
             onReloaded()
         }
     }

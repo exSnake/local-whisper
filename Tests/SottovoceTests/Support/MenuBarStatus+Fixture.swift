@@ -11,6 +11,7 @@ extension MenuBarStatus {
         language: String = "en",
         microphoneGranted: Bool = true,
         accessibilityGranted: Bool = true,
+        needsRelaunch: Bool = false,
         lastTranscription: String = "",
         sessionNotice: String? = nil,
         modelNotice: String? = nil
@@ -23,6 +24,7 @@ extension MenuBarStatus {
             language: language,
             microphoneGranted: microphoneGranted,
             accessibilityGranted: accessibilityGranted,
+            needsRelaunch: needsRelaunch,
             lastTranscription: lastTranscription,
             sessionNotice: sessionNotice,
             modelNotice: modelNotice

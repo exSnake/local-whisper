@@ -16,6 +16,9 @@ final class AppDependencies {
     /// The one hotkey manager, reading and saving the shortcut in `defaults`. `AppDelegate` starts it
     /// and stops it when the app terminates.
     let hotkeyManager: HotkeyManager
+    /// Starts the model load and the shortcut once the permission each one waits for is granted.
+    /// `AppDelegate` begins it after the launch check of the permissions.
+    let permissionRecovery: PermissionRecovery
     /// Writes the general pasteboard for the dictation paste and the menu's copy command.
     let clipboard: ClipboardWriter
     
@@ -42,7 +45,15 @@ final class AppDependencies {
             catalog: ModelOption.all,
             report: log.report
         )
-        self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
+        let hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
+        self.hotkeyManager = hotkeyManager
+        self.permissionRecovery = PermissionRecovery(
+            permissions: permissionsService,
+            isModelMissing: { [modelController] in modelController.isIdleWithoutModel },
+            loadModel: { [modelController] in Task { await modelController.loadSelected() } },
+            isShortcutActive: { hotkeyManager.isMonitoring },
+            startShortcut: { hotkeyManager.start() }
+        )
         self.clipboard = ClipboardWriter(pasteboard: { NSPasteboard.general })
         self.session = DictationSession()
         self.coordinator = TranscriptionCoordinator(

@@ -6,6 +6,7 @@ struct MenuBarView: View {
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     @ObservedObject var permissionStatus: PermissionsService
+    @ObservedObject var recovery: PermissionRecovery
     let permissions: PermissionActions
     /// The indicator model shared with the on-screen pill.
     let indicator: OverlayModel
@@ -20,7 +21,7 @@ struct MenuBarView: View {
 
     var body: some View {
         PopoverContent(
-            status: MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissionStatus),
+            status: MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissionStatus, recovery: recovery),
             keycaps: keycaps(),
             indicator: indicator,
             permissions: permissions,

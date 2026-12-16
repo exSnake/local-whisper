@@ -45,6 +45,9 @@ final class EventTap {
         self.enableTap = enableTap
     }
 
+    /// Whether a tap is installed.
+    var isInstalled: Bool { port != nil }
+
     /// Creates the tap, adds it to the current run loop and enables it. Returns the location of the
     /// tap, or `nil` when one is already installed, the Accessibility permission is missing or both
     /// locations fail. `handler` and `onReset` are kept until `remove()`.

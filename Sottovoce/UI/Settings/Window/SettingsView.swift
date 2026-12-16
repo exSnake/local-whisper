@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     let permissions: PermissionActions
     let permissionStatus: PermissionsService
+    let recovery: PermissionRecovery
     let shortcuts: ShortcutController
     let version: AppVersion
     @State private var pane: SettingsPane = .dictation
@@ -18,7 +19,7 @@ struct SettingsView: View {
         case .dictation: DictationSettingsView(shortcuts: shortcuts)
         case .model: ModelSettingsView()
         case .vocabulary: VocabularySettingsView()
-        case .permissions: PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus)
+        case .permissions: PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus, recovery: recovery)
         case .about: AboutView(version: version)
         }
     }

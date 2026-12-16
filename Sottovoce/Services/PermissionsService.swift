@@ -28,6 +28,14 @@ final class PermissionsService: ObservableObject {
         microphoneGranted && accessibilityGranted
     }
     
+    /// Reads both permissions again without asking the user for any, and publishes only what changed.
+    func recheck() {
+        let microphone = microphoneStatus() == .authorized
+        let accessibility = isAccessibilityTrusted()
+        if microphone != microphoneGranted { microphoneGranted = microphone }
+        if accessibility != accessibilityGranted { accessibilityGranted = accessibility }
+    }
+
     func checkAllPermissions() async {
         await checkMicrophonePermission()
         checkAccessibilityPermission()

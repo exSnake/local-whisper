@@ -19,6 +19,7 @@ struct PopoverSnapshotTests {
         ("popover-loading", .fixture(isModelLoaded: false)),
         ("popover-microphone-missing", .fixture(isModelLoaded: false, microphoneGranted: false)),
         ("popover-accessibility-missing", .fixture(accessibilityGranted: false)),
+        ("popover-restart", .fixture(needsRelaunch: true)),
         ("popover-error", .fixture(state: .error("Could not insert the text in this app"), lastTranscription: text)),
         ("popover-parakeet", .fixture(model: ModelOption.all[1], language: "it")),
         ("popover-notices", .fixture(state: .recording, lastTranscription: text, sessionNotice: "The app changed, so the text was copied.", modelNotice: "Parakeet Ultra loads when this recording ends.")),

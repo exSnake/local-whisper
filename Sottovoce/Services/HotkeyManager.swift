@@ -50,9 +50,14 @@ final class HotkeyManager: ShortcutCaptureControl {
         self.fnMonitor = fnMonitor
     }
 
+    /// Whether the event tap is installed, so the hotkey is heard.
+    var isMonitoring: Bool { eventTap.isInstalled }
+
     /// Start monitoring for the global hotkey. Needs the Accessibility permission. The Fn/Globe key
-    /// monitors start only with a HID-level tap.
-    func start() {
+    /// monitors start only with a HID-level tap. Returns whether the hotkey is monitored afterwards,
+    /// which is true when it already was.
+    @discardableResult
+    func start() -> Bool {
         let location = eventTap.install(
             handler: { [weak self] event in self?.handleEvent(event) ?? false },
             onReset: { [weak self] in self?.resetHeldState() }
@@ -60,6 +65,7 @@ final class HotkeyManager: ShortcutCaptureControl {
         if location == .cghidEventTap {
             startFnKeyMonitor()
         }
+        return isMonitoring
     }
 
     /// Watch flagsChanged events for the Globe/Fn key, both while another app is active and while this one is.

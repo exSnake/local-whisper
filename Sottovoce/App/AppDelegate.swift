@@ -10,6 +10,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
+    private var permissionRechecks: PermissionRechecks?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LegacySettingsMigration.runIfNeeded(
@@ -36,6 +37,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupGlobalShortcut()
         setupStateObserver()
         overlayController.start()
+        permissionRechecks = PermissionRechecks(center: .default) { [permissionsService = dependencies.permissionsService] in
+            permissionsService.recheck()
+        }
         
         Task {
             await initializeServices()
@@ -56,6 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let content = NSHostingController(
             rootView: MenuBarView(
                 permissionStatus: dependencies.permissionsService,
+                recovery: dependencies.permissionRecovery,
                 permissions: permissionActions,
                 indicator: indicator,
                 keycaps: { [hotkeyManager = dependencies.hotkeyManager] in formatter.keycaps(of: hotkeyManager.shortcut) },
@@ -80,6 +85,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             dependencies.session.objectWillChange.eraseToAnyPublisher(),
             dependencies.modelController.objectWillChange.eraseToAnyPublisher(),
             dependencies.permissionsService.objectWillChange.eraseToAnyPublisher(),
+            dependencies.permissionRecovery.objectWillChange.eraseToAnyPublisher(),
             dependencies.preferences.objectWillChange.eraseToAnyPublisher()
         )
         .receive(on: DispatchQueue.main)
@@ -94,7 +100,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             session: dependencies.session,
             models: dependencies.modelController,
             preferences: dependencies.preferences,
-            permissions: dependencies.permissionsService
+            permissions: dependencies.permissionsService,
+            recovery: dependencies.permissionRecovery
         )
         GlyphAppearance(tone: status.tone).apply(to: button, accessibilityLabel: status.accessibilityLabel)
     }
@@ -104,6 +111,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if popover.isShown {
                 popover.performClose(nil)
             } else {
+                dependencies.permissionsService.recheck()
                 popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -120,6 +128,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 content: SettingsView(
                     permissions: permissionActions,
                     permissionStatus: dependencies.permissionsService,
+                    recovery: dependencies.permissionRecovery,
                     shortcuts: shortcutController,
                     version: AppVersion(info: Bundle.main.infoDictionary ?? [:])
                 )
@@ -163,11 +172,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 gestures?.hotkeyInterrupted()
             }
         }
-        
-        // Delayed so the permission check at launch runs first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak hotkeyManager] in
-            hotkeyManager?.start()
-        }
     }
     
     private func initializeServices() async {
@@ -175,6 +179,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         await dependencies.permissionsService.checkAllPermissions()
         dependencies.log.report("[AppDelegate] Permissions checked - Mic: \(dependencies.permissionsService.microphoneGranted), Accessibility: \(dependencies.permissionsService.accessibilityGranted)")
+        dependencies.permissionRecovery.begin()
         
         await dependencies.modelController.loadAtLaunch(microphoneGranted: dependencies.permissionsService.microphoneGranted)
     }

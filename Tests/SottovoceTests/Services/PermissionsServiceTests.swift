@@ -1,3 +1,4 @@
+import Combine
 import AVFoundation
 import Testing
 @testable import Sottovoce
@@ -78,5 +79,36 @@ struct PermissionsServiceTests {
         trusted = true
         await service.checkAllPermissions()
         #expect(service.accessibilityGranted)
+    }
+
+    @Test func recheckingReadsBothPermissionsWithoutAskingForAny() {
+        let service = makeService(microphone: .notDetermined, userAnswers: true, trusted: true)
+
+        service.recheck()
+
+        #expect(recorder.events == ["microphone status", "accessibility"])
+        #expect(!service.microphoneGranted)
+        #expect(service.accessibilityGranted)
+    }
+
+    @Test func recheckingPublishesOnlyWhatChanged() async {
+        var trusted = false
+        let service = PermissionsService(
+            microphoneStatus: { .authorized },
+            requestMicrophoneAccess: { false },
+            isAccessibilityTrusted: { trusted }
+        )
+        await service.checkAllPermissions()
+        var publications = 0
+        let subscription = service.objectWillChange.sink { publications += 1 }
+
+        service.recheck()
+        #expect(publications == 0)
+
+        trusted = true
+        service.recheck()
+        #expect(publications == 1)
+        #expect(service.accessibilityGranted)
+        subscription.cancel()
     }
 }
