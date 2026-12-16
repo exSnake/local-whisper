@@ -28,7 +28,7 @@ final class ModelControllerTests {
 
         #expect(await engine.modelCalls.isEmpty)
         #expect(!controller.isModelLoaded)
-        #expect(recorder.events == ["[AppDelegate] ⚠️ Skipping model load - microphone permission not granted"])
+        #expect(recorder.events == ["[ModelController] ⚠️ Skipping model load - microphone permission not granted"])
     }
 
     @Test func launchLoadsTheSelectedModel() async {
@@ -38,8 +38,8 @@ final class ModelControllerTests {
         #expect(await engine.modelCalls == ["load \(small)"])
         #expect(controller.isModelLoaded)
         #expect(recorder.events == [
-            "[AppDelegate] 🚀 Starting model load: \(small)",
-            "[AppDelegate] ✅ Model load complete - isModelLoaded: true",
+            "[ModelController] 🚀 Starting model load: \(small)",
+            "[ModelController] ✅ Model load complete - isModelLoaded: true",
         ])
     }
 
@@ -48,7 +48,7 @@ final class ModelControllerTests {
         await controller.loadAtLaunch(microphoneGranted: true)
 
         #expect(!controller.isModelLoaded)
-        #expect(recorder.events.last == "[AppDelegate] ✅ Model load complete - isModelLoaded: false")
+        #expect(recorder.events.last == "[ModelController] ✅ Model load complete - isModelLoaded: false")
     }
 
     // MARK: Selection

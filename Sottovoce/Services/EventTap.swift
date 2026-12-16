@@ -52,7 +52,7 @@ final class EventTap {
         guard port == nil else { return nil }
 
         guard isTrusted() else {
-            print("[HotkeyManager] Accessibility permission not granted")
+            print("[EventTap] Accessibility permission not granted")
             return nil
         }
 
@@ -65,9 +65,9 @@ final class EventTap {
             port = tap
             location = .cghidEventTap
         } else {
-            print("[HotkeyManager] Failed to create HID event tap, falling back to session tap")
+            print("[EventTap] Failed to create HID event tap, falling back to session tap")
             guard let tap = createTap(.cgSessionEventTap, Self.keyboardEvents, eventTapCallback, userInfo) else {
-                print("[HotkeyManager] Failed to create event tap")
+                print("[EventTap] Failed to create event tap")
                 return nil
             }
             port = tap
@@ -79,9 +79,9 @@ final class EventTap {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
             enableTap(port, true)
             if location == .cghidEventTap {
-                print("[HotkeyManager] Started monitoring with HID event tap (can override system shortcuts)")
+                print("[EventTap] Started monitoring with HID event tap (can override system shortcuts)")
             } else {
-                print("[HotkeyManager] Started monitoring with session event tap")
+                print("[EventTap] Started monitoring with session event tap")
             }
         }
         return location

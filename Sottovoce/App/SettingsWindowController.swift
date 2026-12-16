@@ -18,18 +18,18 @@ final class SettingsWindowController {
     /// Brings the open Settings window to the front, or shows a new one when none is visible.
     func show() {
         if let window, window.isVisible {
-            print("[AppDelegate] Bringing existing settings window to front")
+            print("[SettingsWindowController] Bringing existing settings window to front")
             window.bringToFront()
             activateApp()
             return
         }
 
-        print("[AppDelegate] Creating new settings window")
+        print("[SettingsWindowController] Creating new settings window")
         let window = makeWindow()
         window.bringToFront()
         self.window = window
         activateApp()
-        print("[AppDelegate] Settings window should be visible now")
+        print("[SettingsWindowController] Settings window should be visible now")
     }
 
     /// A centred, resizable Settings window hosting `content`, kept alive after it closes.

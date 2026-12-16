@@ -143,18 +143,18 @@ final class TranscriptionCoordinator: DictationCommands {
                 do {
                     try await audioMuteService.muteSystemAudio()
                 } catch {
-                    print("[Coordinator] Failed to mute system audio: \(error)")
+                    print("[TranscriptionCoordinator] Failed to mute system audio: \(error)")
                 }
             }
             
             try await audioService.startRecording()
-            print("[Coordinator] Recording started")
+            print("[TranscriptionCoordinator] Recording started")
         } catch {
             await restoreSystemAudio()
             finishStarting()
             dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
-            print("[Coordinator] Failed to start recording: \(error)")
+            print("[TranscriptionCoordinator] Failed to start recording: \(error)")
             return
         }
         
@@ -285,7 +285,7 @@ final class TranscriptionCoordinator: DictationCommands {
         do {
             try await audioMuteService.restoreSystemAudio()
         } catch {
-            print("[Coordinator] Failed to restore system audio: \(error)")
+            print("[TranscriptionCoordinator] Failed to restore system audio: \(error)")
         }
     }
 }
