@@ -295,6 +295,16 @@ final class TextInjectionServiceTests {
         #expect(posted.all.isEmpty)
     }
 
+    @Test func pasteModeSendsNoKeyWhenAnotherWriterReplacesTheTextRightAfterTheCopy() async {
+        let board = FakePasteboard(overwrittenAfterEachString: true)
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, clipboard: ClipboardWriter(pasteboard: { board }))
+
+        await #expect(throws: DeliveryFailure.clipboardChanged) {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
+        }
+        #expect(posted.all.isEmpty)
+    }
+
     @Test(arguments: [true, false])
     func pasteModeSendsNoKeyWhenAnEventCannotBeBuilt(failingKeyDown: Bool) async throws {
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
