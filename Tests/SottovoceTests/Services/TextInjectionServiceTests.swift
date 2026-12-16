@@ -143,4 +143,53 @@ final class TextInjectionServiceTests {
         #expect(posted.all.map(\.keyCode) == [0, 0])
         #expect(posted.all.map(\.isDown) == [true, false])
     }
+
+    @Test func pasteModeClearsEveryOtherTypeBeforeWriting() async throws {
+        let other = NSPasteboard.PasteboardType("com.sottovoce.tests.other")
+        pasteboard.clearContents()
+        pasteboard.setString("rich", forType: other)
+
+        try await service.injectText("plain", useSimulateKeypresses: false)
+
+        #expect(pasteboard.string(forType: other) == nil)
+        #expect(pasteboard.string(forType: .string) == "plain")
+    }
+
+    @Test func pasteModeSendsCommandVEvenWhenTheBoardChangesDuringTheWait() async throws {
+        let gate = Gate()
+        let posted = self.posted
+        let name = pasteboardName
+        let service = TextInjectionService(
+            pasteboard: NSPasteboard(name: name),
+            postEvent: { posted.record($0, clipboard: NSPasteboard(name: name).string(forType: .string)) },
+            waitBeforePaste: { await gate.pass() }
+        )
+        let task = Task {
+            try await service.injectText("dictated", useSimulateKeypresses: false)
+        }
+        #expect(await gate.waitForArrival())
+        pasteboard.clearContents()
+        pasteboard.setString("copied meanwhile", forType: .string)
+        await gate.open()
+
+        try await task.value
+        #expect(posted.all.map(\.keyCode) == [9, 9])
+        #expect(posted.clipboardAtEachKeyDown == ["copied meanwhile"])
+    }
+
+    @Test func keypressModeMapsEveryUSLetter() async throws {
+        let letters = "abcdefghijklmnopqrstuvwxyz"
+        let keyCodes: [Int64] = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6]
+
+        try await service.injectText(letters + letters.uppercased(), useSimulateKeypresses: true)
+
+        let downs = posted.all.filter(\.isDown)
+        #expect(downs.map(\.keyCode) == keyCodes + keyCodes)
+        #expect(downs.map(\.shift) == Array(repeating: false, count: 26) + Array(repeating: true, count: 26))
+    }
+
+    @Test func keypressModeWithNoMappedCharacterSendsNothingAndReturns() async throws {
+        try await service.injectText("日本語", useSimulateKeypresses: true)
+        #expect(posted.all.isEmpty)
+    }
 }
