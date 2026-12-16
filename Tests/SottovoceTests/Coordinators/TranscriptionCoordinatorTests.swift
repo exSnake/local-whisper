@@ -148,6 +148,15 @@ struct TranscriptionCoordinatorTests {
         #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
     }
 
+    @Test func recordingOfExactlyHalfASecondIsTranscribed() async {
+        await harness.recorder.record(seconds: 0.5)
+        await dictate()
+
+        #expect(await harness.transcriber.requests.map(\.seconds) == [0.5])
+        #expect(await harness.injector.injections.map(\.text) == ["hello world"])
+        #expect(harness.state == .idle)
+    }
+
     @Test func failedTranscriptionShowsTheError() async {
         await harness.transcriber.fail(with: FakeError(message: "Decoder crashed"))
         await dictate()
