@@ -466,22 +466,14 @@ final class ModelControllerTests {
         #expect(controller.loadProgress == 0)
         for value in [0, 0.1, 1] {
             await engine.reportProgress(value)
-            let deadline = Date().addingTimeInterval(2)
-            while controller.loadProgress != value && Date() < deadline {
-                await Task.yield()
-            }
-            #expect(controller.loadProgress == value)
+            #expect(await eventually { controller.loadProgress == value })
         }
     }
 
     // MARK: Load phase
 
     private func phase(becomes expected: ModelLoadPhase) async -> Bool {
-        let deadline = Date().addingTimeInterval(2)
-        while controller.loadPhase != expected && Date() < deadline {
-            await Task.yield()
-        }
-        return controller.loadPhase == expected
+        await eventually { controller.loadPhase == expected }
     }
 
     @Test func aLoadIsLoadingUntilFilesArriveAndDownloadingWhileTheyDo() async {
@@ -527,11 +519,7 @@ final class ModelControllerTests {
 
         await engine.reportActivity(of: turbo, downloading: false)
         await engine.reportProgress(0.8)
-        let deadline = Date().addingTimeInterval(2)
-        while controller.loadProgress != 0.8 && Date() < deadline {
-            await Task.yield()
-        }
-        #expect(controller.loadProgress == 0.8)
+        #expect(await eventually { controller.loadProgress == 0.8 })
         #expect(controller.loadPhase == .loading(ModelOption.option(turbo)))
 
         await gate.open()
@@ -601,11 +589,7 @@ final class ModelControllerTests {
         await whisper.holdLoads(at: gate)
         let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
         #expect(await gate.waitForArrival())
-        let deadline = Date().addingTimeInterval(2)
-        while controller.attemptedModelID != turbo && Date() < deadline {
-            await Task.yield()
-        }
-        #expect(controller.attemptedModelID == turbo)
+        #expect(await eventually { controller.attemptedModelID == turbo })
         return (controller, whisper, parakeet, gate, launch)
     }
 

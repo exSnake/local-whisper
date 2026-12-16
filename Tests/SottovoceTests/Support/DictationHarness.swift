@@ -49,7 +49,7 @@ final class DictationHarness {
 
     /// Waits until `condition` holds, failing the wait after `timeout` seconds.
     @discardableResult
-    func eventually(timeout: Double = 2, _ condition: () async -> Bool) async -> Bool {
+    func eventually(timeout: Double = waitLimit, _ condition: () async -> Bool) async -> Bool {
         await SottovoceTests.eventually(timeout: timeout, condition)
     }
 }
