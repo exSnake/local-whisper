@@ -92,7 +92,7 @@ struct OverlayPillView: View {
                 .accessibilityAction { model.onActivate?() }
             
             if showsCloseButton {
-                closeButton
+                CancelDictationButton { model.onCancel?() }
                     .padding(isVertical ? .bottom : .trailing, closeButtonInset)
                     .transition(.opacity)
             }
@@ -172,21 +172,6 @@ struct OverlayPillView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
-    }
-    
-    private var closeButton: some View {
-        Button {
-            model.onCancel?()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: OverlayMetrics.closeButtonSize, height: OverlayMetrics.closeButtonSize)
-                .background(Circle().fill(Color.white.opacity(0.16)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Cancel dictation")
     }
     
     private var pressGesture: some Gesture {

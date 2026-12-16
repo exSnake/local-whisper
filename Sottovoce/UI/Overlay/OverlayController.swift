@@ -11,7 +11,8 @@ final class OverlayController {
     private let levels: AsyncStream<Float>
     private let preferences: Preferences
     private let shortcutLabel: () -> String
-    private let model = OverlayModel()
+    /// The indicator state, also shown by the popover's dictation strip.
+    let model = OverlayModel()
     private var panel: OverlayPanel?
     private var placement = OverlayPlacement.load()
     private var drag: DragSession?

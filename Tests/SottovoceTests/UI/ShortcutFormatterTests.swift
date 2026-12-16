@@ -66,4 +66,9 @@ struct ShortcutFormatterTests {
         _ = formatter.string(for: Shortcut(keyCode: UInt16(kVK_ANSI_Q), modifiers: [.maskControl, .maskShift]))
         #expect(asked == [UInt16(kVK_ANSI_Q)])
     }
+
+    @Test func keycapsDrawTheGlobeKeyAsItsOwnCase() {
+        let shortcut = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [.maskControl])
+        #expect(noLayout.keycaps(of: shortcut) == [.label("⌃"), .globe])
+    }
 }

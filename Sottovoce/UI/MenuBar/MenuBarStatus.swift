@@ -1,0 +1,151 @@
+import Foundation
+
+/// What the menu bar popover and the status item show, derived from the dictation, model and
+/// permission state. The views bind to it and decide nothing themselves.
+struct MenuBarStatus: Equatable {
+    /// Colour role of the header dot and the menu bar glyph.
+    enum Tone: Equatable {
+        case ready
+        case busy
+        case recording
+        case transcribing
+        case attention
+    }
+
+    /// The block under the header, which changes with the dictation state.
+    enum Block: Equatable {
+        case hint(String)
+        case recording
+        case transcribing
+        case error(String)
+        case none
+    }
+
+    /// The model row: the model in memory, or the selected one while none is.
+    struct ModelRow: Equatable {
+        enum Mark: Equatable {
+            case loaded
+            case progress(Double)
+            case none
+        }
+
+        let title: String
+        let detail: String?
+        let mark: Mark
+        /// Short message from the model controller, shown under the row.
+        let notice: String?
+    }
+
+    let statusLine: String
+    let tone: Tone
+    let block: Block
+    /// Short message from the dictation session, shown under the block.
+    let sessionNotice: String?
+    let model: ModelRow
+    let microphoneGranted: Bool
+    let accessibilityGranted: Bool
+    /// Text of the last transcription, nil when there is none.
+    let lastTranscription: String?
+
+    /// `model` is the catalog entry of the model in memory when one is loaded, of the selected model
+    /// otherwise. `language` is a language code, empty when the model detects it.
+    init(
+        state: TranscriptionState,
+        model: ModelOption?,
+        isModelLoaded: Bool,
+        loadProgress: Double,
+        language: String,
+        microphoneGranted: Bool,
+        accessibilityGranted: Bool,
+        lastTranscription: String,
+        sessionNotice: String? = nil,
+        modelNotice: String? = nil
+    ) {
+        let loaded = isModelLoaded && model != nil
+        let downloading = !loaded && loadProgress > 0
+        let failed = !loaded && !downloading && modelNotice != nil
+
+        switch state {
+        case .recording:
+            (statusLine, tone) = ("Recording", .recording)
+        case .transcribing:
+            (statusLine, tone) = ("Transcribing", .transcribing)
+        case .error:
+            (statusLine, tone) = ("Last dictation failed", .attention)
+        case .idle where !microphoneGranted:
+            (statusLine, tone) = ("Needs Microphone access", .attention)
+        case .idle where !accessibilityGranted:
+            (statusLine, tone) = ("Needs Accessibility access", .attention)
+        case .idle where failed:
+            (statusLine, tone) = ("No model loaded", .attention)
+        case .idle where downloading:
+            (statusLine, tone) = ("Downloading model", .busy)
+        case .idle where !loaded:
+            (statusLine, tone) = ("Loading model", .busy)
+        case .idle:
+            (statusLine, tone) = ("Ready", .ready)
+        }
+
+        switch state {
+        case .recording: block = .recording
+        case .transcribing: block = .transcribing
+        case .error(let message): block = .error(message)
+        case .idle: block = tone == .ready ? .hint("Hold to talk. Double-tap for hands-free.") : .none
+        }
+
+        self.model = Self.modelRow(
+            model: model,
+            loaded: loaded,
+            loadProgress: downloading ? loadProgress : nil,
+            language: language,
+            microphoneGranted: microphoneGranted,
+            notice: modelNotice
+        )
+        self.sessionNotice = sessionNotice
+        self.microphoneGranted = microphoneGranted
+        self.accessibilityGranted = accessibilityGranted
+        self.lastTranscription = lastTranscription.isEmpty ? nil : lastTranscription
+    }
+
+    /// Whether the permissions block is shown.
+    var showsPermissions: Bool {
+        !microphoneGranted || !accessibilityGranted
+    }
+
+    /// Accessibility label of the status item button.
+    var accessibilityLabel: String {
+        "Sottovoce, \(statusLine)"
+    }
+
+    private static func modelRow(
+        model: ModelOption?,
+        loaded: Bool,
+        loadProgress: Double?,
+        language: String,
+        microphoneGranted: Bool,
+        notice: String?
+    ) -> ModelRow {
+        guard let model else {
+            return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
+        }
+        if loaded {
+            return ModelRow(title: model.name, detail: languageLabel(language, model: model), mark: .loaded, notice: notice)
+        }
+        if let loadProgress {
+            let percent = "\(Int((loadProgress * 100).rounded(.down)))%"
+            return ModelRow(title: model.name, detail: percent, mark: .progress(loadProgress), notice: notice)
+        }
+        if !microphoneGranted {
+            return ModelRow(title: "No model loaded", detail: "Loads after Microphone access is allowed.", mark: .none, notice: notice)
+        }
+        if notice != nil {
+            return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
+        }
+        return ModelRow(title: "Loading \(model.name)", detail: nil, mark: .none, notice: nil)
+    }
+
+    private static func languageLabel(_ code: String, model: ModelOption) -> String {
+        guard model.acceptsLanguageChoice, !code.isEmpty else { return "Detects the language" }
+        return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+    }
+}

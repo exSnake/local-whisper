@@ -1,0 +1,16 @@
+extension MenuBarStatus {
+    /// The status of the running app, read from the objects the popover and the status item follow.
+    @MainActor
+    init(session: DictationSession, models: ModelController, preferences: Preferences, permissions: PermissionsService) {
+        self.init(
+            state: session.state,
+            model: models.currentOption,
+            isModelLoaded: models.isModelLoaded,
+            loadProgress: models.loadProgress,
+            language: preferences.language,
+            microphoneGranted: permissions.microphoneGranted,
+            accessibilityGranted: permissions.accessibilityGranted,
+            lastTranscription: session.lastTranscription
+        )
+    }
+}

@@ -14,8 +14,10 @@ struct ShortcutFormatter {
         kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
     ]
 
+    private static let globeGlyph = "🌐"
+
     private static let modifierGlyphs: [(flag: CGEventFlags, glyph: String)] = [
-        (.maskSecondaryFn, "🌐"), (.maskControl, "⌃"), (.maskAlternate, "⌥"), (.maskShift, "⇧"), (.maskCommand, "⌘"),
+        (.maskSecondaryFn, globeGlyph), (.maskControl, "⌃"), (.maskAlternate, "⌥"), (.maskShift, "⇧"), (.maskCommand, "⌘"),
     ]
 
     private let keyName: KeyNameLookup
@@ -37,8 +39,13 @@ struct ShortcutFormatter {
         return glyphs + [name(of: keyCode)]
     }
 
+    /// The keycaps of the shortcut in display order, with the Globe key as its own case.
+    func keycaps(of shortcut: Shortcut) -> [Keycap] {
+        parts(of: shortcut).map { $0 == Self.globeGlyph ? .globe : .label($0) }
+    }
+
     private func name(of keyCode: UInt16) -> String {
-        if Shortcut.isGlobeKey(keyCode) { return "🌐" }
+        if Shortcut.isGlobeKey(keyCode) { return Self.globeGlyph }
         if let fixed = Self.namedKeys[Int(keyCode)] { return fixed }
         return keyName(keyCode)?.uppercased() ?? "Key\(keyCode)"
     }
