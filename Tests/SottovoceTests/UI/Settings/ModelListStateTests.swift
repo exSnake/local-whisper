@@ -2,9 +2,9 @@ import Testing
 @testable import Sottovoce
 
 struct ModelListStateTests {
-    private let turbo = ModelOption.all[0]
-    private let parakeet = ModelOption.all[1]
-    private let large = ModelOption.all[3]
+    private let turbo = ModelOption.option(ModelOption.whisperTurboID)
+    private let parakeet = ModelOption.option(ModelOption.parakeetUltraID)
+    private let large = ModelOption.option("openai_whisper-large-v3-v20240930_626MB")
 
     private func state(selected: ModelOption, loaded: ModelOption?, phase: ModelLoadPhase = .idle, current: ModelOption? = nil) -> ModelListState {
         ModelListState(

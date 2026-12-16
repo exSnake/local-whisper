@@ -15,17 +15,17 @@ struct PopoverSnapshotTests {
         ("popover-idle", .fixture(lastTranscription: text)),
         ("popover-recording", .fixture(state: .recording, lastTranscription: text)),
         ("popover-transcribing", .fixture(state: .transcribing, lastTranscription: text)),
-        ("popover-downloading", .fixture(isModelLoaded: false, loadPhase: .downloading(ModelOption.all[0], progress: 0.34))),
-        ("popover-loading", .fixture(isModelLoaded: false, loadPhase: .loading(ModelOption.all[0]))),
+        ("popover-downloading", .fixture(isModelLoaded: false, loadPhase: .downloading(ModelOption.option(ModelOption.whisperTurboID), progress: 0.34))),
+        ("popover-loading", .fixture(isModelLoaded: false, loadPhase: .loading(ModelOption.option(ModelOption.whisperTurboID)))),
         ("popover-microphone-missing", .fixture(isModelLoaded: false, microphoneGranted: false)),
         ("popover-accessibility-missing", .fixture(accessibilityGranted: false)),
         ("popover-restart", .fixture(needsRelaunch: true)),
         ("popover-error", .fixture(state: .error("Could not insert the text in this app"), lastTranscription: text)),
-        ("popover-parakeet", .fixture(model: ModelOption.all[1], language: "it")),
+        ("popover-parakeet", .fixture(model: ModelOption.option(ModelOption.parakeetUltraID), language: "it")),
         ("popover-kept-back-error", .fixture(state: .error(DeliveryFailure.clipboardChanged.localizedDescription), lastTranscription: text, deliveryFailure: .clipboardChanged)),
         ("popover-kept-back", .fixture(lastTranscription: text, deliveryFailure: .destinationChanged)),
         ("popover-model-pending", .fixture(state: .recording, lastTranscription: text, modelNotice: .pending(modelName: "Parakeet Ultra", afterDictation: true))),
-        ("popover-load-failed", .fixture(model: ModelOption.all[1], isModelLoaded: false, modelNotice: .failed(ModelLoadFailure(modelName: "Parakeet Ultra", fallbackName: "Whisper Large v3 Turbo")))),
+        ("popover-load-failed", .fixture(model: ModelOption.option(ModelOption.parakeetUltraID), isModelLoaded: false, modelNotice: .failed(ModelLoadFailure(modelName: "Parakeet Ultra", fallbackName: "Whisper Large v3 Turbo")))),
     ]
 
     @Test(arguments: cases.map(\.0))

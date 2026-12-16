@@ -217,7 +217,7 @@ final class ModelController: ObservableObject {
     private func failure(of requestedID: String) -> ModelLoadFailure {
         ModelLoadFailure(
             modelName: name(of: requestedID),
-            fallbackName: requestedID == ModelOption.defaultID ? nil : name(of: ModelOption.defaultID)
+            fallbackName: name(of: ModelOption.fallbackID(for: requestedID))
         )
     }
 

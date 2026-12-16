@@ -8,7 +8,7 @@ struct PreferencesTests {
         let store = IsolatedDefaults()
         let preferences = Preferences(defaults: store.defaults)
 
-        #expect(preferences.selectedModel == "openai_whisper-large-v3-v20240930_turbo_632MB")
+        #expect(preferences.selectedModel == ModelOption.parakeetUltraID)
         #expect(preferences.language == "en")
         #expect(!preferences.useSimulateKeypresses)
         #expect(preferences.vocabulary.terms.isEmpty)
@@ -70,8 +70,20 @@ struct PreferencesTests {
 
         let preferences = Preferences(defaults: store.defaults)
 
-        #expect(preferences.selectedModel == ModelOption.defaultID)
+        #expect(preferences.selectedModel == ModelOption.parakeetUltraID)
         #expect(store.defaults.string(forKey: "selectedModel") == "openai_whisper-base")
+    }
+
+    @Test func savedWhisperTurboIsKept() {
+        let store = IsolatedDefaults()
+        store.defaults.set(ModelOption.whisperTurboID, forKey: "selectedModel")
+        #expect(Preferences(defaults: store.defaults).selectedModel == ModelOption.whisperTurboID)
+    }
+
+    @Test func withNoSavedModelALanguageParakeetDoesNotCoverStartsOnWhisperTurbo() {
+        let store = IsolatedDefaults()
+        store.defaults.set("ja", forKey: "language")
+        #expect(Preferences(defaults: store.defaults).selectedModel == ModelOption.whisperTurboID)
     }
 
     @Test func savedParakeetModelIsKept() {

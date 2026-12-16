@@ -4,12 +4,11 @@ import Foundation
 /// single engine whatever model is selected.
 ///
 /// The engine of the last load is the active one: unloading and transcribing go to it. When a model fails to
-/// load and runs on another engine than the fallback model, the fallback model is loaded in its place. An id
-/// missing from the catalog counts as a failed load.
+/// load, its fallback from `ModelOption.fallbackID(for:)` is loaded in its place, once: a failed fallback ends
+/// the load with no model. An id missing from the catalog counts as a failed load.
 actor EngineSwitch: TranscriptionEngine {
     private let engines: [ModelEngine: any TranscriptionEngine]
     private let catalog: [ModelOption]
-    private let fallbackModelID: String
     private var activeEngine: (any TranscriptionEngine)?
     private var isLoading = false
     private(set) var isModelLoaded = false
@@ -18,16 +17,10 @@ actor EngineSwitch: TranscriptionEngine {
     nonisolated let loadProgress: AsyncStream<Double>
     nonisolated let loadActivity: AsyncStream<ModelLoadActivity>
 
-    /// `engines` runs the models of `catalog` by their engine. `fallbackModelID` is loaded when a model of
-    /// another engine fails to load.
-    init(
-        engines: [ModelEngine: any TranscriptionEngine],
-        catalog: [ModelOption],
-        fallbackModelID: String = ModelOption.defaultID
-    ) {
+    /// `engines` runs the models of `catalog` by their engine.
+    init(engines: [ModelEngine: any TranscriptionEngine], catalog: [ModelOption]) {
         self.engines = engines
         self.catalog = catalog
-        self.fallbackModelID = fallbackModelID
         let (stream, continuation) = AsyncStream<Double>.makeStream()
         loadProgress = stream
         let (activity, activityContinuation) = AsyncStream<ModelLoadActivity>.makeStream()
@@ -53,8 +46,8 @@ actor EngineSwitch: TranscriptionEngine {
         isLoading = true
         defer { isLoading = false }
         await load(id)
-        if !isModelLoaded, engineKind(of: id) != engineKind(of: fallbackModelID) {
-            await load(fallbackModelID)
+        if !isModelLoaded {
+            await load(ModelOption.fallbackID(for: id))
         }
     }
 

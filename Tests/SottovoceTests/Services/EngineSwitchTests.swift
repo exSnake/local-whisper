@@ -5,7 +5,7 @@ import Testing
 struct EngineSwitchTests {
     private let whisper = FakeTranscriptionEngine(log: CallLog())
     private let parakeet = FakeTranscriptionEngine(log: CallLog())
-    private let turbo = ModelOption.defaultID
+    private let turbo = ModelOption.whisperTurboID
     private let small = "openai_whisper-small_216MB"
     private let ultra = ModelOption.parakeetUltraID
     private let oneSecond = TranscriptionRequest(
@@ -63,7 +63,7 @@ struct EngineSwitchTests {
         #expect(try await engines.transcribe(oneSecond) == "from whisper")
     }
 
-    @Test func failedParakeetLoadFallsBackToTheDefaultWhisperModel() async throws {
+    @Test func failedParakeetLoadFallsBackToWhisperTurbo() async throws {
         await parakeet.failLoads(of: ultra)
         let engines = makeSwitch()
         await engines.loadModel(id: ultra)
@@ -74,12 +74,46 @@ struct EngineSwitchTests {
         #expect(try await engines.transcribe(oneSecond) == "from whisper")
     }
 
-    @Test func failedWhisperLoadIsLeftToTheWhisperEngine() async {
+    @Test func failedWhisperTurboLoadFallsBackToParakeetUltra() async throws {
+        await whisper.failLoads(of: turbo)
+        let engines = makeSwitch()
+        await engines.loadModel(id: turbo)
+
+        #expect(await whisper.modelCalls == ["load \(turbo)"])
+        #expect(await parakeet.modelCalls == ["load \(ultra)"])
+        #expect(await engines.loadedModelID == ultra)
+        #expect(try await engines.transcribe(oneSecond) == "from parakeet")
+    }
+
+    @Test func failedLoadOfAnotherWhisperModelFallsBackToWhisperTurbo() async {
         await whisper.failLoads(of: small)
         let engines = makeSwitch()
         await engines.loadModel(id: small)
 
-        #expect(await whisper.modelCalls == ["load \(small)"])
+        #expect(await whisper.modelCalls == ["load \(small)", "load \(turbo)"])
+        #expect(await parakeet.modelCalls.isEmpty)
+        #expect(await engines.loadedModelID == turbo)
+    }
+
+    @Test func aFailedFallbackIsNotFollowedByAnotherLoad() async {
+        await parakeet.failLoads(of: ultra)
+        await whisper.failLoads(of: turbo)
+        let engines = makeSwitch()
+        await engines.loadModel(id: ultra)
+
+        #expect(await parakeet.modelCalls == ["load \(ultra)"])
+        #expect(await whisper.modelCalls == ["load \(turbo)"])
+        #expect(await !engines.isModelLoaded)
+        #expect(await engines.loadedModelID == nil)
+    }
+
+    @Test func aFailedFallbackOfAnotherWhisperModelIsNotFollowedByAnotherLoad() async {
+        await whisper.failLoads(of: small)
+        await whisper.failLoads(of: turbo)
+        let engines = makeSwitch()
+        await engines.loadModel(id: small)
+
+        #expect(await whisper.modelCalls == ["load \(small)", "load \(turbo)"])
         #expect(await parakeet.modelCalls.isEmpty)
         #expect(await !engines.isModelLoaded)
     }

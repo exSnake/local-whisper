@@ -9,9 +9,9 @@ import Testing
 @MainActor
 @Suite(.enabled(if: SnapshotRenderer.isEnabled))
 struct SettingsSnapshotTests {
-    private static let turbo = ModelOption.all[0]
-    private static let parakeet = ModelOption.all[1]
-    private static let large = ModelOption.all[3]
+    private static let turbo = ModelOption.option(ModelOption.whisperTurboID)
+    private static let parakeet = ModelOption.option(ModelOption.parakeetUltraID)
+    private static let large = ModelOption.option("openai_whisper-large-v3-v20240930_626MB")
     private static let formatter = ShortcutFormatter(keyName: { _ in nil })
 
     /// One Settings state per line: the file name, the pane, and the pane's content.

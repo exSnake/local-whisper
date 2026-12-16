@@ -3,9 +3,8 @@ import WhisperKit
 
 /// Transcribes with a Whisper model from `argmaxinc/whisperkit-coreml`, run on device by WhisperKit.
 ///
-/// When a model fails to load, the engine tries its fallback model once. Load progress gives the download the
-/// bar up to `downloadShare` and reaches 1 when the downloaded model is loaded, since WhisperKit reports no
-/// progress while it loads.
+/// A failed load leaves no model loaded. Load progress gives the download the bar up to `downloadShare` and
+/// reaches 1 when the downloaded model is loaded, since WhisperKit reports no progress while it loads.
 actor WhisperEngine: TranscriptionEngine {
     private var model: (any LoadedWhisperModel)?
     private var isLoading = false
@@ -15,7 +14,6 @@ actor WhisperEngine: TranscriptionEngine {
     private let progressContinuation: AsyncStream<Double>.Continuation
     nonisolated let loadActivity: AsyncStream<ModelLoadActivity>
     private let activityContinuation: AsyncStream<ModelLoadActivity>.Continuation
-    private let fallbackModelID: String
     private let console: @Sendable (String) -> Void
     private let appendToLog: @Sendable (String) -> Void
     private let loadWhisperModel: @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel
@@ -27,17 +25,15 @@ actor WhisperEngine: TranscriptionEngine {
         model != nil
     }
     
-    /// `fallbackModelID` is loaded when another model fails to. `console` receives progress lines and
-    /// `appendToLog` records load outcomes in the diagnostic log. `loadWhisperModel` loads the model with
-    /// the given id, downloading it first when needed, and reports the download progress from 0 to 1 to the
-    /// closure it is given. A value below 1 means files are arriving; a model already on disk reports 1 at most.
+    /// `console` receives progress lines and `appendToLog` records load outcomes in the diagnostic log.
+    /// `loadWhisperModel` loads the model with the given id, downloading it first when needed, and reports the
+    /// download progress from 0 to 1 to the closure it is given. A value below 1 means files are arriving; a
+    /// model already on disk reports 1 at most.
     init(
-        fallbackModelID: String = ModelOption.defaultID,
         console: @escaping @Sendable (String) -> Void,
         appendToLog: @escaping @Sendable (String) -> Void,
         loadWhisperModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
     ) {
-        self.fallbackModelID = fallbackModelID
         self.console = console
         self.appendToLog = appendToLog
         self.loadWhisperModel = loadWhisperModel
@@ -82,13 +78,6 @@ actor WhisperEngine: TranscriptionEngine {
         } catch {
             activityContinuation.yield(ModelLoadActivity(modelID: modelName, isDownloading: false))
             report("[WhisperEngine] ❌ Failed to load model \(modelName): \(ErrorCode(error))")
-            
-            if modelName != fallbackModelID {
-                report("[WhisperEngine] 🔄 Retrying with default model...")
-                isLoading = false
-                await loadModel(id: fallbackModelID)
-                return
-            }
             progressContinuation.yield(0.0)
         }
         

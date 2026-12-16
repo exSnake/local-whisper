@@ -2,18 +2,44 @@ import Testing
 @testable import Sottovoce
 
 struct ModelOptionTests {
-    @Test func defaultModelIsTheCompressedLargeV3Turbo() {
-        #expect(ModelOption.defaultID == "openai_whisper-large-v3-v20240930_turbo_632MB")
+    private let turbo = "openai_whisper-large-v3-v20240930_turbo_632MB"
+    private let ultra = "fluidaudio_parakeet-tdt-ultra"
+
+    @Test func whisperTurboIsTheCompressedLargeV3Turbo() {
+        #expect(ModelOption.whisperTurboID == turbo)
+    }
+
+    @Test(arguments: ["en", "", "it", "de", "es", "fr", "uk"])
+    func defaultModelIsParakeetUltraForALanguageItCovers(_ language: String) {
+        #expect(ModelOption.defaultID(language: language) == ultra)
+    }
+
+    @Test(arguments: ["zh", "ja", "ko"])
+    func defaultModelIsWhisperTurboForALanguageParakeetDoesNotCover(_ language: String) {
+        #expect(ModelOption.defaultID(language: language) == turbo)
     }
 
     @Test func defaultModelIsListedFirst() {
-        #expect(ModelOption.all.first?.id == ModelOption.defaultID)
+        #expect(ModelOption.all.first?.id == ModelOption.defaultID(language: "en"))
+    }
+
+    @Test func parakeetUltraFallsBackToWhisperTurbo() {
+        #expect(ModelOption.fallbackID(for: ultra) == turbo)
+    }
+
+    @Test func whisperTurboFallsBackToParakeetUltra() {
+        #expect(ModelOption.fallbackID(for: turbo) == ultra)
+    }
+
+    @Test(arguments: ["openai_whisper-small_216MB", "openai_whisper-large-v3-v20240930_626MB", "openai_whisper-base"])
+    func everyOtherModelFallsBackToWhisperTurbo(_ id: String) {
+        #expect(ModelOption.fallbackID(for: id) == turbo)
     }
 
     @Test func offeredModelsInDisplayOrder() {
         #expect(ModelOption.all.map(\.id) == [
-            "openai_whisper-large-v3-v20240930_turbo_632MB",
             "fluidaudio_parakeet-tdt-ultra",
+            "openai_whisper-large-v3-v20240930_turbo_632MB",
             "openai_whisper-large-v3-v20240930_turbo",
             "openai_whisper-large-v3-v20240930_626MB",
             "openai_whisper-large-v3-v20240930",
@@ -46,10 +72,6 @@ struct ModelOptionTests {
             #expect(option.engine == .whisper)
             #expect(option.acceptsLanguageChoice)
         }
-    }
-
-    @Test func defaultModelRunsOnWhisper() {
-        #expect(ModelOption.all.first?.engine == .whisper)
     }
 
     @Test(arguments: ["", "openai_whisper-base", "openai_whisper-large-v3", "OPENAI_WHISPER-MEDIUM"])

@@ -6,8 +6,8 @@ Sottovoce runs two engines. Whisper models run through [WhisperKit](https://gith
 
 | Name in Settings | Model id | Download | Languages | When to pick it |
 |------------------|----------|----------|-----------|-----------------|
-| Whisper Large v3 Turbo | `openai_whisper-large-v3-v20240930_turbo_632MB` | 632 MB | Multilingual | Default. Short wait after each recording. |
-| Parakeet Ultra | `fluidaudio_parakeet-tdt-ultra` | about 630 MB | 25 European languages, detected automatically | Fastest. A 3 second sentence takes under a tenth of a second on Apple silicon. |
+| Parakeet Ultra | `fluidaudio_parakeet-tdt-ultra` | about 630 MB | 25 European languages, detected automatically | Default. Fastest: a 3 second sentence takes under a tenth of a second on Apple silicon. |
+| Whisper Large v3 Turbo | `openai_whisper-large-v3-v20240930_turbo_632MB` | 632 MB | Multilingual | Languages Parakeet Ultra does not cover, or a fixed language. Short wait after each recording. |
 | Whisper Large v3 Turbo Full | `openai_whisper-large-v3-v20240930_turbo` | about 1.6 GB | Multilingual | Uncompressed Turbo, for setups that already downloaded it. |
 | Whisper Large v3 | `openai_whisper-large-v3-v20240930_626MB` | 626 MB | Multilingual | Highest accuracy at a compressed size. Slower than Turbo. |
 | Whisper Large v3 Full | `openai_whisper-large-v3-v20240930` | about 1.6 GB | Multilingual | Uncompressed Large v3, for Macs with plenty of memory. |
@@ -16,7 +16,9 @@ Sottovoce runs two engines. Whisper models run through [WhisperKit](https://gith
 
 The sizes in the compressed ids are the download sizes published in the repository.
 
-If a model fails to load, Sottovoce loads Whisper Large v3 Turbo instead. A saved selection of a model missing from this table, such as Distil Large v3 Turbo or Parakeet v3, is replaced by the default at launch.
+With no saved selection, Sottovoce starts with Parakeet Ultra, or with Whisper Large v3 Turbo when the saved language is one Parakeet Ultra does not transcribe. A saved selection of a model missing from this table, such as Distil Large v3 Turbo or Parakeet v3, is replaced by that default at launch.
+
+If a model fails to load, Sottovoce loads Whisper Large v3 Turbo instead, and Parakeet Ultra when Whisper Large v3 Turbo is the one that failed. It tries one replacement per load.
 
 ## Parakeet Ultra
 
