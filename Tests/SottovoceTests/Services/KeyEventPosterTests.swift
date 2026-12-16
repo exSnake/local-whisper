@@ -42,16 +42,28 @@ struct KeyEventPosterTests {
         #expect(posted.all.map(\.shift) == [true, true])
     }
 
-    @Test func pressWithoutFlagsKeepsTheFlagsTheEventsWereBuiltWith() throws {
-        let poster = makePoster { source, keyCode, isDown in
+    @Test(arguments: [CGEventFlags(), .maskShift])
+    func pressReplacesTheFlagsTheEventsWereBuiltWith(flags: CGEventFlags) throws {
+        try makeCommandHeldPoster().press(4, flags: flags, source: nil, hold: .milliseconds(2))
+
+        #expect(posted.all.map(\.command) == [false, false])
+        #expect(posted.all.map(\.shift) == [flags.contains(.maskShift), flags.contains(.maskShift)])
+    }
+
+    @Test func typeClearsTheFlagsTheEventsWereBuiltWith() throws {
+        try makeCommandHeldPoster().type("è", source: nil, hold: .milliseconds(2))
+
+        #expect(posted.all.map(\.command) == [false, false])
+        #expect(posted.all.map(\.shift) == [false, false])
+    }
+
+    /// A poster whose events come out of the constructor with Command and Shift held, as the session state can leave them.
+    private func makeCommandHeldPoster() -> KeyEventPoster {
+        makePoster { source, keyCode, isDown in
             let event = PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
-            event?.flags = .maskShift
+            event?.flags = [.maskCommand, .maskShift]
             return event
         }
-
-        try poster.press(4, flags: nil, source: nil, hold: .milliseconds(2))
-
-        #expect(posted.all.map(\.shift) == [true, true])
     }
 
     @Test func typePostsATaggedPairCarryingTheWholeCharacter() throws {
@@ -85,7 +97,7 @@ struct KeyEventPosterTests {
         }
 
         #expect(throws: failure) {
-            try poster.press(4, flags: nil, source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
+            try poster.press(4, flags: [], source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
         }
         #expect(posted.timeline.isEmpty)
     }
@@ -94,7 +106,7 @@ struct KeyEventPosterTests {
         let poster = makePoster()
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try poster.press(0, flags: nil, source: nil, hold: .milliseconds(2))
+            try poster.press(0, flags: [], source: nil, hold: .milliseconds(2))
         }
 
         try await task.value

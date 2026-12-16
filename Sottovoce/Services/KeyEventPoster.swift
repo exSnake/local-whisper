@@ -24,27 +24,23 @@ struct KeyEventPoster: Sendable {
         self.pause = pause
     }
 
-    /// Builds both events from `source`, sets `flags` on them when given, then posts the key-down,
+    /// Builds both events from `source`, replaces their flags with exactly `flags`, then posts the key-down,
     /// pauses for `hold`, posts the key-up and pauses for `settle` when it is longer than zero.
     /// Throws before posting anything when either event cannot be built. It runs synchronously and never
     /// checks cancellation, so a posted key-down is always followed by its key-up.
     func press(
         _ keyCode: CGKeyCode,
-        flags: CGEventFlags?,
+        flags: CGEventFlags,
         source: CGEventSource?,
         hold: Duration,
         settle: Duration = .zero
     ) throws(ConstructionFailure) {
-        let (keyDown, keyUp) = try makePair(keyCode, source: source)
-        if let flags {
-            keyDown.flags = flags
-            keyUp.flags = flags
-        }
+        let (keyDown, keyUp) = try makePair(keyCode, source: source, flags: flags)
         post(keyDown, keyUp, hold: hold, settle: settle)
     }
 
     /// Types `character` whatever the keyboard layout: both events carry its UTF-16 code units on
-    /// virtual key 0, which the receiving app reads in place of the key. Timing, throwing and the
+    /// virtual key 0 with no modifier flags, which the receiving app reads in place of the key. Timing, throwing and the
     /// key-up guarantee are those of `press`.
     func type(
         _ character: Character,
@@ -52,7 +48,7 @@ struct KeyEventPoster: Sendable {
         hold: Duration,
         settle: Duration = .zero
     ) throws(ConstructionFailure) {
-        let (keyDown, keyUp) = try makePair(Self.unicodeCarrierKeyCode, source: source)
+        let (keyDown, keyUp) = try makePair(Self.unicodeCarrierKeyCode, source: source, flags: [])
         let codeUnits = Array(String(character).utf16)
         keyDown.keyboardSetUnicodeString(stringLength: codeUnits.count, unicodeString: codeUnits)
         keyUp.keyboardSetUnicodeString(stringLength: codeUnits.count, unicodeString: codeUnits)
@@ -63,10 +59,13 @@ struct KeyEventPoster: Sendable {
 
     private func makePair(
         _ keyCode: CGKeyCode,
-        source: CGEventSource?
+        source: CGEventSource?,
+        flags: CGEventFlags
     ) throws(ConstructionFailure) -> (keyDown: CGEvent, keyUp: CGEvent) {
         guard let keyDown = makeEvent(source, keyCode, true) else { throw .keyDown }
         guard let keyUp = makeEvent(source, keyCode, false) else { throw .keyUp }
+        keyDown.flags = flags
+        keyUp.flags = flags
         return (keyDown, keyUp)
     }
 
