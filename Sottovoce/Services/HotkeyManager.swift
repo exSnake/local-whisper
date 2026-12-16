@@ -239,3 +239,5 @@ final class HotkeyManager: @unchecked Sendable {
         formatter.string(for: shortcut)
     }
 }
+
+extension HotkeyManager: ShortcutCaptureControl {}

@@ -1,6 +1,7 @@
 import Combine
 
-/// Gives the settings views the dictation shortcut in use and the one way to change it.
+/// Gives the settings views the dictation shortcut in use, the one way to change it and the
+/// capture control the recorder holds while it records.
 @MainActor
 final class ShortcutController: ObservableObject {
     private let hotkeys: HotkeyManager
@@ -10,6 +11,11 @@ final class ShortcutController: ObservableObject {
     init(hotkeys: HotkeyManager, formatter: ShortcutFormatter = ShortcutFormatter()) {
         self.hotkeys = hotkeys
         self.formatter = formatter
+    }
+
+    /// Puts the hotkey aside while the recorder records a new shortcut.
+    var capture: any ShortcutCaptureControl {
+        hotkeys
     }
 
     /// The shortcut in use.
