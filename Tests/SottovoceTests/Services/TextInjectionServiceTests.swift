@@ -89,7 +89,7 @@ final class TextInjectionServiceTests {
         pasteboard.setString("previous clipboard", forType: .string)
         let service = self.service
         let task = Task {
-            try await service.injectText("dictated", useClipboardFallback: true, useSimulateKeypresses: false)
+            try await service.injectText("dictated", useSimulateKeypresses: false)
         }
         let deadline = Date().addingTimeInterval(2)
         while pasteboard.string(forType: .string) != "dictated", Date() < deadline {
