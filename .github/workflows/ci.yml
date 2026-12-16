@@ -16,7 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        xcode: ['26.0.1', '26.3', '26.6']
+        # The oldest Xcode with the declared minimum Swift, and the one release.yml builds with.
+        xcode: ['26.0.1', '26.6']
     env:
       DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
 
