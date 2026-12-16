@@ -14,7 +14,8 @@ final class DictationHarness {
     let muter: FakeAudioMuter
 
     var coordinator: TranscriptionCoordinator { appState.coordinator }
-    var state: TranscriptionState { appState.transcriptionState }
+    var session: DictationSession { appState.session }
+    var state: TranscriptionState { session.state }
 
     init() {
         appState = AppState(defaults: store.defaults, environment: EnvironmentSpy())
@@ -25,7 +26,8 @@ final class DictationHarness {
         appState.permissionsService.microphoneGranted = true
         appState.permissionsService.accessibilityGranted = true
         appState.coordinator.configure(
-            appState: appState,
+            preferences: appState.preferences,
+            permissionsService: appState.permissionsService,
             audioService: recorder,
             transcriptionEngine: transcriber,
             textInjectionService: injector,

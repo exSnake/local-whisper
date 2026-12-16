@@ -3,10 +3,13 @@ import Combine
 import SwiftUI
 
 /// Owns the on-screen indicator: its panel, placement, dragging and snapping,
-/// and the link between the pill and the transcription coordinator.
+/// and the link between the pill and the dictation commands.
 @MainActor
 final class OverlayController {
-    private let appState: AppState
+    private let session: DictationSession
+    private let commands: any DictationCommands
+    private let levels: AsyncStream<Float>
+    private let preferences: Preferences
     private let model = OverlayModel()
     private var panel: OverlayPanel?
     private var placement = OverlayPlacement.load()
@@ -15,11 +18,15 @@ final class OverlayController {
     private var levelTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     
-    init(appState: AppState) {
-        self.appState = appState
+    /// `levels` are microphone levels in 0...1, shown only while recording.
+    init(session: DictationSession, commands: any DictationCommands, levels: AsyncStream<Float>, preferences: Preferences) {
+        self.session = session
+        self.commands = commands
+        self.levels = levels
+        self.preferences = preferences
     }
     
-    /// Start following the app state and show the indicator if the setting allows it.
+    /// Start following the dictation session and show the indicator if the setting allows it.
     func start() {
         model.edge = placement.edge
         model.shortcut = HotkeyManager.shared.shortcutString
@@ -28,7 +35,7 @@ final class OverlayController {
         model.onActivate = { [weak self] in self?.toggleRecording() }
         model.onCancel = { [weak self] in self?.cancel() }
         
-        appState.preferences.$showOverlayIndicator
+        preferences.$showOverlayIndicator
             .removeDuplicates()
             .sink { [weak self] isEnabled in
                 if isEnabled {
@@ -39,7 +46,7 @@ final class OverlayController {
             }
             .store(in: &cancellables)
         
-        appState.$transcriptionState
+        session.$state
             .removeDuplicates()
             .sink { [weak self] state in
                 self?.update(for: state)
@@ -52,7 +59,7 @@ final class OverlayController {
             }
             .store(in: &cancellables)
         
-        let levels = appState.audioService.levelStream
+        let levels = self.levels
         levelTask = Task { [weak self] in
             for await level in levels {
                 guard let self, self.model.state == .recording else { continue }
@@ -114,11 +121,11 @@ final class OverlayController {
     // MARK: - Actions
     
     private func toggleRecording() {
-        Task { await appState.coordinator.toggleRecording() }
+        Task { await commands.toggleRecording() }
     }
     
     private func cancel() {
-        Task { await appState.coordinator.cancel() }
+        Task { await commands.cancel() }
     }
     
     private func pointerMoved() {
@@ -184,7 +191,7 @@ final class OverlayController {
     /// `isEnabled` overrides the stored setting, for callers that run before the setting has changed.
     private func applyLayout(animated: Bool, isEnabled: Bool? = nil) {
         discardStaleDrag()
-        guard let panel, panel.isVisible || (isEnabled ?? appState.preferences.showOverlayIndicator), drag == nil,
+        guard let panel, panel.isVisible || (isEnabled ?? preferences.showOverlayIndicator), drag == nil,
               let target = targetFrame() else { return }
         
         layoutGeneration += 1

@@ -9,7 +9,8 @@ Sottovoce/
 ├── App/                 # Launch, composition and app-level controllers
 │   ├── SottovoceApp.swift              # SwiftUI entry point, empty MenuBarExtra scene
 │   ├── AppDelegate.swift               # Status item, popover, launch sequence, hotkey wiring
-│   ├── AppState.swift                  # Dictation state and the services, created once
+│   ├── AppState.swift                  # The dictation session and the services, created once
+│   ├── DictationSession.swift          # Published dictation state, error detail and last result
 │   ├── Preferences.swift               # User settings read from and written to UserDefaults
 │   ├── ProxyEnvironment.swift          # Proxy settings as environment variables
 │   ├── EnvironmentWriting.swift        # Seam for writing environment variables
@@ -22,6 +23,7 @@ Sottovoce/
 │   └── SettingsWindow.swift            # Seam over NSWindow for the controller
 ├── Coordinators/        # Workflow orchestration
 │   ├── HotkeyGesture.swift             # Pure hold, tap and latch state machine
+│   ├── DictationCommands.swift         # Start, toggle, stop and cancel, as the gesture and the pill see them
 │   ├── HotkeyGestureController.swift   # Feeds hotkey events and deadlines to the gesture
 │   └── TranscriptionCoordinator.swift  # Record, mute, transcribe, deliver, cancel
 ├── Models/              # Values
@@ -68,11 +70,11 @@ Sottovoce/
 - `preferences` (`Preferences`): every user setting as a published property. Creating it writes nothing; each change is stored at once. `selectedModel` falls back to the default when the saved id is no longer offered, and the saved id is left as it was.
 - `modelController` (`ModelController`), described below.
 - `permissionsService`, `audioService`, `transcriptionEngine`, `textInjectionService`, `audioMuteService` and the `coordinator`.
-- The dictation state the views and controllers follow: `transcriptionState`, `errorMessage`, `lastTranscription`.
+- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage` and `lastTranscription`. `AppState` republishes each of its changes, so views observing `AppState` for the permissions redraw with it.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `ShortcutController` and the Settings and Quit commands to the views that use them.
+Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `ShortcutController` and the Settings and Quit commands to the views that use them.
 
 ## Transcription engine
 
@@ -98,9 +100,9 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 `EventTap` creates the keyboard tap at the HID level, which sees events before system shortcuts, or at the session level when that fails, and needs the Accessibility permission. Inside the tap callback it lets events tagged by `TextInjectionService` through, asks its handler whether to consume each other event, and enables itself again after the system disables it. `FnMonitor` holds a global and a local flagsChanged monitor and removes both together. `HotkeyManager` owns one of each: `start()` installs the tap and, only with a HID tap and a Globe shortcut, the Fn monitors; switching to or from a Globe shortcut restarts them; `stop()` removes both and forgets a held hotkey. It turns each tap event into a `HotkeyEvent`, and the monitors' modifier flags into whether Fn and other modifiers are held, and passes them to `HotkeyMatcher`, together with capture start and end, tap resets and new shortcuts. The matcher answers synchronously whether a tap event is consumed and which transition it caused; the manager logs the transition and runs `onKeyDown`, `onKeyUp` or `onCancel` later on the main queue. A key shortcut consumes its claimed press, repeats and release, and a release only when its press was. A modifier-only shortcut never consumes; a key or an extra modifier pressed while it is held cancels it and blocks it until every modifier is released. During a capture nothing is consumed or reported, and modifiers still held when it ends block a modifier-only shortcut. A new shortcut leaves a hold in progress as it was.
 
-`HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline and keeps the gesture in step with recordings started elsewhere.
+`HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline, carries out the actions through `DictationCommands` and follows `DictationSession.state` to keep the gesture in step with recordings started elsewhere.
 
-`TranscriptionCoordinator` checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. `OverlayController` routes pill clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
+`TranscriptionCoordinator` implements `DictationCommands`. It checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. It is the only writer of `DictationSession`: it publishes `state` before clearing `errorMessage`, sets `errorMessage` before an error `state`, and returns an error state to idle after 3 seconds while the detail stays. The session counter, the request made while a start is running, the transcription task and the error reset stay inside the coordinator. `OverlayController` receives the session, the same commands for pill clicks, the microphone levels from `AudioCaptureService.levelStream` and the preferences.
 
 ## Settings, permissions and logs
 

@@ -27,7 +27,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupGlobalShortcut()
         setupStateObserver()
         
-        overlayController = OverlayController(appState: appState)
+        overlayController = OverlayController(
+            session: appState.session,
+            commands: appState.coordinator,
+            levels: appState.audioService.levelStream,
+            preferences: appState.preferences
+        )
         overlayController?.start()
         
         Task {
@@ -57,6 +62,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 quit: { NSApplication.shared.terminate(nil) }
             )
             .environmentObject(appState)
+            .environmentObject(appState.session)
             .environmentObject(appState.preferences)
             .environmentObject(appState.modelController)
         )
@@ -65,7 +71,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupStateObserver() {
-        appState.$transcriptionState
+        appState.session.$state
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
                 self?.updateStatusIcon()
@@ -84,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateStatusIcon() {
         let tint: NSColor?
         
-        switch appState.transcriptionState {
+        switch appState.session.state {
         case .recording:
             tint = .systemRed
         case .transcribing:
@@ -134,7 +140,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupGlobalShortcut() {
         hotkeyManager.loadSavedHotkey()
         
-        let gestures = HotkeyGestureController(appState: appState)
+        let gestures = HotkeyGestureController(session: appState.session, commands: appState.coordinator)
         gestures.start()
         hotkeyGestures = gestures
         

@@ -27,10 +27,11 @@ open Package.swift
 
 `docs/architecture.md` describes the structure in full. In short:
 
-1. **AppState** (`App/AppState.swift`): builds the services once and holds the dictation state (`transcriptionState`, `errorMessage`, `lastTranscription`)
+1. **AppState** (`App/AppState.swift`): builds the services and the `DictationSession` once
+   - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `errorMessage`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
-4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver
+4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
    - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
@@ -42,7 +43,7 @@ open Package.swift
 ### Key Patterns
 
 - **Actor isolation**: services and engines are Swift actors
-- **@MainActor**: AppState, Preferences, controllers, coordinators and views
+- **@MainActor**: AppState, DictationSession, Preferences, controllers, coordinators and views
 - **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
 
 ## Key Files

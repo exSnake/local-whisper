@@ -1,13 +1,16 @@
 import Foundation
-import SwiftUI
 import os.log
 
 private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Coordinator")
 
-/// Orchestrates the hotkey → record → transcribe → inject workflow
+/// Runs dictation from start to delivery: checks, mute, recording, transcription and typing.
+/// It publishes every outcome on `dictation` and keeps the work that outlives a single call:
+/// the pending request of a start in progress, the transcription task and the error reset.
 @MainActor
-final class TranscriptionCoordinator: ObservableObject {
-    private weak var appState: AppState?
+final class TranscriptionCoordinator: DictationCommands {
+    private let dictation: DictationSession
+    private var preferences: Preferences?
+    private var permissionsService: PermissionsService?
     private var audioService: (any AudioRecording)?
     private var transcriptionEngine: (any TranscriptionEngine)?
     private var textInjectionService: (any TextInjecting)?
@@ -21,25 +24,28 @@ final class TranscriptionCoordinator: ObservableObject {
     private var transcriptionTask: Task<Void, Never>?
     private var errorResetTask: Task<Void, Never>?
     
+    init(dictation: DictationSession) {
+        self.dictation = dictation
+    }
+    
     func configure(
-        appState: AppState,
+        preferences: Preferences,
+        permissionsService: PermissionsService,
         audioService: any AudioRecording,
         transcriptionEngine: any TranscriptionEngine,
         textInjectionService: any TextInjecting,
         audioMuteService: any SystemAudioMuting
     ) {
-        self.appState = appState
+        self.preferences = preferences
+        self.permissionsService = permissionsService
         self.audioService = audioService
         self.transcriptionEngine = transcriptionEngine
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
     }
     
-    /// Start recording when idle; ignored while recording or transcribing
     func startRecordingIfIdle() async {
-        guard let appState = appState else { return }
-        
-        switch appState.transcriptionState {
+        switch dictation.state {
         case .idle, .error:
             await startRecording()
         case .recording, .transcribing:
@@ -47,11 +53,8 @@ final class TranscriptionCoordinator: ObservableObject {
         }
     }
     
-    /// Start recording when idle, stop and transcribe when recording; ignored while transcribing
     func toggleRecording() async {
-        guard let appState = appState else { return }
-        
-        switch appState.transcriptionState {
+        switch dictation.state {
         case .idle, .error:
             await startRecording()
         case .recording:
@@ -61,21 +64,19 @@ final class TranscriptionCoordinator: ObservableObject {
         }
     }
     
-    /// Cancel the current recording or transcription. The audio is discarded and nothing is typed.
     func cancel() async {
-        guard let appState = appState,
-              let audioService = audioService else { return }
+        guard let audioService = audioService else { return }
         
         if isStarting {
             pendingAction = .cancel
             return
         }
         
-        switch appState.transcriptionState {
+        switch dictation.state {
         case .recording:
             session += 1
-            appState.transcriptionState = .idle
-            appState.errorMessage = nil
+            dictation.state = .idle
+            dictation.errorMessage = nil
             guard !isStopping else { return }
             
             isStopping = true
@@ -88,8 +89,8 @@ final class TranscriptionCoordinator: ObservableObject {
             session += 1
             transcriptionTask?.cancel()
             transcriptionTask = nil
-            appState.transcriptionState = .idle
-            appState.errorMessage = nil
+            dictation.state = .idle
+            dictation.errorMessage = nil
             logger.info("Transcription cancelled")
         
         case .idle, .error:
@@ -98,7 +99,7 @@ final class TranscriptionCoordinator: ObservableObject {
     }
     
     private func startRecording() async {
-        guard let appState = appState,
+        guard let preferences, let permissionsService,
               let audioService = audioService else {
             logger.error("appState or audioService is nil")
             return
@@ -112,38 +113,35 @@ final class TranscriptionCoordinator: ObservableObject {
         pendingAction = nil
         errorResetTask?.cancel()
         
-        // Check if model is loaded
         let modelLoaded = await transcriptionEngine?.isModelLoaded == true
         logger.info("Model loaded: \(modelLoaded)")
         
         guard modelLoaded else {
             finishStarting()
-            appState.errorMessage = "Model not loaded yet. Please wait..."
+            dictation.errorMessage = "Model not loaded yet. Please wait..."
             showError("Model not loaded")
             logger.warning("Model not loaded, aborting")
             return
         }
         
-        // Check permissions
-        logger.info("Mic: \(appState.permissionsService.microphoneGranted), Accessibility: \(appState.permissionsService.accessibilityGranted)")
-        guard appState.permissionsService.allPermissionsGranted else {
+        logger.info("Mic: \(permissionsService.microphoneGranted), Accessibility: \(permissionsService.accessibilityGranted)")
+        guard permissionsService.allPermissionsGranted else {
             finishStarting()
-            appState.errorMessage = "Please grant microphone and accessibility permissions"
+            dictation.errorMessage = "Please grant microphone and accessibility permissions"
             showError("Permissions needed")
             return
         }
         
         session += 1
-        appState.transcriptionState = .recording
-        appState.errorMessage = nil
+        dictation.state = .recording
+        dictation.errorMessage = nil
         
         do {
-            // Mute system audio if enabled (so mic doesn't pick up speaker audio)
-            if appState.preferences.muteAudioWhileRecording, let audioMuteService = audioMuteService {
+            // Keeps speaker output out of the recording.
+            if preferences.muteAudioWhileRecording, let audioMuteService = audioMuteService {
                 do {
                     try await audioMuteService.muteSystemAudio()
                 } catch {
-                    // Log but don't fail - muting is optional
                     print("[Coordinator] Failed to mute system audio: \(error)")
                 }
             }
@@ -153,7 +151,7 @@ final class TranscriptionCoordinator: ObservableObject {
         } catch {
             await restoreSystemAudio()
             finishStarting()
-            appState.errorMessage = error.localizedDescription
+            dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
             print("[Coordinator] Failed to start recording: \(error)")
             return
@@ -178,10 +176,8 @@ final class TranscriptionCoordinator: ObservableObject {
         return action
     }
     
-    /// Stop the current recording and transcribe it; ignored when not recording
     func stopRecordingAndTranscribe() async {
-        guard let appState = appState,
-              let audioService = audioService else {
+        guard let audioService = audioService else {
             logger.error("Missing dependencies in stopRecordingAndTranscribe")
             return
         }
@@ -193,8 +189,8 @@ final class TranscriptionCoordinator: ObservableObject {
             return
         }
         
-        logger.info("Current state: \(String(describing: appState.transcriptionState))")
-        guard appState.transcriptionState == .recording, !isStopping else {
+        logger.info("Current state: \(String(describing: self.dictation.state))")
+        guard dictation.state == .recording, !isStopping else {
             logger.warning("Not in recording state, skipping")
             return
         }
@@ -211,14 +207,13 @@ final class TranscriptionCoordinator: ObservableObject {
         }
         logger.info("Recording stopped, duration: \(String(format: "%.2f", audioData.duration))s, samples: \(audioData.samples.count)")
         
-        // Check if too short
         guard !audioData.isTooShort else {
-            appState.transcriptionState = .idle
-            appState.errorMessage = "Recording too short"
+            dictation.state = .idle
+            dictation.errorMessage = "Recording too short"
             return
         }
         
-        appState.transcriptionState = .transcribing
+        dictation.state = .transcribing
         
         let task = Task { await self.transcribeAndInject(audioData, session: currentSession) }
         transcriptionTask = task
@@ -229,15 +224,15 @@ final class TranscriptionCoordinator: ObservableObject {
     }
     
     private func transcribeAndInject(_ audioData: AudioData, session expectedSession: Int) async {
-        guard let appState = appState,
+        guard let preferences,
               let transcriptionEngine = transcriptionEngine,
               let textInjectionService = textInjectionService else { return }
         
         do {
             let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
                 audio: audioData,
-                language: appState.preferences.language,
-                vocabulary: appState.preferences.vocabulary
+                language: preferences.language,
+                vocabulary: preferences.vocabulary
             ))
             
             guard isCurrent(expectedSession) else {
@@ -246,23 +241,22 @@ final class TranscriptionCoordinator: ObservableObject {
             }
             
             logger.info("Transcription result: \(text)")
-            appState.lastTranscription = text
+            dictation.lastTranscription = text
             
-            // Inject text
             if !text.isEmpty {
                 try await textInjectionService.injectText(
                     text,
-                    useSimulateKeypresses: appState.preferences.useSimulateKeypresses
+                    useSimulateKeypresses: preferences.useSimulateKeypresses
                 )
             }
             
             guard isCurrent(expectedSession) else { return }
-            appState.transcriptionState = .idle
-            appState.errorMessage = nil
+            dictation.state = .idle
+            dictation.errorMessage = nil
         
         } catch {
             guard isCurrent(expectedSession) else { return }
-            appState.errorMessage = error.localizedDescription
+            dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
             logger.error("Transcription failed: \(error.localizedDescription)")
         }
@@ -274,23 +268,22 @@ final class TranscriptionCoordinator: ObservableObject {
     
     /// Show an error state that falls back to idle on its own
     private func showError(_ message: String) {
-        guard let appState = appState else { return }
-        appState.transcriptionState = .error(message)
+        dictation.state = .error(message)
         
         errorResetTask?.cancel()
         errorResetTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled,
-                  let appState = self?.appState,
-                  case .error = appState.transcriptionState else { return }
-            appState.transcriptionState = .idle
+                  let dictation = self?.dictation,
+                  case .error = dictation.state else { return }
+            dictation.state = .idle
         }
     }
     
     /// Restore system audio if we muted it
     private func restoreSystemAudio() async {
-        guard let appState = appState,
-              appState.preferences.muteAudioWhileRecording,
+        guard let preferences,
+              preferences.muteAudioWhileRecording,
               let audioMuteService = audioMuteService else { return }
         do {
             try await audioMuteService.restoreSystemAudio()

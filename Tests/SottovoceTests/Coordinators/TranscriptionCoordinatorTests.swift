@@ -13,7 +13,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .recording)
-        #expect(harness.appState.errorMessage == nil)
+        #expect(harness.session.errorMessage == nil)
         #expect(await harness.calls() == ["mute", "start"])
     }
 
@@ -47,7 +47,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("Model not loaded"))
-        #expect(harness.appState.errorMessage == "Model not loaded yet. Please wait...")
+        #expect(harness.session.errorMessage == "Model not loaded yet. Please wait...")
         #expect(await harness.calls() == [])
     }
 
@@ -56,7 +56,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("Permissions needed"))
-        #expect(harness.appState.errorMessage == "Please grant microphone and accessibility permissions")
+        #expect(harness.session.errorMessage == "Please grant microphone and accessibility permissions")
         #expect(await harness.calls() == [])
     }
 
@@ -65,7 +65,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("No input device"))
-        #expect(harness.appState.errorMessage == "No input device")
+        #expect(harness.session.errorMessage == "No input device")
         #expect(await harness.calls() == ["mute", "start", "restore"])
     }
 
@@ -84,7 +84,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .recording)
-        #expect(harness.appState.errorMessage == nil)
+        #expect(harness.session.errorMessage == nil)
     }
 
     // MARK: Stop and transcribe
@@ -95,8 +95,8 @@ struct TranscriptionCoordinatorTests {
 
         #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
         #expect(harness.state == .idle)
-        #expect(harness.appState.errorMessage == nil)
-        #expect(harness.appState.lastTranscription == "hello world")
+        #expect(harness.session.errorMessage == nil)
+        #expect(harness.session.lastTranscription == "hello world")
         #expect(await harness.injector.injections == [
             .init(text: "hello world", useSimulateKeypresses: false)
         ])
@@ -129,13 +129,13 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func emptyTranscriptionTypesNothingAndReplacesTheLastResult() async {
-        harness.appState.lastTranscription = "previous result"
+        harness.session.lastTranscription = "previous result"
         await harness.transcriber.respond(with: "")
         await dictate()
 
         #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe"])
         #expect(harness.state == .idle)
-        #expect(harness.appState.lastTranscription == "")
+        #expect(harness.session.lastTranscription == "")
     }
 
     @Test func recordingShorterThanHalfASecondIsDropped() async {
@@ -143,7 +143,7 @@ struct TranscriptionCoordinatorTests {
         await dictate()
 
         #expect(harness.state == .idle)
-        #expect(harness.appState.errorMessage == "Recording too short")
+        #expect(harness.session.errorMessage == "Recording too short")
         #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
     }
 
@@ -161,7 +161,7 @@ struct TranscriptionCoordinatorTests {
         await dictate()
 
         #expect(harness.state == .error("Decoder crashed"))
-        #expect(harness.appState.errorMessage == "Decoder crashed")
+        #expect(harness.session.errorMessage == "Decoder crashed")
         #expect(await harness.injector.injections.isEmpty)
     }
 
@@ -170,7 +170,7 @@ struct TranscriptionCoordinatorTests {
         await dictate()
 
         #expect(harness.state == .error("Paste failed"))
-        #expect(harness.appState.lastTranscription == "hello world")
+        #expect(harness.session.lastTranscription == "hello world")
     }
 
     @Test func stopIsIgnoredWhenNotRecording() async {
@@ -187,7 +187,7 @@ struct TranscriptionCoordinatorTests {
         try? await Task.sleep(for: .seconds(2.5))
         #expect(harness.state == .error("Model not loaded"))
         #expect(await harness.eventually(timeout: 2) { harness.state == .idle })
-        #expect(harness.appState.errorMessage == "Model not loaded yet. Please wait...")
+        #expect(harness.session.errorMessage == "Model not loaded yet. Please wait...")
     }
 
     // MARK: Toggle
@@ -223,7 +223,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.cancel()
 
         #expect(harness.state == .idle)
-        #expect(harness.appState.errorMessage == nil)
+        #expect(harness.session.errorMessage == nil)
         #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
     }
 
@@ -240,7 +240,7 @@ struct TranscriptionCoordinatorTests {
         await stop.value
 
         #expect(harness.state == .idle)
-        #expect(harness.appState.lastTranscription == "")
+        #expect(harness.session.lastTranscription == "")
         #expect(await harness.injector.injections.isEmpty)
     }
 
@@ -364,8 +364,8 @@ struct TranscriptionCoordinatorTests {
         await first.value
 
         #expect(harness.state == .recording)
-        #expect(harness.appState.errorMessage == nil)
-        #expect(harness.appState.lastTranscription == "")
+        #expect(harness.session.errorMessage == nil)
+        #expect(harness.session.lastTranscription == "")
         #expect(await harness.injector.injections.isEmpty)
     }
 

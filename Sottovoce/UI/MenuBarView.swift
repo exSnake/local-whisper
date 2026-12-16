@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
@@ -25,7 +26,7 @@ struct MenuBarView: View {
             
             Divider()
             
-            if !appState.lastTranscription.isEmpty {
+            if !session.lastTranscription.isEmpty {
                 lastTranscriptionSection
                 Divider()
             }
@@ -61,14 +62,14 @@ struct MenuBarView: View {
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
             
-            Text(appState.transcriptionState.description)
+            Text(session.state.description)
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
     }
     
     private var statusColor: Color {
-        switch appState.transcriptionState {
+        switch session.state {
         case .idle:
             return models.isModelLoaded ? .green : .yellow
         case .recording:
@@ -106,7 +107,7 @@ struct MenuBarView: View {
                 Spacer()
             }
             
-            if let error = appState.errorMessage {
+            if let error = session.errorMessage {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.orange)
@@ -162,7 +163,7 @@ struct MenuBarView: View {
             }
             
             Button(action: copyTranscriptionToClipboard) {
-                Text(appState.lastTranscription)
+                Text(session.lastTranscription)
                     .font(.body)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -182,7 +183,7 @@ struct MenuBarView: View {
     private func copyTranscriptionToClipboard() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(appState.lastTranscription, forType: .string)
+        pasteboard.setString(session.lastTranscription, forType: .string)
         
         withAnimation {
             showCopiedFeedback = true

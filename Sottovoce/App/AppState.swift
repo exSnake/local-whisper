@@ -1,17 +1,13 @@
 import SwiftUI
 import Combine
 
-/// The published state of the current dictation and the services the app is built from.
+/// The dictation session and the services the app is built from.
+/// It republishes every change of `session`, so views observing it for the permissions also redraw on dictation changes.
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
     
-    // MARK: - Published State
-    @Published var transcriptionState: TranscriptionState = .idle
-    @Published var lastTranscription: String = ""
-    @Published var errorMessage: String?
-    
-    // MARK: - Services
+    let session: DictationSession
     let preferences: Preferences
     let permissionsService: PermissionsService
     let audioService: AudioCaptureService
@@ -41,15 +37,21 @@ final class AppState: ObservableObject {
         )
         self.textInjectionService = TextInjectionService()
         self.audioMuteService = AudioMuteService()
-        self.coordinator = TranscriptionCoordinator()
+        self.session = DictationSession()
+        self.coordinator = TranscriptionCoordinator(dictation: session)
         
         coordinator.configure(
-            appState: self,
+            preferences: preferences,
+            permissionsService: permissionsService,
             audioService: audioService,
             transcriptionEngine: transcriptionEngine,
             textInjectionService: textInjectionService,
             audioMuteService: audioMuteService
         )
+        
+        session.objectWillChange
+            .sink { [weak self] in self?.objectWillChange.send() }
+            .store(in: &cancellables)
         
         preferences.proxyEdits
             .sink { [proxyEnvironment] proxy in proxyEnvironment.apply(proxy) }

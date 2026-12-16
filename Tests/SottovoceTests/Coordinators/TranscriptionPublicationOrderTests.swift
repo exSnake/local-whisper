@@ -14,15 +14,15 @@ struct TranscriptionPublicationOrderTests {
 
     init() {
         let recorder = self.recorder
-        harness.appState.$transcriptionState
+        harness.session.$state
             .dropFirst()
             .sink { recorder.record("state \($0)") }
             .store(in: &subscriptions)
-        harness.appState.$errorMessage
+        harness.session.$errorMessage
             .dropFirst()
             .sink { recorder.record("error \($0 ?? "nil")") }
             .store(in: &subscriptions)
-        harness.appState.$lastTranscription
+        harness.session.$lastTranscription
             .dropFirst()
             .sink { recorder.record("last \($0)") }
             .store(in: &subscriptions)

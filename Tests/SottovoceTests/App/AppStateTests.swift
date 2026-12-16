@@ -8,7 +8,7 @@ struct AppStateTests {
         let store = IsolatedDefaults()
         let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
 
-        #expect(state.transcriptionState == .idle)
+        #expect(state.session.state == .idle)
         #expect(!state.modelController.isModelLoaded)
     }
 
@@ -108,6 +108,20 @@ struct AppStateTests {
 
         state.preferences.proxyPort = ""
         #expect(environment.variables.isEmpty)
+    }
+
+    @Test func republishesEveryChangeOfTheDictationSession() {
+        let store = IsolatedDefaults()
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        let recorder = EventRecorder()
+        let subscription = state.objectWillChange.sink { recorder.record("change") }
+
+        state.session.state = .recording
+        state.session.errorMessage = "detail"
+        state.session.lastTranscription = "text"
+
+        #expect(recorder.events == ["change", "change", "change"])
+        subscription.cancel()
     }
 
     @Test func permissionsStartUngrantedUntilChecked() {
