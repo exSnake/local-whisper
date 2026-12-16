@@ -43,6 +43,18 @@ struct HotkeyMatcherTests {
         #expect(matcher.handle(flagsChanged(kVK_Function, [])) == Outcome(consumed: true, transition: .globeReleased))
     }
 
+    @Test func globeWithAnotherModifierPassesUntilFnIsReleased() {
+        var matcher = HotkeyMatcher(shortcut: globe)
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, [.maskCommand, .maskSecondaryFn])) == .pass)
+        #expect(matcher.handle(flagsChanged(kVK_Command, .maskSecondaryFn)) == .pass)
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
+        #expect(matcher.handle(flagsChanged(kVK_Function, [])) == .pass)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn)) == Outcome(consumed: true, transition: .globePressed))
+    }
+
     // MARK: Modifier-only shortcut
 
     @Test func chordTransitionsAreNeverConsumed() {
@@ -76,6 +88,8 @@ struct HotkeyMatcherTests {
         var matcher = HotkeyMatcher(shortcut: globe)
 
         #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: true) == nil)
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
         #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == .down)
         #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
         #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: true) == .up)
