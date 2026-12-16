@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ModelCard: View {
-    let model: WhisperModelOption
+    let model: ModelOption
     let isSelected: Bool
     let isLoading: Bool
     let action: () -> Void

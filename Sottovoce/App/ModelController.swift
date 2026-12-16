@@ -10,7 +10,7 @@ final class ModelController: ObservableObject {
     /// Progress of the running load from 0 to 1, as last reported by the engine.
     @Published private(set) var loadProgress = 0.0
     /// The models offered for selection, in display order.
-    let catalog: [WhisperModelOption]
+    let catalog: [ModelOption]
 
     private let engine: any TranscriptionEngine
     private let preferences: Preferences
@@ -20,7 +20,7 @@ final class ModelController: ObservableObject {
     init(
         engine: any TranscriptionEngine,
         preferences: Preferences,
-        catalog: [WhisperModelOption],
+        catalog: [ModelOption],
         report: @escaping (String) -> Void
     ) {
         self.engine = engine

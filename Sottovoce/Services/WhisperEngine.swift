@@ -22,7 +22,7 @@ actor WhisperEngine: TranscriptionEngine {
     /// `fallbackModelID` is loaded when another model fails to. `appendToLog` records load outcomes in the
     /// diagnostic log. `loadWhisperModel` loads the model with the given id, downloading it first when needed.
     init(
-        fallbackModelID: String = WhisperModelOption.defaultID,
+        fallbackModelID: String = ModelOption.defaultID,
         appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append,
         loadWhisperModel: @escaping @Sendable (String) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
     ) {

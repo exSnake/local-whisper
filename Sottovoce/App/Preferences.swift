@@ -80,8 +80,8 @@ final class Preferences: ObservableObject {
     /// The saved model, or the default when none is saved or the saved one is no longer offered.
     private static func savedModel(in defaults: UserDefaults) -> String {
         guard let saved = defaults.string(forKey: "selectedModel"),
-              WhisperModelOption.isOffered(saved) else {
-            return WhisperModelOption.defaultID
+              ModelOption.isOffered(saved) else {
+            return ModelOption.defaultID
         }
         return saved
     }

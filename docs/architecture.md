@@ -29,7 +29,7 @@ Sottovoce/
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
-│   └── WhisperModelOption.swift        # Model catalog and default model id
+│   └── ModelOption.swift        # Model catalog and default model id
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
 │   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
@@ -73,9 +73,9 @@ Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `
 - `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model.
 - `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
 
-`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `WhisperModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
+`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
 
-The model catalog and its default live in `WhisperModelOption`, which `ModelController` and `Preferences` receive or read.
+The model catalog and its default live in `ModelOption`, which `ModelController` and `Preferences` receive or read.
 
 ## Model loading
 

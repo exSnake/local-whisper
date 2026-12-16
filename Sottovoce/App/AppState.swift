@@ -36,7 +36,7 @@ final class AppState: ObservableObject {
         self.modelController = ModelController(
             engine: transcriptionEngine,
             preferences: preferences,
-            catalog: WhisperModelOption.all,
+            catalog: ModelOption.all,
             report: DiagnosticLog.app.report
         )
         self.textInjectionService = TextInjectionService()

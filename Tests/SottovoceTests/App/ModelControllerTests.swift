@@ -13,7 +13,7 @@ final class ModelControllerTests {
     private lazy var controller = ModelController(
         engine: engine,
         preferences: preferences,
-        catalog: WhisperModelOption.all,
+        catalog: ModelOption.all,
         report: { [recorder] in recorder.record($0) }
     )
 
@@ -44,7 +44,7 @@ final class ModelControllerTests {
     }
 
     @Test func failedLaunchLoadLeavesTheModelUnloaded() async {
-        await engine.failLoads(of: WhisperModelOption.defaultID)
+        await engine.failLoads(of: ModelOption.defaultID)
         await controller.loadAtLaunch(microphoneGranted: true)
 
         #expect(!controller.isModelLoaded)
@@ -56,14 +56,14 @@ final class ModelControllerTests {
     @Test func selectingTheLoadedModelDoesNothing() async {
         await controller.loadAtLaunch(microphoneGranted: true)
 
-        #expect(controller.select(WhisperModelOption.defaultID) == nil)
-        #expect(await engine.modelCalls == ["load \(WhisperModelOption.defaultID)"])
+        #expect(controller.select(ModelOption.defaultID) == nil)
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)"])
     }
 
     @Test func selectingTheUnloadedSelectedModelRetriesIt() async {
-        await controller.select(WhisperModelOption.defaultID)?.value
+        await controller.select(ModelOption.defaultID)?.value
 
-        #expect(await engine.modelCalls == ["unload", "load \(WhisperModelOption.defaultID)"])
+        #expect(await engine.modelCalls == ["unload", "load \(ModelOption.defaultID)"])
         #expect(controller.isModelLoaded)
     }
 
@@ -74,7 +74,7 @@ final class ModelControllerTests {
         #expect(preferences.selectedModel == small)
         #expect(store.defaults.string(forKey: "selectedModel") == small)
         await reload?.value
-        #expect(await engine.modelCalls == ["load \(WhisperModelOption.defaultID)", "unload", "load \(small)"])
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
         #expect(await engine.loadedModelID == small)
         #expect(controller.isModelLoaded)
     }
@@ -121,9 +121,9 @@ final class ModelControllerTests {
         await gate.open()
         await launch.value
         #expect(preferences.selectedModel == small)
-        #expect(await engine.loadedModelID == WhisperModelOption.defaultID)
+        #expect(await engine.loadedModelID == ModelOption.defaultID)
         #expect(controller.isModelLoaded)
-        #expect(await engine.modelCalls == ["load \(WhisperModelOption.defaultID)", "unload", "skip \(small)"])
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "skip \(small)"])
     }
 
     // MARK: Progress
@@ -141,6 +141,6 @@ final class ModelControllerTests {
     }
 
     @Test func offersTheCatalogItWasGiven() {
-        #expect(controller.catalog.map(\.id) == WhisperModelOption.all.map(\.id))
+        #expect(controller.catalog.map(\.id) == ModelOption.all.map(\.id))
     }
 }
