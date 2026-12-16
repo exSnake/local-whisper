@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Sottovoce
 
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct TranscriptionCoordinatorTests {
     private let harness = DictationHarness()
@@ -14,6 +15,16 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.state == .recording)
         #expect(harness.appState.errorMessage == nil)
         #expect(await harness.calls() == ["mute", "start"])
+    }
+
+    @Test func recordingStateIsPublishedBeforeTheSpeakersAreMuted() async {
+        let harness = self.harness
+        let observed = StateSamples()
+        await harness.muter.whenMuting { observed.append(harness.state) }
+
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(observed.values == [.recording])
     }
 
     @Test func startWithoutMutingWhenTheSettingIsOff() async {
@@ -134,6 +145,15 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.state == .idle)
         #expect(harness.appState.errorMessage == "Recording too short")
         #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
+    }
+
+    @Test func recordingOfExactlyHalfASecondIsTranscribed() async {
+        await harness.recorder.record(seconds: 0.5)
+        await dictate()
+
+        #expect(await harness.transcriber.requests.map(\.seconds) == [0.5])
+        #expect(await harness.injector.injections.map(\.text) == ["hello world"])
+        #expect(harness.state == .idle)
     }
 
     @Test func failedTranscriptionShowsTheError() async {

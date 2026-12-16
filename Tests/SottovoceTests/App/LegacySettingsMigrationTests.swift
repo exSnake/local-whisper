@@ -73,10 +73,15 @@ struct LegacySettingsMigrationTests {
         let current = IsolatedDefaults()
         let legacy = IsolatedDefaults()
         legacy.defaults.set("it", forKey: "language")
+        legacy.defaults.set(true, forKey: "proxyEnabled")
+        legacy.defaults.set("something", forKey: "unrelatedKey")
+        let before = NSDictionary(dictionary: current.defaults.persistentDomain(forName: legacy.name) ?? [:])
 
         LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
 
-        #expect(current.defaults.persistentDomain(forName: legacy.name)?.keys.sorted() == ["language"])
+        let after = NSDictionary(dictionary: current.defaults.persistentDomain(forName: legacy.name) ?? [:])
+        #expect(before.count == 3)
+        #expect(after == before)
     }
 
     @Test func runsOnlyOnce() {
@@ -115,6 +120,21 @@ struct LegacySettingsMigrationTests {
         #expect(current.defaults.bool(forKey: "legacySettingsMigrated"))
     }
 
+    @Test(arguments: LegacySettingsMigration.keys)
+    func anyEmptyOrZeroSettingOfItsOwnSkipsTheImport(key: String) {
+        let current = IsolatedDefaults()
+        let legacy = IsolatedDefaults()
+        current.defaults.set(emptyValue(for: key), forKey: key)
+        legacy.defaults.set("it", forKey: "language")
+        legacy.defaults.set("proxy.test", forKey: "proxyHost")
+
+        LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
+
+        let domain = current.defaults.persistentDomain(forName: current.name) ?? [:]
+        #expect(Set(domain.keys) == [key, "legacySettingsMigrated"])
+        #expect(current.defaults.bool(forKey: "legacySettingsMigrated"))
+    }
+
     @Test func marksAsDoneEvenWithNoPreviousSettings() {
         let current = IsolatedDefaults()
         LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [current.name + "-missing"])
@@ -138,5 +158,15 @@ struct LegacySettingsMigrationTests {
 
         #expect(current.defaults.string(forKey: "language") == "fr")
         #expect(current.defaults.object(forKey: "selectedModel") == nil)
+    }
+
+    private func emptyValue(for key: String) -> Any {
+        switch key {
+        case "hotkeyKeyCode", "hotkeyModifiers": 0
+        case "overlayPosition": 0.0
+        case "customVocabulary": [String]()
+        case "useClipboardFallback", "useSimulateKeypresses", "muteAudioWhileRecording", "showOverlayIndicator", "proxyEnabled": false
+        default: ""
+        }
     }
 }
