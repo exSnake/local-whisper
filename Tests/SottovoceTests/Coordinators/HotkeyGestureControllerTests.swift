@@ -118,7 +118,7 @@ struct HotkeyGestureControllerTests {
     @Test func recordingCancelledElsewhereIsForgotten() async {
         await latch()
         await harness.coordinator.cancel()
-        await Task.yield()
+        await settle()
 
         press(at: 10)
         #expect(await harness.eventually { harness.state == .recording })
@@ -149,12 +149,18 @@ struct HotkeyGestureControllerTests {
         controller.hotkeyReleased()
     }
 
-    /// Double-tap and wait until the recording runs.
+    /// Double-tap, then wait until the recording runs and its start has finished.
     private func latch() async {
         press(at: 0)
         release(at: 0.1)
         press(at: 0.2)
         release(at: 0.3)
         #expect(await harness.eventually { harness.state == .recording })
+        await settle()
+    }
+
+    /// Lets work already handed to the coordinator run to its end.
+    private func settle() async {
+        try? await Task.sleep(for: .milliseconds(100))
     }
 }
