@@ -1,0 +1,82 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import Sottovoce
+
+/// Renders every popover state and the glyph states to PNG files. Run with
+/// `SOTTOVOCE_SNAPSHOTS=<directory> swift test --filter Snapshot`.
+@MainActor
+@Suite(.enabled(if: SnapshotRenderer.isEnabled))
+struct PopoverSnapshotTests {
+    nonisolated private static let text = "Move the design review to Thursday afternoon and send Giulia the draft before the call."
+
+    /// One popover state per line: the file name and the status it shows.
+    nonisolated static let cases: [(String, MenuBarStatus)] = [
+        ("popover-idle", .fixture(lastTranscription: text)),
+        ("popover-recording", .fixture(state: .recording, lastTranscription: text)),
+        ("popover-transcribing", .fixture(state: .transcribing, lastTranscription: text)),
+        ("popover-downloading", .fixture(isModelLoaded: false, loadProgress: 0.34)),
+        ("popover-loading", .fixture(isModelLoaded: false)),
+        ("popover-microphone-missing", .fixture(isModelLoaded: false, microphoneGranted: false)),
+        ("popover-accessibility-missing", .fixture(accessibilityGranted: false)),
+        ("popover-error", .fixture(state: .error("Could not insert the text in this app"), lastTranscription: text)),
+        ("popover-parakeet", .fixture(model: ModelOption.all[1], language: "it")),
+        ("popover-notices", .fixture(state: .recording, lastTranscription: text, sessionNotice: "The app changed, so the text was copied.", modelNotice: "Parakeet Ultra loads when this recording ends.")),
+        ("popover-load-failed", .fixture(isModelLoaded: false, modelNotice: "Could not load Parakeet Ultra.")),
+    ]
+
+    @Test(arguments: cases.map(\.0))
+    func popover(_ name: String) throws {
+        let status = Self.cases.first { $0.0 == name }!.1
+        try SnapshotRenderer.write(
+            PopoverContent(
+                status: status,
+                keycaps: [.label("⌃"), .label("⇧"), .label("Space")],
+                indicator: Self.recordingIndicator(),
+                permissions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {}),
+                copyToClipboard: { _ in },
+                openSettings: {},
+                quit: {}
+            ),
+            name: name
+        )
+    }
+
+    @Test func glyph() throws {
+        let tones: [(String, MenuBarStatus.Tone)] = [
+            ("Ready", .ready), ("Loading model", .busy), ("Recording", .recording),
+            ("Transcribing", .transcribing), ("Needs attention", .attention),
+        ]
+        let row = HStack(spacing: 24) {
+            ForEach(tones, id: \.0) { label, tone in
+                VStack(spacing: 6) {
+                    GlyphPreview(appearance: GlyphAppearance(tone: tone))
+                    Text(label).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(16)
+        try SnapshotRenderer.write(row, name: "glyph")
+    }
+
+    private static func recordingIndicator() -> OverlayModel {
+        let indicator = OverlayModel()
+        indicator.recordingStartedAt = Date().addingTimeInterval(-7)
+        for level in [0.2, 0.5, 0.8, 1, 0.6, 0.4, 0.7, 0.3] as [Float] {
+            indicator.pushLevel(level)
+        }
+        return indicator
+    }
+}
+
+/// The glyph as the status item button draws it, with the system dimming approximated by opacity.
+private struct GlyphPreview: View {
+    let appearance: GlyphAppearance
+
+    var body: some View {
+        Image(nsImage: MenuBarGlyph.templateImage())
+            .renderingMode(.template)
+            .foregroundStyle(appearance.tint.map { AnyShapeStyle(Color(nsColor: $0)) } ?? AnyShapeStyle(.primary))
+            .opacity(appearance.dimmed ? 0.35 : 1)
+    }
+}
