@@ -6,7 +6,7 @@ import Testing
 struct AppStateTests {
     @Test func defaultsWhenNothingIsSaved() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
 
         #expect(state.selectedModel == "openai_whisper-large-v3-v20240930_turbo_632MB")
         #expect(state.language == "en")
@@ -25,7 +25,7 @@ struct AppStateTests {
 
     @Test func constructionWritesNothing() {
         let store = IsolatedDefaults()
-        _ = AppState(defaults: store.defaults)
+        _ = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         #expect(store.defaults.persistentDomain(forName: store.name)?.isEmpty ?? true)
     }
 
@@ -43,7 +43,7 @@ struct AppStateTests {
         defaults.set("3128", forKey: "proxyPort")
         defaults.set("SOCKS5", forKey: "proxyType")
 
-        let state = AppState(defaults: defaults)
+        let state = AppState(defaults: defaults, environment: EnvironmentSpy())
 
         #expect(state.selectedModel == "openai_whisper-small_216MB")
         #expect(state.language == "it")
@@ -60,20 +60,20 @@ struct AppStateTests {
     @Test func emptyLanguageMeansAutoDetectAndIsKept() {
         let store = IsolatedDefaults()
         store.defaults.set("", forKey: "language")
-        #expect(AppState(defaults: store.defaults).language == "")
+        #expect(AppState(defaults: store.defaults, environment: EnvironmentSpy()).language == "")
     }
 
     @Test func unknownProxyTypeFallsBackToHttp() {
         let store = IsolatedDefaults()
         store.defaults.set("FTP", forKey: "proxyType")
-        #expect(AppState(defaults: store.defaults).proxyType == .http)
+        #expect(AppState(defaults: store.defaults, environment: EnvironmentSpy()).proxyType == .http)
     }
 
     @Test func savedModelNoLongerOfferedFallsBackToTheDefaultWithoutRewritingIt() {
         let store = IsolatedDefaults()
         store.defaults.set("openai_whisper-base", forKey: "selectedModel")
 
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
 
         #expect(state.selectedModel == TranscriptionService.defaultModel)
         #expect(store.defaults.string(forKey: "selectedModel") == "openai_whisper-base")
@@ -81,7 +81,7 @@ struct AppStateTests {
 
     @Test func changesArePersisted() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
 
         state.selectedModel = "openai_whisper-medium"
         state.language = ""
@@ -91,7 +91,7 @@ struct AppStateTests {
         state.muteAudioWhileRecording = false
         state.showOverlayIndicator = false
 
-        let reloaded = AppState(defaults: store.defaults)
+        let reloaded = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         #expect(reloaded.selectedModel == "openai_whisper-medium")
         #expect(reloaded.language == "")
         #expect(!reloaded.useClipboardFallback)
@@ -101,45 +101,94 @@ struct AppStateTests {
         #expect(!reloaded.showOverlayIndicator)
     }
 
-    @Test func proxySettingsArePersistedAndAppliedToTheEnvironment() {
+    @Test func enabledProxyIsPersistedAndAppliedAtStartup() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
-
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         state.proxyHost = "proxy.test"
         state.proxyPort = "8080"
         state.proxyType = .socks5
         state.proxyEnabled = true
-        #expect(environment("ALL_PROXY") == "socks5://proxy.test:8080")
-        #expect(environment("all_proxy") == "socks5://proxy.test:8080")
 
-        state.proxyType = .https
-        #expect(environment("HTTPS_PROXY") == "http://proxy.test:8080")
-        #expect(environment("HTTP_PROXY") == "http://proxy.test:8080")
+        let environment = EnvironmentSpy()
+        let reloaded = AppState(defaults: store.defaults, environment: environment)
 
-        state.proxyEnabled = false
-        for name in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
-            #expect(environment(name) == nil)
-        }
-
-        let reloaded = AppState(defaults: store.defaults)
-        #expect(!reloaded.proxyEnabled)
+        #expect(reloaded.proxyEnabled)
         #expect(reloaded.proxyHost == "proxy.test")
         #expect(reloaded.proxyPort == "8080")
-        #expect(reloaded.proxyType == .https)
+        #expect(reloaded.proxyType == .socks5)
+        #expect(environment.variables == ["ALL_PROXY": "socks5://proxy.test:8080", "all_proxy": "socks5://proxy.test:8080"])
     }
 
-    @Test func proxyWithAnEmptyHostIsNotApplied() {
+    @Test func disabledProxyIsPersistedAndClearedAtStartup() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        state.proxyEnabled = true
+        state.proxyType = .https
+        state.proxyEnabled = false
+
+        let environment = EnvironmentSpy(["HTTP_PROXY": "inherited", "all_proxy": "inherited", "NO_PROXY": "localhost"])
+        let reloaded = AppState(defaults: store.defaults, environment: environment)
+
+        #expect(!reloaded.proxyEnabled)
+        #expect(reloaded.proxyType == .https)
+        #expect(environment.variables == ["NO_PROXY": "localhost"])
+    }
+
+    @Test(arguments: [
+        (AppState.ProxyType.http, ["HTTP_PROXY", "http_proxy"], "http://proxy.test:8080"),
+        (.https, ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"], "http://proxy.test:8080"),
+        (.socks5, ["ALL_PROXY", "all_proxy"], "socks5://proxy.test:8080"),
+    ])
+    func eachProxyTypeSetsItsVariables(type: AppState.ProxyType, names: [String], url: String) {
+        let store = IsolatedDefaults()
+        let environment = EnvironmentSpy()
+        let state = AppState(defaults: store.defaults, environment: environment)
+        state.proxyHost = "proxy.test"
+        state.proxyPort = "8080"
+        state.proxyType = type
+        state.proxyEnabled = true
+
+        #expect(environment.variables == Dictionary(uniqueKeysWithValues: names.map { ($0, url) }))
+    }
+
+    @Test func switchingProxyTypeLeavesThePreviousVariablesUntilDisabled() {
+        let store = IsolatedDefaults()
+        let environment = EnvironmentSpy()
+        let state = AppState(defaults: store.defaults, environment: environment)
+        state.proxyHost = "proxy.test"
+        state.proxyPort = "8080"
+        state.proxyType = .https
+        state.proxyEnabled = true
+
+        state.proxyType = .socks5
+        #expect(environment.variables == [
+            "HTTPS_PROXY": "http://proxy.test:8080",
+            "https_proxy": "http://proxy.test:8080",
+            "HTTP_PROXY": "http://proxy.test:8080",
+            "http_proxy": "http://proxy.test:8080",
+            "ALL_PROXY": "socks5://proxy.test:8080",
+            "all_proxy": "socks5://proxy.test:8080",
+        ])
+
+        state.proxyEnabled = false
+        #expect(environment.variables.isEmpty)
+    }
+
+    @Test func proxyWithAnEmptyHostOrPortIsNotApplied() {
+        let store = IsolatedDefaults()
+        let environment = EnvironmentSpy()
+        let state = AppState(defaults: store.defaults, environment: environment)
         state.proxyHost = ""
         state.proxyEnabled = true
-        #expect(environment("HTTP_PROXY") == nil)
-        state.proxyEnabled = false
+        #expect(environment.variables.isEmpty)
+        state.proxyHost = "proxy.test"
+        state.proxyPort = ""
+        #expect(environment.variables.isEmpty)
     }
 
     @Test func vocabularyPromptJoinsTheWords() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         #expect(state.vocabularyPrompt == nil)
         state.customVocabulary = ["Sottovoce", "WhisperKit", "Kubernetes"]
         #expect(state.vocabularyPrompt == "Sottovoce, WhisperKit, Kubernetes")
@@ -147,13 +196,9 @@ struct AppStateTests {
 
     @Test func permissionsStartUngrantedUntilChecked() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults)
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         #expect(!state.permissionsService.microphoneGranted)
         #expect(!state.permissionsService.accessibilityGranted)
         #expect(!state.permissionsService.allPermissionsGranted)
-    }
-
-    private func environment(_ name: String) -> String? {
-        ProcessInfo.processInfo.environment[name]
     }
 }

@@ -17,7 +17,7 @@ final class DictationHarness {
     var state: TranscriptionState { appState.transcriptionState }
 
     init() {
-        appState = AppState(defaults: store.defaults)
+        appState = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         recorder = FakeAudioRecorder(log: log)
         transcriber = FakeTranscriber(log: log)
         injector = FakeTextInjector(log: log)
