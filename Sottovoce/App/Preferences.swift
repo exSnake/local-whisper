@@ -15,8 +15,8 @@ final class Preferences: ObservableObject {
     @Published var useSimulateKeypresses: Bool {
         didSet { defaults.set(useSimulateKeypresses, forKey: "useSimulateKeypresses") }
     }
-    @Published var customVocabulary: [String] {
-        didSet { defaults.set(customVocabulary, forKey: "customVocabulary") }
+    @Published var vocabulary: Vocabulary {
+        didSet { defaults.set(vocabulary.terms, forKey: "customVocabulary") }
     }
     @Published var muteAudioWhileRecording: Bool {
         didSet { defaults.set(muteAudioWhileRecording, forKey: "muteAudioWhileRecording") }
@@ -68,7 +68,7 @@ final class Preferences: ObservableObject {
         selectedModel = Self.savedModel(in: defaults)
         language = defaults.string(forKey: "language") ?? "en"
         useSimulateKeypresses = defaults.object(forKey: "useSimulateKeypresses") as? Bool ?? false
-        customVocabulary = defaults.stringArray(forKey: "customVocabulary") ?? []
+        vocabulary = Vocabulary(terms: defaults.stringArray(forKey: "customVocabulary") ?? [])
         muteAudioWhileRecording = defaults.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
         showOverlayIndicator = defaults.object(forKey: "showOverlayIndicator") as? Bool ?? true
         proxyEnabled = defaults.bool(forKey: "proxyEnabled")

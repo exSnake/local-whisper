@@ -27,8 +27,8 @@ final class AppState: ObservableObject {
         set { preferences.useSimulateKeypresses = newValue }
     }
     var customVocabulary: [String] {
-        get { preferences.customVocabulary }
-        set { preferences.customVocabulary = newValue }
+        get { preferences.vocabulary.terms }
+        set { preferences.vocabulary = Vocabulary(terms: newValue) }
     }
     var muteAudioWhileRecording: Bool {
         get { preferences.muteAudioWhileRecording }
@@ -55,10 +55,8 @@ final class AppState: ObservableObject {
         set { preferences.proxyType = newValue }
     }
     
-    /// Returns custom vocabulary as a prompt string for the transcription model
     var vocabularyPrompt: String? {
-        guard !customVocabulary.isEmpty else { return nil }
-        return customVocabulary.joined(separator: ", ")
+        preferences.vocabulary.prompt
     }
     
     // MARK: - Services
