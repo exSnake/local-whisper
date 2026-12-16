@@ -13,8 +13,8 @@ actor ParakeetEngine: TranscriptionEngine {
 
     nonisolated let loadProgress: AsyncStream<Double>
     private let progressContinuation: AsyncStream<Double>.Continuation
-    nonisolated let downloadActivity: AsyncStream<Bool>
-    private let downloadContinuation: AsyncStream<Bool>.Continuation
+    nonisolated let loadActivity: AsyncStream<ModelLoadActivity>
+    private let activityContinuation: AsyncStream<ModelLoadActivity>.Continuation
     private let appendToLog: @Sendable (String) -> Void
     private let loadParakeetModel: @Sendable (String, @escaping @Sendable (Double, Bool) -> Void) async throws -> any LoadedParakeetModel
 
@@ -35,7 +35,7 @@ actor ParakeetEngine: TranscriptionEngine {
         self.appendToLog = appendToLog
         self.loadParakeetModel = loadParakeetModel
         (loadProgress, progressContinuation) = AsyncStream.makeStream()
-        (downloadActivity, downloadContinuation) = AsyncStream.makeStream()
+        (loadActivity, activityContinuation) = AsyncStream.makeStream()
     }
 
     func loadModel(id: String) async {
@@ -43,14 +43,15 @@ actor ParakeetEngine: TranscriptionEngine {
         isLoading = true
         defer {
             isLoading = false
-            downloadContinuation.yield(false)
+            activityContinuation.yield(ModelLoadActivity(modelID: id, isDownloading: false))
         }
         progressContinuation.yield(0)
+        activityContinuation.yield(ModelLoadActivity(modelID: id, isDownloading: false))
         let start = ContinuousClock.now
         let progress = RisingProgress(step: 0.01, ceiling: 0.99)
         do {
-            model = try await loadParakeetModel(id) { [progressContinuation, downloadContinuation] value, isDownloading in
-                downloadContinuation.yield(isDownloading)
+            model = try await loadParakeetModel(id) { [progressContinuation, activityContinuation] value, isDownloading in
+                activityContinuation.yield(ModelLoadActivity(modelID: id, isDownloading: isDownloading))
                 progress.report(value) { progressContinuation.yield($0) }
             }
             loadedModelID = id

@@ -480,8 +480,25 @@ final class ModelControllerTests {
         #expect(controller.loadPhase == .loading(turbo))
 
         await engine.reportProgress(0.3)
-        await engine.reportDownload(true)
+        await engine.reportActivity(of: turbo.id, downloading: true)
         #expect(await phase(becomes: .downloading(turbo, progress: 0.3)))
+
+        await gate.open()
+        await launch.value
+        #expect(controller.loadPhase == .idle)
+    }
+
+    @Test func aFallbackShowsTheModelActuallyLoadingAndKeepsTheSelection() async {
+        preferences.selectedModel = small
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        await engine.reportActivity(of: ModelOption.defaultID, downloading: true)
+        await engine.reportProgress(0.5)
+        #expect(await phase(becomes: .downloading(ModelOption.all[0], progress: 0.5)))
+        #expect(preferences.selectedModel == small)
 
         await gate.open()
         await launch.value
@@ -494,7 +511,7 @@ final class ModelControllerTests {
         let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
         #expect(await gate.waitForArrival())
 
-        await engine.reportDownload(false)
+        await engine.reportActivity(of: ModelOption.defaultID, downloading: false)
         await engine.reportProgress(0.8)
         let deadline = Date().addingTimeInterval(2)
         while controller.loadProgress != 0.8 && Date() < deadline {

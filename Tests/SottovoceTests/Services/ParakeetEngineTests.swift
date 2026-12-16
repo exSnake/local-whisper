@@ -172,8 +172,9 @@ struct ParakeetEngineTests {
 
     private func downloads(of engine: ParakeetEngine, count: Int) async -> [Bool] {
         var values: [Bool] = []
-        for await value in engine.downloadActivity {
-            values.append(value)
+        for await value in engine.loadActivity {
+            #expect(value.modelID == ultra)
+            values.append(value.isDownloading)
             if values.count == count { break }
         }
         return values
@@ -184,7 +185,7 @@ struct ParakeetEngineTests {
         let engine = makeEngine()
         await engine.loadModel(id: ultra)
 
-        #expect(await downloads(of: engine, count: 3) == [true, true, false])
+        #expect(await downloads(of: engine, count: 4) == [false, true, true, false])
     }
 
     @Test func aModelAlreadyOnDiskIsNoDownload() async {
@@ -192,7 +193,7 @@ struct ParakeetEngineTests {
         let engine = makeEngine()
         await engine.loadModel(id: ultra)
 
-        #expect(await downloads(of: engine, count: 3) == [false, false, false])
+        #expect(await downloads(of: engine, count: 4) == [false, false, false, false])
     }
 
     @Test func failedLoadLogsTheErrorCodeAndNothingTheErrorCarries() async {

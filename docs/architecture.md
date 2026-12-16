@@ -135,7 +135,7 @@ Each surface splits into a value that decides what is shown, a layout view that 
 `TranscriptionEngine` is the contract between the app and a speech recognizer:
 
 - `isModelLoaded` and `loadedModelID` describe what is in memory. After a fallback the loaded id differs from the selected one.
-- `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `downloadActivity` tells whether the running load is receiving model files from the network, and ends each load with false. `ModelController` is the only consumer of both.
+- `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `loadActivity` reports each attempt of the running load, a fallback included, as a `ModelLoadActivity`: the model it tries and whether that model's files are arriving from the network; an attempt starts and ends with no download. `ModelController` is the only consumer of both.
 - `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model and reports no model from the moment it is called.
 - `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
 
@@ -149,7 +149,7 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure`, `loadProgress`, `loadingModelID` and `isDownloading`, and runs one load at a time. `loadPhase` combines the last three into a `ModelLoadPhase`: idle, loading the named model (from disk, or before its download reports), or downloading it with its progress. The popover and the Model pane show a percent only while downloading.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure`, `loadProgress`, `loadingModelID` (the model asked for), `attemptedModelID` (the model the engine tries now, the fallback after a failure) and `isDownloading`, and runs one load at a time. `loadPhase` combines progress, attempt and download into a `ModelLoadPhase`: idle, loading the attempted model (from disk, or before its download reports), or downloading it with its progress. The popover and the Model pane show a percent only while downloading. `queuedModelID` is `pendingModelID` except when it names the model asked for by the load in flight, which the surfaces then show as loading; the wait itself stays, so a failed load is tried again.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone. When a selection made meanwhile is loading or waiting, launch waits for it and loads nothing itself. `loadSelected()` loads the saved selection; `PermissionRecovery` calls it after a late Microphone grant.
 - `isIdleWithoutModel` is true while no model is in memory, no load runs and no selection waits. A replacement counts from the moment `select(_:)` returns.

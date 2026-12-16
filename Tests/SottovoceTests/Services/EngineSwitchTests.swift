@@ -146,18 +146,16 @@ struct EngineSwitchTests {
         #expect(values == [0.5, 0.25])
     }
 
-    @Test func forwardsTheDownloadActivityOfEveryEngine() async {
+    @Test func forwardsTheAttemptsOfEveryEngineThroughAFallback() async {
+        await parakeet.failLoads(of: ultra)
         let engines = makeSwitch()
-        await whisper.reportDownload(true)
-        var values: [Bool] = []
-        for await value in engines.downloadActivity {
-            values.append(value)
-            if values.count == 1 {
-                await parakeet.reportDownload(false)
-            } else {
-                break
-            }
+        await engines.loadModel(id: ultra)
+
+        var values: [String] = []
+        for await value in engines.loadActivity {
+            values.append(value.modelID)
+            if values.count == 2 { break }
         }
-        #expect(values == [true, false])
+        #expect(Set(values) == [ultra, turbo])
     }
 }
