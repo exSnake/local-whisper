@@ -34,7 +34,7 @@ open Package.swift
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
-   - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
+   - `AudioCaptureService`: 16 kHz mono recording and the level stream; composes an injected `AudioInput` (`MicrophoneInput` with `AudioConverter` in the app) and `LevelMeter` (`Models/`)
    - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses; composes `ClipboardWriter`, `KeyEventPoster` and `USKeyMap` (`Models/`)
    - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
@@ -54,6 +54,7 @@ open Package.swift
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
+| `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |
 | `Services/WhisperEngine.swift` | WhisperKit model loading and transcription |
 | `Services/TextInjectionService.swift` | Paste or type the text into the focused app |
 | `Services/ClipboardWriter.swift` | The one pasteboard writer, for the paste and the menu's copy |

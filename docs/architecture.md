@@ -29,6 +29,7 @@ Sottovoce/
 │   └── TranscriptionCoordinator.swift  # Record, mute, transcribe, deliver, cancel
 ├── Models/              # Values
 │   ├── AudioData.swift                 # 16 kHz mono samples
+│   ├── LevelMeter.swift                # Smoothed, throttled microphone level
 │   ├── TranscriptionRequest.swift      # Audio, language and vocabulary for one transcription
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
@@ -44,7 +45,10 @@ Sottovoce/
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
 │   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
 │   ├── LoadedWhisperModel.swift        # Seam over a loaded WhisperKit instance
-│   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
+│   ├── AudioCaptureService.swift       # One recording at a time and the level stream
+│   ├── AudioInput.swift                # Seam for the source of captured chunks
+│   ├── MicrophoneInput.swift           # AVAudioEngine input tap
+│   ├── AudioConverter.swift            # Tap buffers as 16 kHz mono samples
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
 │   ├── ClipboardWriter.swift           # Clears a pasteboard and writes a string to it
@@ -112,6 +116,8 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 `TranscriptionCoordinator` implements `DictationCommands`. It is created with the session, `DictationSettings` (readers for language, vocabulary, mute and delivery mode), a permission query, the engine, capture, mute and delivery services, and the sleep that times the error reset. It checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. It is the only writer of `DictationSession`: it publishes `state` before clearing `errorMessage`, sets `errorMessage` before an error `state`, and returns an error state to idle after 3 seconds while the detail stays. The session counter, the request made while a start is running, the transcription task and the error reset stay inside the coordinator. `OverlayController` receives the session, the same commands for pill clicks, the microphone levels from `AudioCaptureService.levelStream` and the preferences.
 
+`AudioCaptureService` records one dictation at a time from an injected `AudioInput` and timestamps chunks with an injected clock reading. `MicrophoneInput`, the app's input, installs a 4096-frame tap on the `AVAudioEngine` input node and converts each buffer synchronously on the audio thread with `AudioConverter`, which copies 16 kHz mono input as it is and converts anything else; only `[Float]` leaves the tap. Each chunk reaches the actor in its own task and is dropped unless a recording is in progress. `LevelMeter` turns the chunks into a level between -55 dB and -15 dB that rises at once, decays by 0.7 and is emitted at most every 40 ms. `levelStream` keeps only the newest unread level; stopping resets the meter and publishes 0.
+
 `TextInjectionService` delivers the text. In paste mode it writes it through `ClipboardWriter`, waits 100 ms on its injected sleep and has `KeyEventPoster` press Command-V for 5 ms. In keypress mode it looks up each character in `USKeyMap`, skips those the US layout cannot type, and presses each key for 2 ms with a 2 ms pause after it. `KeyEventPoster` builds both events before posting either, tags them with `syntheticEventTag`, posts them to the HID tap and pauses with a blocking sleeper; when an event cannot be built it posts nothing for that key. Cancellation is checked before the copy, after the wait and before each character, never between a key-down and its key-up. Delivery goes to whatever has focus, and nothing checks the write or the board before Command-V.
 
 ## Settings, permissions and logs
@@ -125,7 +131,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeAudioInput` hands chunks to `AudioCaptureService` in place of the microphone, and `SteppingClock` gives it clock readings that move only when a test advances them and announces each one, so a test waits for a chunk to be handled without sleeping. `AudioConverter` tests convert synthetic PCM buffers and never open an audio device. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
 
 ## Dependencies
 
