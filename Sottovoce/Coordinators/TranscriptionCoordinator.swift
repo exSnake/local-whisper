@@ -18,7 +18,6 @@ final class TranscriptionCoordinator: DictationCommands {
     private let destinationProbe: any DestinationProbe
     private let sleep: (Duration) async throws -> Void
     
-    private var isStarting = false
     private var isStopping = false
     private var pendingAction: PendingAction?
     /// Bumped by every new recording and every cancel, so async work can tell it is stale.
@@ -72,7 +71,7 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     func cancel() async {
-        if isStarting {
+        if dictation.isStarting {
             pendingAction = .cancel
             return
         }
@@ -104,11 +103,11 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     private func startRecording() async {
-        guard !isStarting, !isStopping else {
+        guard !dictation.isStarting, !isStopping else {
             logger.info("Start ignored, a recording is starting or stopping")
             return
         }
-        isStarting = true
+        dictation.isStarting = true
         pendingAction = nil
         errorResetTask?.cancel()
         
@@ -171,14 +170,14 @@ final class TranscriptionCoordinator: DictationCommands {
     /// Leave the starting phase and hand back whatever was requested meanwhile
     @discardableResult
     private func finishStarting() -> PendingAction? {
-        isStarting = false
+        dictation.isStarting = false
         let action = pendingAction
         pendingAction = nil
         return action
     }
     
     func stopRecordingAndTranscribe() async {
-        if isStarting {
+        if dictation.isStarting {
             if pendingAction != .cancel {
                 pendingAction = .stop
             }

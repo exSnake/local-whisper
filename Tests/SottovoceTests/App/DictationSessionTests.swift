@@ -15,4 +15,24 @@ struct DictationSessionTests {
         #expect(recorder.events == ["change", "change", "change"])
         subscription.cancel()
     }
+
+    @Test func isBusyFromTheStartChecksUntilIdleOrError() {
+        let session = DictationSession()
+        var published: [Bool] = []
+        let subscription = session.busyChanges.sink { published.append($0) }
+
+        session.isStarting = true
+        session.state = .recording
+        session.isStarting = false
+        session.state = .transcribing
+        #expect(session.isBusy)
+        session.state = .idle
+        session.isStarting = true
+        session.state = .error("Model not loaded")
+        session.isStarting = false
+
+        #expect(!session.isBusy)
+        #expect(published == [false, true, false, true, false])
+        subscription.cancel()
+    }
 }
