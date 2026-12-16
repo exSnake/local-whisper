@@ -99,6 +99,8 @@ updater_plist_keys() {
     <string>$SPARKLE_PUBLIC_KEY</string>
     <key>SUEnableAutomaticChecks</key>
     <true/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
 EOF
 }
 
