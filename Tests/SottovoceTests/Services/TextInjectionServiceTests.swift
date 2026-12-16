@@ -156,7 +156,7 @@ final class TextInjectionServiceTests {
         #expect(pasteboard.string(forType: .string) == "plain")
     }
 
-    @Test func pasteModeSendsCommandVEvenWhenTheBoardChangesDuringTheWait() async throws {
+    @Test func pasteModeSendsNoKeyWhenTheBoardChangesDuringTheWait() async {
         let gate = Gate()
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, sleep: { _ in await gate.pass() })
         let task = Task {
@@ -167,9 +167,9 @@ final class TextInjectionServiceTests {
         pasteboard.setString("copied meanwhile", forType: .string)
         await gate.open()
 
-        try await task.value
-        #expect(posted.all.map(\.keyCode) == [9, 9])
-        #expect(posted.clipboardAtEachKeyDown == ["copied meanwhile"])
+        await #expect(throws: DeliveryFailure.clipboardChanged) { try await task.value }
+        #expect(posted.all.isEmpty)
+        #expect(pasteboard.string(forType: .string) == "copied meanwhile")
     }
 
     @Test func keypressModeMapsEveryUSLetter() async throws {
@@ -241,14 +241,31 @@ final class TextInjectionServiceTests {
         #expect(posted.all.map(\.keyCode) == [36, 36, 48, 48])
     }
 
-    @Test func pasteModeStillSendsCommandVWhenTheBoardRefusesTheWrite() async throws {
+    @Test func pasteModeSendsNoKeyWhenTheBoardRefusesTheWrite() async {
         let board = FakePasteboard(acceptsWrites: false)
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, clipboard: ClipboardWriter(pasteboard: { board }))
 
-        try await service.injectText("dictated", useSimulateKeypresses: false)
+        await #expect(throws: DeliveryFailure.clipboardRefused) {
+            try await service.injectText("dictated", useSimulateKeypresses: false)
+        }
 
         #expect(board.calls == ["clear", "set dictated"])
-        #expect(posted.all.map(\.keyCode) == [9, 9])
+        #expect(posted.timeline.isEmpty)
+    }
+
+    @Test func pasteModeChecksTheBoardAfterTheWait() async {
+        let board = FakePasteboard()
+        let service = Self.makeService(
+            posted: posted,
+            pasteboardName: pasteboardName,
+            clipboard: ClipboardWriter(pasteboard: { board }),
+            sleep: { _ in board.changeExternally() }
+        )
+
+        await #expect(throws: DeliveryFailure.clipboardChanged) {
+            try await service.injectText("dictated", useSimulateKeypresses: false)
+        }
+        #expect(posted.all.isEmpty)
     }
 
     @Test(arguments: [true, false])

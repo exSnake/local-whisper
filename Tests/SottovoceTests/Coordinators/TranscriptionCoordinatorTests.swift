@@ -173,6 +173,25 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.session.lastTranscription == "hello world")
     }
 
+    @Test func failedDeliveryIsPublishedAndKeepsTheText() async {
+        await harness.injector.fail(with: DeliveryFailure.clipboardChanged)
+        await dictate()
+
+        #expect(harness.session.deliveryFailure == .clipboardChanged)
+        #expect(harness.session.errorMessage == DeliveryFailure.clipboardChanged.localizedDescription)
+        #expect(harness.state == .error(DeliveryFailure.clipboardChanged.localizedDescription))
+        #expect(harness.session.lastTranscription == "hello world")
+    }
+
+    @Test func nextRecordingClearsTheDeliveryFailure() async {
+        await harness.injector.fail(with: DeliveryFailure.clipboardRefused)
+        await dictate()
+
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(harness.session.deliveryFailure == nil)
+    }
+
     @Test func stopIsIgnoredWhenNotRecording() async {
         await harness.coordinator.stopRecordingAndTranscribe()
         #expect(await harness.calls() == [])
