@@ -186,10 +186,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Task { [dependencies] in
-            await dependencies?.coordinator.restoreSystemAudio()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
+        guard let coordinator = dependencies?.coordinator else { return .terminateNow }
+        QuitGate(limit: .seconds(2)).run(
+            { await coordinator.restoreSystemAudio() },
+            then: { sender.reply(toApplicationShouldTerminate: true) }
+        )
         return .terminateLater
     }
     
