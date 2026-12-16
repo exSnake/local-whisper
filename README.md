@@ -42,7 +42,13 @@ swift build
 .build/debug/Sottovoce
 ```
 
-In **System Settings > Privacy & Security**, the app is listed as **Sottovoce**. Grant it **Microphone** access for recording and **Accessibility** access for global shortcuts and text insertion. Grants given to builds named LocalWhisper do not apply, because the bundle identifier is now `com.exsnake.sottovoce`. Settings saved by those builds are copied over on the first launch. **Quit and restart the app after granting Accessibility.**
+### Permissions and first launch
+
+On the first launch macOS asks for **Microphone** access. Sottovoce also needs **Accessibility** access to hear the shortcut and insert text. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
+
+Sottovoce reads the permissions again when you come back to it, so a grant shows without restarting. After a Microphone grant the model starts loading. After an Accessibility grant the shortcut starts; if macOS still refuses it, the popover says **Needs a restart**: quit and reopen Sottovoce.
+
+Grants given to builds named LocalWhisper do not apply, because the bundle identifier is now `com.exsnake.sottovoce`. Settings saved by those builds are copied over on the first launch.
 
 ## Models and vocabulary
 
