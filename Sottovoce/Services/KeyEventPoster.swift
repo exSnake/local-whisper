@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Posts one key press as a tagged key-down and key-up pair.
+/// Posts one key press, or one typed character, as a tagged key-down and key-up pair.
 struct KeyEventPoster: Sendable {
     /// Stored in `.eventSourceUserData` of every event posted here, so the hotkey tap can tell them from the user's keys.
     static let syntheticEventTag: Int64 = 0x4C57_5350
@@ -35,12 +35,42 @@ struct KeyEventPoster: Sendable {
         hold: Duration,
         settle: Duration = .zero
     ) throws(ConstructionFailure) {
-        guard let keyDown = makeEvent(source, keyCode, true) else { throw .keyDown }
-        guard let keyUp = makeEvent(source, keyCode, false) else { throw .keyUp }
+        let (keyDown, keyUp) = try makePair(keyCode, source: source)
         if let flags {
             keyDown.flags = flags
             keyUp.flags = flags
         }
+        post(keyDown, keyUp, hold: hold, settle: settle)
+    }
+
+    /// Types `character` whatever the keyboard layout: both events carry its UTF-16 code units on
+    /// virtual key 0, which the receiving app reads in place of the key. Timing, throwing and the
+    /// key-up guarantee are those of `press`.
+    func type(
+        _ character: Character,
+        source: CGEventSource?,
+        hold: Duration,
+        settle: Duration = .zero
+    ) throws(ConstructionFailure) {
+        let (keyDown, keyUp) = try makePair(Self.unicodeCarrierKeyCode, source: source)
+        let codeUnits = Array(String(character).utf16)
+        keyDown.keyboardSetUnicodeString(stringLength: codeUnits.count, unicodeString: codeUnits)
+        keyUp.keyboardSetUnicodeString(stringLength: codeUnits.count, unicodeString: codeUnits)
+        post(keyDown, keyUp, hold: hold, settle: settle)
+    }
+
+    private static let unicodeCarrierKeyCode: CGKeyCode = 0
+
+    private func makePair(
+        _ keyCode: CGKeyCode,
+        source: CGEventSource?
+    ) throws(ConstructionFailure) -> (keyDown: CGEvent, keyUp: CGEvent) {
+        guard let keyDown = makeEvent(source, keyCode, true) else { throw .keyDown }
+        guard let keyUp = makeEvent(source, keyCode, false) else { throw .keyUp }
+        return (keyDown, keyUp)
+    }
+
+    private func post(_ keyDown: CGEvent, _ keyUp: CGEvent, hold: Duration, settle: Duration) {
         tagAndPost(keyDown)
         pause(hold)
         tagAndPost(keyUp)
