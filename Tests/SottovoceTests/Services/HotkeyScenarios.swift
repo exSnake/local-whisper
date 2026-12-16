@@ -6,12 +6,14 @@ import CoreGraphics
 enum HotkeyScenarios {
     private static let cs: CGEventFlags = [.maskControl, .maskShift]
     private static let fn: CGEventFlags = .maskSecondaryFn
+    private static let shiftFn: CGEventFlags = [.maskShift, .maskSecondaryFn]
 
     private static let controlShiftSpace = Shortcut.default
     private static let bareF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])
     private static let fnF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: .maskSecondaryFn)
     private static let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
     private static let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
+    private static let controlGlobe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: .maskControl)
 
     static let keyShortcut: [HotkeyScenario] = [
         HotkeyScenario("unclaimed Space press, repeats and release pass", controlShiftSpace, [
@@ -206,6 +208,117 @@ enum HotkeyScenarios {
             (.fnMonitor([]), false, [.up]),
             (.flagsChanged(kVK_Function, []), false, []),
         ]),
+        HotkeyScenario("repeated monitor notifications around the tap report one down and one up", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+            (.fnMonitor([]), false, []),
+            (.fnMonitor([]), false, []),
+        ] + freshGlobePressWithMonitor),
+        HotkeyScenario("Shift before Fn, released first, starts nothing until Fn is released", globe, [
+            (.flagsChanged(kVK_Shift, .maskShift), false, []),
+            (.flagsChanged(kVK_Function, shiftFn), false, []),
+            (.flagsChanged(kVK_Shift, fn), false, []),
+            (.flagsChanged(kVK_Function, []), false, []),
+        ] + freshGlobePress),
+        HotkeyScenario("Shift before Fn, released last, starts nothing", globe, [
+            (.flagsChanged(kVK_Shift, .maskShift), false, []),
+            (.flagsChanged(kVK_Function, shiftFn), false, []),
+            (.flagsChanged(kVK_Function, .maskShift), false, []),
+            (.flagsChanged(kVK_Shift, []), false, []),
+        ] + freshGlobePress),
+        HotkeyScenario("Shift joining the held Globe on the tap alone cancels until Fn is released", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Shift, shiftFn), false, [.cancel]),
+            (.flagsChanged(kVK_Shift, fn), false, []),
+            (.flagsChanged(kVK_Function, []), true, []),
+        ] + freshGlobePress),
+        HotkeyScenario("Shift joining the held Globe and outlasting it cancels once", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Shift, shiftFn), false, [.cancel]),
+            (.flagsChanged(kVK_Function, .maskShift), true, []),
+            (.flagsChanged(kVK_Shift, []), false, []),
+        ] + freshGlobePress),
+        HotkeyScenario("Shift joining the held Globe with the monitor cancels until Fn is released", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Shift, shiftFn), false, [.cancel]),
+            (.fnMonitor([.function, .shift]), false, []),
+            (.flagsChanged(kVK_Shift, fn), false, []),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, []), true, []),
+            (.fnMonitor([]), false, []),
+        ] + freshGlobePressWithMonitor),
+        HotkeyScenario("Shift joining the held Globe with the monitor and outlasting it cancels once", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Shift, shiftFn), false, [.cancel]),
+            (.fnMonitor([.function, .shift]), false, []),
+            (.flagsChanged(kVK_Function, .maskShift), true, []),
+            (.fnMonitor(.shift), false, []),
+            (.flagsChanged(kVK_Shift, []), false, []),
+            (.fnMonitor([]), false, []),
+        ] + freshGlobePressWithMonitor),
+        HotkeyScenario("Shift joining a Globe press the monitor reported first cancels it", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.flagsChanged(kVK_Shift, shiftFn), false, [.cancel]),
+            (.fnMonitor([.function, .shift]), false, []),
+            (.flagsChanged(kVK_Shift, fn), false, []),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, []), false, []),
+            (.fnMonitor([]), false, []),
+        ] + freshGlobePressWithMonitor),
+        HotkeyScenario("Control lifted from a held Control and Globe releases once", controlGlobe, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Function, [.maskControl, .maskSecondaryFn]), true, [.down]),
+            (.flagsChanged(kVK_Control, fn), false, [.up]),
+            (.flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Function, .maskControl), true, []),
+            (.pause, false, []),
+            (.flagsChanged(kVK_Function, [.maskControl, .maskSecondaryFn]), true, [.down]),
+            (.flagsChanged(kVK_Function, .maskControl), true, [.up]),
+        ]),
+        HotkeyScenario("a genuine double tap and the stop press report every press", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+        ]),
+        HotkeyScenario("keys on the Fn layer pass while Globe is held and keep the hold", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.keyDown(kVK_LeftArrow, fn), false, []),
+            (.keyUp(kVK_LeftArrow, fn), false, []),
+            (.keyDown(kVK_F5, fn), false, []),
+            (.keyUp(kVK_F5, fn), false, []),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+        ]),
+        HotkeyScenario("keys carrying the Fn flag pass while Globe is up and start nothing", globe, [
+            (.keyDown(kVK_LeftArrow, fn), false, []),
+            (.keyUp(kVK_LeftArrow, fn), false, []),
+            (.keyDown(kVK_F5, fn), false, []),
+            (.keyUp(kVK_F5, fn), false, []),
+        ] + freshGlobePress),
+    ]
+
+    /// After a pause, a bare Globe press and release on the tap alone, claimed only when nothing is held or blocked.
+    private static let freshGlobePress: [HotkeyScenario.Line] = [
+        (.pause, false, []),
+        (.flagsChanged(kVK_Function, fn), true, [.down]),
+        (.flagsChanged(kVK_Function, []), true, [.up]),
+    ]
+
+    /// The same press seen by the tap and then by the Fn/Globe key monitors.
+    private static let freshGlobePressWithMonitor: [HotkeyScenario.Line] = [
+        (.pause, false, []),
+        (.flagsChanged(kVK_Function, fn), true, [.down]),
+        (.fnMonitor(.function), false, []),
+        (.flagsChanged(kVK_Function, []), true, [.up]),
+        (.fnMonitor([]), false, []),
     ]
 
     static let capture: [HotkeyScenario] = [

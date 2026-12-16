@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import Sottovoce
@@ -165,6 +166,48 @@ struct HotkeyGestureControllerTests {
         press(at: 10)
         #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
         #expect(harness.state == .recording)
+    }
+
+    @Test func shiftJoiningAGlobeHoldOnTheTapAloneCancelsWithoutLatching() async {
+        let manager = globeManagerDrivingTheController()
+        let fn = CGEventFlags.maskSecondaryFn
+        let presses: [(time: TimeInterval, keyCode: Int, flags: CGEventFlags)] = [
+            (0, kVK_Function, fn),
+            (0.07, kVK_Shift, [.maskShift, .maskSecondaryFn]),
+            (0.14, kVK_Shift, fn),
+            (0.21, kVK_Function, []),
+        ]
+        for press in presses {
+            clock.now = press.time
+            _ = manager.handleEvent(KeyEvents.flagsChanged(press.keyCode, press.flags))
+            await mainQueueDrained()
+        }
+        clock.now = 1.0
+
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
+        #expect(harness.state == .idle)
+        #expect(await harness.transcriber.requests.isEmpty)
+    }
+
+    /// A manager following the bare Globe key with no tap or monitor installed, wired to the controller
+    /// as the app wires it.
+    private func globeManagerDrivingTheController() -> HotkeyManager {
+        let store = IsolatedDefaults()
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: UInt16(kVK_Function), modifiers: []))
+        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        manager.loadSavedHotkey()
+        let controller = self.controller
+        manager.onKeyDown = { controller.hotkeyPressed(modifierOnly: false) }
+        manager.onKeyUp = { controller.hotkeyReleased() }
+        manager.onCancel = { controller.hotkeyInterrupted() }
+        return manager
+    }
+
+    /// Returns once the callbacks already queued on the main queue have run.
+    private func mainQueueDrained() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
     }
 
     private func press(at time: TimeInterval, modifierOnly: Bool = false) {

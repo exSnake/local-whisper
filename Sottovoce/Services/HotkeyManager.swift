@@ -196,6 +196,10 @@ final class HotkeyManager: ShortcutCaptureControl {
             hotkeyLogger.info("Globe/Fn key DOWN detected via flagsChanged!")
         case .globeReleased:
             hotkeyLogger.info("Globe/Fn key UP detected via flagsChanged!")
+        case .globeModifiersReleased:
+            break
+        case .globeCancelledByModifier:
+            hotkeyLogger.info("Globe/Fn hotkey CANCELLED by an extra modifier")
         case .chordPressed:
             hotkeyLogger.info("Modifier-only hotkey DOWN detected!")
         case .chordReleased:
