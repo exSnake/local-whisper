@@ -578,6 +578,53 @@ final class ModelControllerTests {
         #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(ModelOption.defaultID)"])
     }
 
+    /// Parakeet Ultra fails through a real `EngineSwitch`, and the Turbo fallback is held at its gate.
+    private func heldFallback() async -> (ModelController, whisper: FakeTranscriptionEngine, parakeet: FakeTranscriptionEngine, gate: Gate, launch: Task<Void, Never>) {
+        let (controller, _, whisper, parakeet) = await switchingController()
+        preferences.selectedModel = ModelOption.parakeetUltraID
+        await parakeet.failLoads(of: ModelOption.parakeetUltraID)
+        let gate = Gate()
+        await whisper.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+        let deadline = Date().addingTimeInterval(2)
+        while controller.attemptedModelID != ModelOption.defaultID && Date() < deadline {
+            await Task.yield()
+        }
+        #expect(controller.attemptedModelID == ModelOption.defaultID)
+        return (controller, whisper, parakeet, gate, launch)
+    }
+
+    @Test func choosingTheFallbackWhileItLoadsShowsNoWaitAndLoadsNothingMore() async {
+        let (controller, whisper, parakeet, gate, launch) = await heldFallback()
+
+        controller.select(ModelOption.defaultID)
+
+        #expect(controller.queuedModelID == nil)
+        #expect(controller.loadPhase == .loading(ModelOption.all[0]))
+        await gate.open()
+        await launch.value
+        #expect(await parakeet.modelCalls == ["load \(ModelOption.parakeetUltraID)"])
+        #expect(await whisper.modelCalls == ["load \(ModelOption.defaultID)"])
+        #expect(controller.loadedModelID == ModelOption.defaultID)
+    }
+
+    @Test func choosingTheFailedModelAgainDuringItsFallbackShowsTheWaitAndTriesItOnce() async {
+        let (controller, whisper, parakeet, gate, launch) = await heldFallback()
+
+        let retry = controller.select(ModelOption.parakeetUltraID)
+
+        #expect(controller.queuedModelID == ModelOption.parakeetUltraID)
+        #expect(controller.loadPhase == .loading(ModelOption.all[0]))
+        await gate.open()
+        await launch.value
+        await retry?.value
+        #expect(await parakeet.modelCalls == ["load \(ModelOption.parakeetUltraID)", "load \(ModelOption.parakeetUltraID)"])
+        #expect(await whisper.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(ModelOption.defaultID)"])
+        #expect(controller.queuedModelID == nil)
+        #expect(controller.loadedModelID == ModelOption.defaultID)
+    }
+
     @Test func currentOptionIsTheSelectedModelWhileNothingIsLoaded() {
         #expect(controller.currentOption?.id == ModelOption.defaultID)
         preferences.selectedModel = ModelOption.parakeetUltraID

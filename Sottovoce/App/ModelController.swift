@@ -71,10 +71,11 @@ final class ModelController: ObservableObject {
         }
     }
 
-    /// The selection waiting to load, or nil when none waits or it is the model of the load in flight. A wait for
-    /// that model stays in `pendingModelID`, so a failed load is tried again.
+    /// The selection waiting to load, or nil when none waits or it is the model the load in flight is trying now.
+    /// A wait for that model stays in `pendingModelID`, so a failed attempt is tried again. A model chosen again
+    /// while its fallback loads is shown waiting, and is tried once more when the fallback ends.
     var queuedModelID: String? {
-        pendingModelID == loadingModelID ? nil : pendingModelID
+        pendingModelID == attemptedModelID ? nil : pendingModelID
     }
 
     /// The load in flight: idle, loading, or downloading with its progress.
