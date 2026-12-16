@@ -117,7 +117,7 @@ final class TextInjectionServiceTests {
         ]
         let text = String(pairs.flatMap { [$0.unshifted, $0.shifted] })
 
-        try await service.injectText(text, useClipboardFallback: true, useSimulateKeypresses: true)
+        try await service.injectText(text, useSimulateKeypresses: true)
 
         let expected = pairs.flatMap { pair in
             [(pair.keyCode, true, false), (pair.keyCode, false, false), (pair.keyCode, true, true), (pair.keyCode, false, true)]
