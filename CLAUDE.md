@@ -59,7 +59,7 @@ open Package.swift
 | `App/PermissionRecovery.swift` | Model load and shortcut start after a permission is granted |
 | `UI/MenuBar/MenuBarStatus.swift` | What the popover and the status item show |
 | `UI/Settings/Window/SettingsView.swift` | Settings window content and pane wiring |
-| `scripts/release.sh` | Builds the .app bundle, DMG and ZIP |
+| `scripts/release.sh` | Builds the .app bundle and DMG; signs with Developer ID and notarizes when `SIGN_IDENTITY` and `NOTARY_PROFILE` are set |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
 | `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |

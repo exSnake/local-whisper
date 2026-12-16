@@ -1,53 +1,69 @@
 #!/bin/bash
-set -e
+# Builds dist/Sottovoce.app and dist/Sottovoce-<version>.dmg.
+#
+# Usage: scripts/release.sh [version]
+#
+# Environment:
+#   SIGN_IDENTITY    codesign identity (name or SHA-1). Defaults to "-", an ad hoc
+#                    signature that Gatekeeper accepts only on the building Mac.
+#   NOTARY_PROFILE   notarytool keychain profile. When set, the app and the DMG are
+#                    notarized and stapled. Requires a Developer ID SIGN_IDENTITY.
+#   NOTARY_KEYCHAIN  keychain holding NOTARY_PROFILE, when it is not in the search list.
+set -euo pipefail
 
-# Sottovoce Release Script
-# Creates a distributable .app bundle and DMG
+readonly VERSION="${1:-1.0.0}"
+readonly APP_NAME="Sottovoce"
+readonly BUNDLE_ID="com.exsnake.sottovoce"
+readonly SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+readonly NOTARY_PROFILE="${NOTARY_PROFILE:-}"
+readonly NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
 
-VERSION="${1:-1.0.0}"
-APP_NAME="Sottovoce"
-BUNDLE_ID="com.exsnake.sottovoce"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly PROJECT_DIR
+readonly ENTITLEMENTS="$PROJECT_DIR/Sottovoce/Sottovoce.entitlements"
+readonly DIST_DIR="$PROJECT_DIR/dist"
+readonly APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
+readonly DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION.dmg"
+WORK_DIR="$(mktemp -d)"
+readonly WORK_DIR
+trap 'rm -rf "$WORK_DIR"' EXIT
 
-# Directories
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-BUILD_DIR="$PROJECT_DIR/.build/release"
-DIST_DIR="$PROJECT_DIR/dist"
-APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
-
-echo "🚀 Building Sottovoce v$VERSION"
-echo "================================"
-
-# Clean previous builds
-rm -rf "$DIST_DIR"
-mkdir -p "$DIST_DIR"
-
-# Build release version
-echo "📦 Building release binary..."
-cd "$PROJECT_DIR"
-swift build -c release
-
-# Create app bundle structure
-echo "📁 Creating app bundle..."
-mkdir -p "$APP_BUNDLE/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Resources"
-
-# Copy executable
-cp "$BUILD_DIR/Sottovoce" "$APP_BUNDLE/Contents/MacOS/"
-
-# Copy icon
-if [ -f "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" ]; then
-    cp "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
-elif [ -f "$PROJECT_DIR/Sottovoce.app/Contents/Resources/AppIcon.icns" ]; then
-    cp "$PROJECT_DIR/Sottovoce.app/Contents/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    CODESIGN_OPTIONS=(--force --sign -)
+else
+    CODESIGN_OPTIONS=(--force --sign "$SIGN_IDENTITY" --options runtime --timestamp)
+fi
+if [[ -n "$NOTARY_KEYCHAIN" ]]; then
+    NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE" --keychain "$NOTARY_KEYCHAIN")
+else
+    NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
 fi
 
-# Create Info.plist
-cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
+step() { printf '\n==> %s\n' "$*"; }
+fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
+is_ad_hoc() { [[ "$SIGN_IDENTITY" == "-" ]]; }
+notarizing() { [[ -n "$NOTARY_PROFILE" ]]; }
+
+check_configuration() {
+    if notarizing && is_ad_hoc; then
+        fail "NOTARY_PROFILE needs a Developer ID SIGN_IDENTITY"
+    fi
+    [[ -f "$ENTITLEMENTS" ]] || fail "missing $ENTITLEMENTS"
+}
+
+build_binary() {
+    step "Building $APP_NAME $VERSION"
+    (cd "$PROJECT_DIR" && swift build -c release)
+}
+
+write_info_plist() {
+    cat > "$1" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
     <key>CFBundleName</key>
     <string>$APP_NAME</string>
     <key>CFBundleDisplayName</key>
@@ -79,68 +95,121 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << EOF
 </dict>
 </plist>
 EOF
+    plutil -lint "$1" >/dev/null
+}
 
-# Create PkgInfo
-echo -n "APPL????" > "$APP_BUNDLE/Contents/PkgInfo"
+assemble_bundle() {
+    step "Assembling $APP_BUNDLE"
+    local bin_dir
+    bin_dir="$(cd "$PROJECT_DIR" && swift build -c release --show-bin-path)"
+    rm -rf "$DIST_DIR"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+    cp "$bin_dir/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/"
+    cp "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
+    write_info_plist "$APP_BUNDLE/Contents/Info.plist"
+    printf 'APPL????' > "$APP_BUNDLE/Contents/PkgInfo"
+}
 
-# Sign the app (ad-hoc signing for local distribution)
-echo "🔐 Signing app (ad-hoc)..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+nested_code_deepest_first() {
+    find "$APP_BUNDLE/Contents" -mindepth 1 \
+        \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.xpc' -o -name '*.app' \) \
+        -print | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-
+}
 
-# Verify the app
-echo "✅ Verifying app bundle..."
-codesign --verify --verbose "$APP_BUNDLE"
+# Signed inside out because a container's seal covers the signatures of what it holds.
+sign_app() {
+    step "Signing $APP_NAME.app with identity $SIGN_IDENTITY"
+    local nested
+    while IFS= read -r nested; do
+        echo "Signing nested code: ${nested#"$APP_BUNDLE/"}"
+        codesign "${CODESIGN_OPTIONS[@]}" "$nested"
+    done < <(nested_code_deepest_first)
+    codesign "${CODESIGN_OPTIONS[@]}" --entitlements "$ENTITLEMENTS" "$APP_BUNDLE"
+    codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+}
 
-# Get app size
-APP_SIZE=$(du -sh "$APP_BUNDLE" | cut -f1)
-echo "📊 App size: $APP_SIZE"
+# notarytool can exit 0 on a rejected submission, so the status field decides.
+notarize() {
+    local file="$1"
+    local name result submission_id status
+    name="$(basename "$file")"
+    result="$WORK_DIR/notary-$name.json"
 
-# Create DMG
-echo "💿 Creating DMG..."
-DMG_NAME="$APP_NAME-$VERSION.dmg"
-DMG_PATH="$DIST_DIR/$DMG_NAME"
+    step "Notarizing $name"
+    xcrun notarytool submit "$file" "${NOTARY_AUTH[@]}" --wait --output-format json > "$result" || true
+    cat "$result"
+    echo
+    submission_id="$(plutil -extract id raw -o - "$result" 2>/dev/null || true)"
+    status="$(plutil -extract status raw -o - "$result" 2>/dev/null || true)"
+    if [[ "$status" != "Accepted" ]]; then
+        if [[ -n "$submission_id" ]]; then
+            xcrun notarytool log "$submission_id" "${NOTARY_AUTH[@]}" || true
+        fi
+        fail "notarization of $name ended with status '${status:-unknown}'"
+    fi
+}
 
-# Create a temporary directory for DMG contents
-DMG_TEMP="$DIST_DIR/dmg_temp"
-mkdir -p "$DMG_TEMP"
-cp -R "$APP_BUNDLE" "$DMG_TEMP/"
+staple() {
+    xcrun stapler staple "$1"
+    xcrun stapler validate "$1"
+}
 
-# Create a symlink to Applications folder
-ln -s /Applications "$DMG_TEMP/Applications"
+notarize_and_staple_app() {
+    local zip="$WORK_DIR/$APP_NAME.zip"
+    ditto -c -k --keepParent "$APP_BUNDLE" "$zip"
+    notarize "$zip"
+    staple "$APP_BUNDLE"
+}
 
-# Create DMG
-hdiutil create -volname "$APP_NAME" -srcfolder "$DMG_TEMP" -ov -format UDZO "$DMG_PATH"
+create_dmg() {
+    step "Creating $(basename "$DMG_PATH")"
+    local staging="$WORK_DIR/dmg"
+    mkdir -p "$staging"
+    ditto "$APP_BUNDLE" "$staging/$APP_NAME.app"
+    ln -s /Applications "$staging/Applications"
+    hdiutil create -volname "$APP_NAME" -srcfolder "$staging" -ov -format UDZO "$DMG_PATH"
+    if ! is_ad_hoc; then
+        codesign --force --sign "$SIGN_IDENTITY" --timestamp "$DMG_PATH"
+        codesign --verify --strict --verbose=2 "$DMG_PATH"
+    fi
+}
 
-# Clean up
-rm -rf "$DMG_TEMP"
+verify_gatekeeper() {
+    step "Gatekeeper verdicts"
+    spctl -a -t open --context context:primary-signature -v "$DMG_PATH"
+    spctl -a -vv "$APP_BUNDLE"
+    xcrun stapler validate "$DMG_PATH"
+    xcrun stapler validate "$APP_BUNDLE"
+    codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+}
 
-# Also create a ZIP for GitHub releases
-echo "📦 Creating ZIP..."
-ZIP_NAME="$APP_NAME-$VERSION.zip"
-ZIP_PATH="$DIST_DIR/$ZIP_NAME"
-cd "$DIST_DIR"
-zip -r "$ZIP_NAME" "$APP_NAME.app"
+print_summary() {
+    local mode="ad hoc signature"
+    if notarizing; then
+        mode="Developer ID, notarized and stapled"
+    elif ! is_ad_hoc; then
+        mode="Developer ID, not notarized"
+    fi
+    step "Done: $mode"
+    echo "App: $APP_BUNDLE ($(du -sh "$APP_BUNDLE" | cut -f1))"
+    echo "DMG: $DMG_PATH ($(du -sh "$DMG_PATH" | cut -f1))"
+}
 
-# Get final sizes
-DMG_SIZE=$(du -sh "$DMG_PATH" | cut -f1)
-ZIP_SIZE=$(du -sh "$ZIP_PATH" | cut -f1)
+main() {
+    check_configuration
+    build_binary
+    assemble_bundle
+    sign_app
+    if notarizing; then
+        notarize_and_staple_app
+    fi
+    create_dmg
+    if notarizing; then
+        notarize "$DMG_PATH"
+        staple "$DMG_PATH"
+        verify_gatekeeper
+    fi
+    print_summary
+}
 
-echo ""
-echo "================================"
-echo "✅ Release build complete!"
-echo "================================"
-echo ""
-echo "📁 Output directory: $DIST_DIR"
-echo ""
-echo "Files created:"
-echo "  • $APP_NAME.app ($APP_SIZE)"
-echo "  • $DMG_NAME ($DMG_SIZE)"
-echo "  • $ZIP_NAME ($ZIP_SIZE)"
-echo ""
-echo "To install:"
-echo "  1. Open $DMG_NAME"
-echo "  2. Drag Sottovoce to Applications"
-echo "  3. Open Sottovoce from Applications"
-echo "  4. Grant Microphone and Accessibility permissions when prompted"
-echo ""
-echo "For GitHub release, upload: $ZIP_PATH"
+main

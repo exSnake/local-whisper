@@ -1,5 +1,18 @@
 name: Release
 
+# A release DMG comes from one of two flows, never both: a Mac runs scripts/release.sh
+# and uploads the DMG with gh release create, or this workflow notarizes and publishes.
+# The workflow publishes only when every signing secret is set and the release for the
+# tag holds no DMG yet; otherwise it builds ad hoc as a check and keeps the DMG as a
+# workflow artifact. It never replaces or deletes an existing release asset.
+#
+# Secrets read when present:
+#   DEVELOPER_ID_P12_BASE64     Developer ID Application certificate and key, .p12, base64
+#   DEVELOPER_ID_P12_PASSWORD   password of that .p12
+#   ASC_API_KEY_P8_BASE64       App Store Connect API key, .p8, base64
+#   ASC_API_KEY_ID              its key id
+#   ASC_API_ISSUER_ID           its issuer id
+
 on:
   push:
     tags:
@@ -14,18 +27,82 @@ jobs:
     runs-on: macos-15
     permissions:
       contents: write
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      
+
       - name: Get version from tag
         id: version
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          VERSION="${TAG#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Building version: $VERSION"
-      
+
+      - name: Decide whether CI publishes
+        id: signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          DMG: ${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          ASSETS="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          if ! { [ -n "$P12" ] && [ -n "$P12_PASSWORD" ] && [ -n "$API_KEY" ] && [ -n "$API_KEY_ID" ] && [ -n "$API_ISSUER_ID" ]; }; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing secrets not set: building ad hoc, no release asset."
+          elif grep -Fqx "$DMG" <<< "$ASSETS"; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release $TAG already has $DMG: building ad hoc, the release stays as it is."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Import signing certificate and notary key
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          API_KEY: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          echo "$API_KEY" | base64 --decode > "$RUNNER_TEMP/notary-key.p8"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          KEYCHAINS=("$KEYCHAIN")
+          while IFS= read -r existing; do
+            KEYCHAINS+=("$existing")
+          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"(.*)"$/\1/')
+          security list-keychains -d user -s "${KEYCHAINS[@]}"
+
+          xcrun notarytool store-credentials ci-notary \
+            --key "$RUNNER_TEMP/notary-key.p8" --key-id "$API_KEY_ID" --issuer "$API_ISSUER_ID" \
+            --keychain "$KEYCHAIN"
+
+          IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/Developer ID Application/ { print $2; exit }')"
+          [ -n "$IDENTITY" ] || { echo "No Developer ID Application identity in the .p12"; exit 1; }
+          {
+            echo "SIGN_IDENTITY=$IDENTITY"
+            echo "NOTARY_PROFILE=ci-notary"
+            echo "NOTARY_KEYCHAIN=$KEYCHAIN"
+          } >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary-key.p8"
+
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
@@ -33,18 +110,30 @@ jobs:
           key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
           restore-keys: |
             ${{ runner.os }}-spm-
-      
+
       - name: Build release
-        run: |
-          chmod +x scripts/release.sh
-          ./scripts/release.sh ${{ steps.version.outputs.VERSION }}
-      
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: ./scripts/release.sh "$VERSION"
+
       - name: Create GitHub Release
+        if: steps.signing.outputs.enabled == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
-            dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.zip
+          files: dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
+          overwrite_files: false
           generate_release_notes: true
           draft: false
           prerelease: false
+
+      - name: Upload ad hoc DMG as a workflow artifact
+        if: steps.signing.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}-adhoc
+          path: dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
+          retention-days: 14
+
+      - name: Delete signing keychain
+        if: always() && steps.signing.outputs.enabled == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true

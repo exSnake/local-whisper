@@ -33,16 +33,26 @@ The pill stays visible while idle. Click it to start recording and click again t
 
 These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Dictation**.
 
-## Install from source
+## Install
 
-Sottovoce has no published releases yet. Build from source on an Apple silicon Mac running macOS 15 or later with Xcode and Swift 6.
+Sottovoce runs on Apple silicon Macs with macOS 15 or later.
 
-Run these commands from the repository root.
+1. Download `Sottovoce-X.Y.Z.dmg` from the latest [release](https://github.com/exSnake/sottovoce/releases/latest).
+2. Open the DMG and drag **Sottovoce** onto **Applications**.
+3. Open Sottovoce from Applications. Its icon appears in the menu bar.
+
+The app is signed with a Developer ID and notarized by Apple, so it opens with a double click.
+
+### Build from source
+
+Building needs Xcode and Swift 6. Run these commands from the repository root.
 
 ```sh
 swift build
 .build/debug/Sottovoce
 ```
+
+`scripts/release.sh` builds `dist/Sottovoce.app` with an ad hoc signature and an unsigned DMG around it. The app opens only on the Mac that built it. A copy sent to another Mac is blocked by Gatekeeper: install the notarized release there.
 
 ### Permissions and first launch
 
@@ -73,6 +83,33 @@ Sottovoce is a fork of [t2o2/local-whisper](https://github.com/t2o2/local-whispe
 - The `add-italian-language` branch adds Italian to the language picker and enables WhisperKit language detection for Auto-detect.
 
 See the [architecture guide](docs/architecture.md) for the recording and transcription workflow.
+
+## Releasing
+
+A release gets its DMG from one of two flows. Pick one per release.
+
+### From a Mac
+
+The Mac needs the Developer ID Application certificate (team `2JLZYP3FKD`) and a notarytool keychain profile. Create the profile once:
+
+```sh
+xcrun notarytool store-credentials notary --apple-id <apple-id> --team-id 2JLZYP3FKD
+```
+
+Then build and publish:
+
+```sh
+SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=notary ./scripts/release.sh X.Y.Z
+gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg --generate-notes
+```
+
+The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.entitlements`, notarizes and staples the app, builds the DMG, notarizes and staples the DMG, and runs the Gatekeeper checks. It stops at the first step that fails and prints the notary log of a rejected submission. Without `SIGN_IDENTITY` it signs ad hoc and skips notarization.
+
+### From CI
+
+With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG.
+
+The workflow publishes only when every secret is set and the release for the tag has no DMG yet. The tag that `gh release create` pushes in the Mac flow arrives with the DMG already attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. It never replaces or deletes a release asset.
 
 ## License
 
