@@ -33,12 +33,11 @@ These illustrations come from the design sketch. To hide the pill, turn off **Sh
 
 ## Install from source
 
-Sottovoce has no published releases yet. Build from source on an Apple silicon Mac running macOS 15 or later with Xcode and Swift 6. The MLX dependency requires Xcode's Metal Toolchain component.
+Sottovoce has no published releases yet. Build from source on an Apple silicon Mac running macOS 15 or later with Xcode and Swift 6.
 
 Run these commands from the repository root.
 
 ```sh
-xcodebuild -downloadComponent MetalToolchain
 swift build
 .build/debug/Sottovoce
 ```
