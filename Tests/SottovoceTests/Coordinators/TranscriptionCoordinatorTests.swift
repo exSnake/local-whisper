@@ -63,6 +63,7 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .recording)
+        #expect(await harness.calls() == ["mute", "start"])
     }
 
     @Test func startIsAllowedFromAnErrorState() async {
@@ -117,7 +118,8 @@ struct TranscriptionCoordinatorTests {
         ])
     }
 
-    @Test func emptyTranscriptionTypesNothing() async {
+    @Test func emptyTranscriptionTypesNothingAndReplacesTheLastResult() async {
+        harness.appState.lastTranscription = "previous result"
         await harness.transcriber.respond(with: "")
         await dictate()
 
