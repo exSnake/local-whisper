@@ -45,7 +45,7 @@ The app is signed with a Developer ID and notarized by Apple, so it opens with a
 
 ### Build from source
 
-Building needs Xcode and Swift 6. Run these commands from the repository root.
+Building needs Xcode 26 or later (Swift 6.2 or later). Run these commands from the repository root.
 
 ```sh
 swift build

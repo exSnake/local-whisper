@@ -4,34 +4,47 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build & Test
-    runs-on: macos-15
-    
+    name: Build & Test (Xcode ${{ matrix.xcode }})
+    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Xcode with the declared minimum Swift, and the one release.yml builds with.
+        xcode: ['26.0.1', '26.6']
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.xcode }}.app/Contents/Developer
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      
+
+      - name: Show toolchain
+        id: toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          echo "id=$(swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
           path: .build
-          key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-swift-${{ steps.toolchain.outputs.id }}-spm-${{ hashFiles('Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-spm-
-      
+            ${{ runner.os }}-${{ runner.arch }}-swift-${{ steps.toolchain.outputs.id }}-spm-
+
       - name: Build
         run: swift build -c release
-      
+
       - name: Verify binary
-        run: |
-          # Check binary exists and has correct architecture
-          file .build/release/Sottovoce
-          # Note: This is a GUI app, so we only verify the binary exists
-          # We cannot run it in CI as it requires macOS GUI environment
+        run: file .build/release/Sottovoce
 
       - name: Test
         run: swift test

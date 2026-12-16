@@ -26,18 +26,23 @@ struct RisingProgressTests {
 
     @Test func concurrentReportsArePassedOnInRisingOrder() async {
         let progress = RisingProgress(step: 0.001, ceiling: 0.99)
-        let passed = Mutex<[Double]>([])
+        let passed = Collected()
         await withTaskGroup(of: Void.self) { group in
             for index in 0..<500 {
                 group.addTask {
                     progress.report(Double(index % 250) / 250) { value in
-                        passed.withLock { $0.append(value) }
+                        passed.values.withLock { $0.append(value) }
                     }
                 }
             }
         }
-        let values = passed.withLock { $0 }
+        let values = passed.values.withLock { $0 }
         #expect(values == values.sorted())
         #expect(Set(values).count == values.count)
     }
+}
+
+/// Values passed on by concurrent reports, shared by reference with every task.
+private final class Collected: Sendable {
+    let values = Mutex<[Double]>([])
 }
