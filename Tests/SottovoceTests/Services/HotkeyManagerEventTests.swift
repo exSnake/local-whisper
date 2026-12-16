@@ -64,7 +64,8 @@ struct HotkeyManagerEventTests {
         }
     }
 
-    /// Plays `scenario` and returns its callbacks replayed through a gesture.
+    /// Plays `scenario` and returns its callbacks replayed through a gesture. An app fed only the events
+    /// that pass must never see a released modifier as held, and keeps no recording at each pause and at the end.
     @MainActor
     @discardableResult
     private func play(_ scenario: HotkeyScenario) async -> GestureReplay {
@@ -74,33 +75,39 @@ struct HotkeyManagerEventTests {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults), modifierFlags: { held.flags })
         manager.loadSavedHotkey()
         let callbacks = HotkeyCallbacks(observing: manager)
+        let downstream = DownstreamListener()
         var replay = GestureReplay()
 
         for (index, line) in scenario.lines.enumerated() {
             if case .pause = line.step {
                 let nothingLeft = replay.letTheTapWindowPass()
                 #expect(nothingLeft, "step \(index + 1): a recording is left latched or held")
+                #expect(downstream.leavesNoRecordingOnceFnIsUp(), "step \(index + 1): another app is left recording")
             }
             let before = callbacks.received.count
-            let consumed = apply(line.step, to: manager, held: held)
+            let consumed = await apply(line.step, to: manager, held: held, downstream: downstream)
             let fired = Array(await callbacks.settled().dropFirst(before))
 
             #expect(consumed == line.consumed, "step \(index + 1): \(line.step)")
             #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            let stale = downstream.releasedModifiersStillShown
+            #expect(stale.isEmpty, "step \(index + 1): another app sees released modifiers \(stale.rawValue) as held")
             replay.play(fired)
         }
+        #expect(downstream.leavesNoRecordingOnceFnIsUp(), "another app is left recording")
         return replay
     }
 
     @MainActor
-    private func apply(_ step: HotkeyStep, to manager: HotkeyManager, held: HeldModifiers) -> Bool {
+    private func apply(
+        _ step: HotkeyStep, to manager: HotkeyManager, held: HeldModifiers, downstream: DownstreamListener
+    ) async -> Bool {
+        if let event = tapEvent(for: step) {
+            let consumed = manager.handleEvent(event)
+            await downstream.receive(event, consumed: consumed)
+            return consumed
+        }
         switch step {
-        case .keyDown(let keyCode, let flags, let autorepeat):
-            return manager.handleEvent(KeyEvents.keyDown(keyCode, flags, autorepeat: autorepeat))
-        case .keyUp(let keyCode, let flags):
-            return manager.handleEvent(KeyEvents.keyUp(keyCode, flags))
-        case .flagsChanged(let keyCode, let flags):
-            return manager.handleEvent(KeyEvents.flagsChanged(keyCode, flags))
         case .fnMonitor(let flags):
             manager.handleFnKeyFlags(flags)
         case .beginCapture:
@@ -112,9 +119,22 @@ struct HotkeyManagerEventTests {
             manager.resetHeldState()
         case .setHotkey(let keyCode, let modifiers):
             manager.setHotkey(keyCode: keyCode.map(UInt16.init), modifiers: modifiers)
-        case .pause:
+        case .keyDown, .keyUp, .flagsChanged, .pause:
             break
         }
         return false
+    }
+
+    private func tapEvent(for step: HotkeyStep) -> CGEvent? {
+        switch step {
+        case .keyDown(let keyCode, let flags, let autorepeat):
+            return KeyEvents.keyDown(keyCode, flags, autorepeat: autorepeat)
+        case .keyUp(let keyCode, let flags):
+            return KeyEvents.keyUp(keyCode, flags)
+        case .flagsChanged(let keyCode, let flags):
+            return KeyEvents.flagsChanged(keyCode, flags)
+        default:
+            return nil
+        }
     }
 }
