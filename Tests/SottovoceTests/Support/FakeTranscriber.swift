@@ -1,6 +1,6 @@
 @testable import Sottovoce
 
-actor FakeTranscriber: Transcribing {
+actor FakeTranscriber: Transcribing, MainExecutorActor {
     struct Request: Equatable {
         let seconds: Double
         let language: String

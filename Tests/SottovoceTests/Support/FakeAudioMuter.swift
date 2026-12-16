@@ -1,6 +1,6 @@
 @testable import Sottovoce
 
-actor FakeAudioMuter: SystemAudioMuting {
+actor FakeAudioMuter: SystemAudioMuting, MainExecutorActor {
     private let log: CallLog
     private var muteError: Error?
 

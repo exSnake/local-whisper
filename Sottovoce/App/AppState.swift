@@ -75,28 +75,28 @@ final class AppState: ObservableObject {
             switch proxyType {
             case .http:
                 proxyURL = "http://\(proxyHost):\(proxyPort)"
-                setenv("HTTP_PROXY", proxyURL, 1)
-                setenv("http_proxy", proxyURL, 1)
+                environment.set("HTTP_PROXY", to: proxyURL)
+                environment.set("http_proxy", to: proxyURL)
             case .https:
                 proxyURL = "http://\(proxyHost):\(proxyPort)"
-                setenv("HTTPS_PROXY", proxyURL, 1)
-                setenv("https_proxy", proxyURL, 1)
-                setenv("HTTP_PROXY", proxyURL, 1)
-                setenv("http_proxy", proxyURL, 1)
+                environment.set("HTTPS_PROXY", to: proxyURL)
+                environment.set("https_proxy", to: proxyURL)
+                environment.set("HTTP_PROXY", to: proxyURL)
+                environment.set("http_proxy", to: proxyURL)
             case .socks5:
                 proxyURL = "socks5://\(proxyHost):\(proxyPort)"
-                setenv("ALL_PROXY", proxyURL, 1)
-                setenv("all_proxy", proxyURL, 1)
+                environment.set("ALL_PROXY", to: proxyURL)
+                environment.set("all_proxy", to: proxyURL)
             }
             print("[AppState] Proxy configured: \(proxyType.rawValue) \(proxyHost):\(proxyPort)")
         } else {
             // Clear proxy environment variables
-            unsetenv("HTTP_PROXY")
-            unsetenv("http_proxy")
-            unsetenv("HTTPS_PROXY")
-            unsetenv("https_proxy")
-            unsetenv("ALL_PROXY")
-            unsetenv("all_proxy")
+            environment.unset("HTTP_PROXY")
+            environment.unset("http_proxy")
+            environment.unset("HTTPS_PROXY")
+            environment.unset("https_proxy")
+            environment.unset("ALL_PROXY")
+            environment.unset("all_proxy")
             print("[AppState] Proxy disabled")
         }
     }
@@ -116,10 +116,13 @@ final class AppState: ObservableObject {
     let coordinator: TranscriptionCoordinator
     
     private let defaults: UserDefaults
+    private let environment: any EnvironmentWriting
     
-    /// `defaults` holds the settings; the app uses the standard domain.
-    init(defaults: UserDefaults = .standard) {
+    /// `defaults` holds the settings and `environment` receives the proxy variables;
+    /// the app uses the standard domain and the process environment.
+    init(defaults: UserDefaults = .standard, environment: any EnvironmentWriting = ProcessEnvironment()) {
         self.defaults = defaults
+        self.environment = environment
         
         // Load settings from UserDefaults
         self.selectedModel = Self.savedModel(in: defaults)

@@ -190,7 +190,31 @@ struct HotkeyManagerTests {
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
         #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, .maskControl)))
+        #expect(await callbacks.settled() == [.down, .up])
         #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space, .maskControl)))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func unclaimedPressRepeatAndReleaseAllPassThroughSilently() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space)))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, autorepeat: true)))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift, autorepeat: true)))
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_Space)))
+        #expect(await callbacks.settled() == [])
+    }
+
+    @Test func claimedPressWithRepeatsReportsExactlyOnePressAndRelease() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        for _ in 0..<3 {
+            #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift, autorepeat: true)))
+        }
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space, controlShift)))
         #expect(await callbacks.settled() == [.down, .up])
     }
 
@@ -208,6 +232,13 @@ struct HotkeyManagerTests {
         let manager = HotkeyManager(defaults: store.defaults)
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskCommand)))
+    }
+
+    @Test func shortcutWithOnlyFnMatchesWhateverIsHeld() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: .maskSecondaryFn)
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, [.maskCommand, .maskControl])))
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_F5)))
     }
 
     // MARK: Shortcut capture

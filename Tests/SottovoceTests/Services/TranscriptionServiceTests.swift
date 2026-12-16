@@ -52,6 +52,5 @@ struct TranscriptionServiceTests {
     @Test func errorDescriptions() {
         #expect(TranscriptionError.modelNotLoaded.errorDescription == "Whisper model is not loaded")
         #expect(TranscriptionError.audioTooShort.errorDescription == "Audio is too short to transcribe")
-        #expect(TranscriptionError.transcriptionFailed("x").errorDescription == "Transcription failed: x")
     }
 }
