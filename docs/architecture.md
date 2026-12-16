@@ -17,6 +17,7 @@ Sottovoce/
 │   ├── LegacySettingsMigration.swift   # One-shot import from the previous app name
 │   ├── ModelController.swift           # The only owner of model loading
 │   ├── PermissionActions.swift         # Grant and refresh commands for the permission rows
+│   ├── ShortcutController.swift        # Current shortcut, its keycaps and the apply action
 │   ├── SettingsWindowController.swift  # Shows and reuses the Settings window
 │   └── SettingsWindow.swift            # Seam over NSWindow for the controller
 ├── Coordinators/        # Workflow orchestration
@@ -66,7 +67,7 @@ Sottovoce/
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions` and the Settings and Quit commands to the views that use them.
+Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `ShortcutController` and the Settings and Quit commands to the views that use them.
 
 ## Transcription engine
 
@@ -97,6 +98,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 ## Settings, permissions and logs
 
 - `SettingsWindowController` shows the Settings window and reuses it while it is visible.
+- `ShortcutController` gives the Shortcuts tab the shortcut in use from `HotkeyManager`, its keycaps from `ShortcutFormatter`, and `apply(_:)`, which the presets and the recorder both call. `HotkeyManager` rejects a modifier-only shortcut with fewer than two modifiers and keeps the current one.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also prints them to standard output.
 

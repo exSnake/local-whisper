@@ -2,13 +2,12 @@ import SwiftUI
 import Carbon.HIToolbox
 
 struct ShortcutSettingsView: View {
+    @ObservedObject var shortcuts: ShortcutController
     @State private var isRecording = false
-    @State private var currentShortcut = HotkeyManager.shared.shortcutString
     
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Keyboard Shortcuts")
                         .font(.title2)
@@ -18,17 +17,12 @@ struct ShortcutSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Current shortcut
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Recording Shortcut")
                         .font(.headline)
                     
                     HStack(spacing: 16) {
-                        // Shortcut display / recorder
-                        ShortcutRecorderView(
-                            isRecording: $isRecording,
-                            currentShortcut: $currentShortcut
-                        )
+                        ShortcutRecorderView(isRecording: $isRecording, shortcuts: shortcuts)
                         
                         Spacer()
                         
@@ -48,54 +42,45 @@ struct ShortcutSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Preset shortcuts
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Quick Presets")
                         .font(.headline)
                     
-                    // First row - Primary options
                     HStack(spacing: 12) {
                         PresetShortcutButton(
                             label: "🌐 Globe Key",
-                            keyCode: 63,  // Globe/Fn key
-                            modifiers: [],
-                            currentShortcut: $currentShortcut,
+                            shortcut: Shortcut(keyCode: UInt16(kVK_Function), modifiers: []),
+                            shortcuts: shortcuts,
                             isRecommended: true
                         )
                         
                         PresetShortcutButton(
                             label: "⌃⇧Space",
-                            keyCode: UInt16(kVK_Space),
-                            modifiers: [.maskControl, .maskShift],
-                            currentShortcut: $currentShortcut
+                            shortcut: Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift]),
+                            shortcuts: shortcuts
                         )
                     }
                     
-                    // Second row
                     HStack(spacing: 12) {
                         PresetShortcutButton(
                             label: "⌥Space",
-                            keyCode: UInt16(kVK_Space),
-                            modifiers: [.maskAlternate],
-                            currentShortcut: $currentShortcut
+                            shortcut: Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskAlternate]),
+                            shortcuts: shortcuts
                         )
                         
                         PresetShortcutButton(
                             label: "Fn+F5",
-                            keyCode: UInt16(kVK_F5),
-                            modifiers: [],
-                            currentShortcut: $currentShortcut
+                            shortcut: Shortcut(keyCode: UInt16(kVK_F5), modifiers: []),
+                            shortcuts: shortcuts
                         )
                         
                         PresetShortcutButton(
                             label: "⌥⌘",
-                            keyCode: nil,
-                            modifiers: [.maskAlternate, .maskCommand],
-                            currentShortcut: $currentShortcut
+                            shortcut: Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand]),
+                            shortcuts: shortcuts
                         )
                     }
                     
-                    // Instructions for Globe Key
                     VStack(alignment: .leading, spacing: 8) {
                         Label("To use the 🌐 Globe Key", systemImage: "info.circle")
                             .font(.caption)
@@ -110,7 +95,6 @@ struct ShortcutSettingsView: View {
                     .cornerRadius(8)
                 }
                 
-                // Usage instructions
                 VStack(alignment: .leading, spacing: 12) {
                     Text("How to Use")
                         .font(.headline)
