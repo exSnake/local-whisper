@@ -31,6 +31,7 @@ open Package.swift
    - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `isStarting`, `errorMessage`, `deliveryFailure`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress; a model chosen during a load or a dictation waits in `pendingModelID`, and a load that leaves no model publishes `loadFailure`
+   - `PermissionRecovery` (`App/PermissionRecovery.swift`): loads the model and starts the shortcut after a late grant; `PermissionRechecks` reads the permissions again when the app becomes active or a window becomes key
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation, `ParakeetEngine` the FluidAudio one, and `EngineSwitch` routes each model to its engine
@@ -40,12 +41,14 @@ open Package.swift
    - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
+6. **UI** (`UI/`): `MenuBar/` (popover, `MenuBarStatus`, glyph), `Settings/` (one folder per pane, each with a layout view, a wired view and its state value), `Components/` and `Theme/` (shared parts and colour tokens), `Overlay/` (the on-screen pill)
 
 ### Key Patterns
 
 - **Actor isolation**: services and engines are Swift actors
 - **@MainActor**: AppDependencies, DictationSession, Preferences, controllers, coordinators, views, and the hotkey input (`HotkeyManager`, `EventTap`, `FnMonitor`)
 - **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
+- **Views decide nothing**: a value (`MenuBarStatus`, `DictationPaneState`, `ModelListState`) decides what is shown, and the layout view draws it
 
 ## Key Files
 
@@ -53,6 +56,10 @@ open Package.swift
 |------|---------|
 | `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift, FluidAudio) |
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
+| `App/PermissionRecovery.swift` | Model load and shortcut start after a permission is granted |
+| `UI/MenuBar/MenuBarStatus.swift` | What the popover and the status item show |
+| `UI/Settings/Window/SettingsView.swift` | Settings window content and pane wiring |
+| `scripts/release.sh` | Builds the .app bundle, DMG and ZIP |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
 | `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |
@@ -86,13 +93,14 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shif
 - Paste works where Command + V does; Simulate keypresses covers apps that do not accept it
 - Tests run on fakes and never load a model, post events or touch the real defaults domain
 - Model loading takes ~30s for large-v3 on first run
+- Snapshots: `SOTTOVOCE_SNAPSHOTS=/tmp/snapshots swift test --filter Snapshot` writes light and dark PNGs of the popover and Settings states
 
 ## Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| Hotkey not working | Check Accessibility permission in System Settings |
+| Hotkey not working | Check Accessibility permission in System Settings; if the popover says Needs a restart, quit and reopen |
 | No audio captured | Check Microphone permission |
 | Text not injected | Check Accessibility access and try Simulate keypresses |
-| Text kept back with an error | Focus or the clipboard changed before delivery; copy the text from the menu |
+| Text kept back with an error | Focus or the clipboard changed before delivery; copy the text from Last transcription in the menu bar |
 | Model load fails | Check network for first download, then cached locally |

@@ -16,6 +16,11 @@ protocol TranscriptionEngine: Actor {
     /// the stream never finishes.
     nonisolated var loadProgress: AsyncStream<Double> { get }
 
+    /// The attempts of the running load, a fallback included. Each attempt starts with its model and no
+    /// download, reports a download while that model's files arrive from the network, and ends with no
+    /// download. Meant for a single consumer; the stream never finishes.
+    nonisolated var loadActivity: AsyncStream<ModelLoadActivity> { get }
+
     /// Loads the model named `id`, downloading it first when needed, and returns once the load has ended
     /// whatever its outcome. Ignored while a model is loaded or another load runs.
     func loadModel(id: String) async

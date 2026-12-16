@@ -35,11 +35,16 @@ final class FakeInputSystem {
                 createTap: { self.createTap(at: $0, mask: $1, callback: $2, userInfo: $3) },
                 enableTap: { _, enable in self.enables.append(enable) }
             ),
-            fnMonitor: FnMonitor(
-                addGlobal: { handler in self.addMonitor { self.globalMonitors[$0] = handler } },
-                addLocal: { handler in self.addMonitor { self.localMonitors[$0] = handler } },
-                removeMonitor: { self.removeMonitor($0) }
-            )
+            fnMonitor: fnMonitor()
+        )
+    }
+
+    /// A Fn monitor whose monitors are installed in and removed from this fake.
+    func fnMonitor() -> FnMonitor {
+        FnMonitor(
+            addGlobal: { handler in self.addMonitor { self.globalMonitors[$0] = handler } },
+            addLocal: { handler in self.addMonitor { self.localMonitors[$0] = handler } },
+            removeMonitor: { self.removeMonitor($0) }
         )
     }
 

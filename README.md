@@ -19,9 +19,9 @@ Click in a text field and wait for the model to load. The default shortcut is **
 | Double-tap | Tap the shortcut twice to record hands-free. Press it again to finish. |
 | Single quick tap | Recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. |
 
-To change the shortcut, open **Settings > Shortcuts** from the menu bar. A function key such as **F5** works alone. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
+To change the shortcut, open **Settings > Dictation** from the menu bar. A function key such as **F5** works alone. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
 
-The text goes to the app and text field that had focus when the recording stopped. If focus moves, or something else changes the clipboard before the paste, the text is kept back and you can copy it from the menu.
+The text goes to the app and text field that had focus when the recording stopped. If focus moves, or something else changes the clipboard before the paste, the text is kept back and you can copy it from **Last transcription** in the menu bar.
 
 ### On-screen indicator
 
@@ -31,7 +31,7 @@ The pill stays visible while idle. Click it to start recording and click again t
 | :---: | :---: | :---: | :---: |
 | <img src="docs/images/pill-idle.png" width="240" alt="Dimmed pill"> | <img src="docs/images/pill-recording.png" width="240" alt="Recording dot, level bars and elapsed time"> | <img src="docs/images/pill-transcribing.png" width="240" alt="Three dots and the word Transcribing"> | <img src="docs/images/pill-error.png" width="240" alt="Microphone unavailable"> |
 
-These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Model**.
+These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Dictation**.
 
 ## Install from source
 
@@ -44,7 +44,13 @@ swift build
 .build/debug/Sottovoce
 ```
 
-In **System Settings > Privacy & Security**, the app is listed as **Sottovoce**. Grant it **Microphone** access for recording and **Accessibility** access for global shortcuts and text insertion. Grants given to builds named LocalWhisper do not apply, because the bundle identifier is now `com.exsnake.sottovoce`. Settings saved by those builds are copied over on the first launch. **Quit and restart the app after granting Accessibility.**
+### Permissions and first launch
+
+On the first launch macOS asks for **Microphone** access. Sottovoce also needs **Accessibility** access to hear the shortcut and insert text. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
+
+Sottovoce reads the permissions again when you come back to it, so a grant shows without restarting. After a Microphone grant the model starts loading. After an Accessibility grant the shortcut starts; if macOS still refuses it, the popover says **Needs a restart**: quit and reopen Sottovoce.
+
+Grants given to builds named LocalWhisper do not apply, because the bundle identifier is now `com.exsnake.sottovoce`. Settings saved by those builds are copied over on the first launch.
 
 ## Models and vocabulary
 

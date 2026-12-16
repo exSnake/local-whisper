@@ -50,14 +50,15 @@ struct TranscriptionPublicationOrderTests {
         ])
     }
 
-    @Test func shortRecordingPublishesIdleBeforeTheDetail() async {
+    @Test func shortRecordingPublishesTheDetailBeforeTheErrorState() async {
         await harness.recorder.record(seconds: 0.4)
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
 
         #expect(recorder.events == [
             "state \(TranscriptionState.recording)", "error nil",
-            "state \(TranscriptionState.idle)", "error Recording too short",
+            "error Too short to transcribe",
+            "state \(TranscriptionState.error("Too short to transcribe"))",
         ])
     }
 

@@ -18,18 +18,33 @@ struct HotkeyManagerSystemTests {
         system.trusted = false
         let manager = globeManager()
 
-        manager.start()
+        #expect(!manager.start())
 
+        #expect(!manager.isMonitoring)
         #expect(system.requestedLocations.isEmpty)
         #expect(system.enables.isEmpty)
         #expect(system.liveMonitors.isEmpty)
     }
 
+    @Test func aStartRefusedWithoutTrustSucceedsOnceTrustIsGranted() {
+        system.trusted = false
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.start()
+
+        system.trusted = true
+
+        #expect(manager.start())
+        #expect(manager.isMonitoring)
+        #expect(system.requestedLocations == [.cghidEventTap])
+        manager.stop()
+    }
+
     @Test func hidTapWatchesKeysAndModifiersAndStartsTheFnMonitors() {
         let manager = globeManager()
 
-        manager.start()
+        #expect(manager.start())
 
+        #expect(manager.isMonitoring)
         #expect(system.requestedLocations == [.cghidEventTap])
         let keys: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         #expect(system.requestedMask == keys | (1 << CGEventType.flagsChanged.rawValue))
@@ -67,7 +82,8 @@ struct HotkeyManagerSystemTests {
         system.failingLocations = [.cghidEventTap, .cgSessionEventTap]
         let manager = globeManager()
 
-        manager.start()
+        #expect(!manager.start())
+        #expect(!manager.isMonitoring)
 
         #expect(system.requestedLocations == [.cghidEventTap, .cgSessionEventTap])
         #expect(system.enables.isEmpty)
@@ -78,7 +94,7 @@ struct HotkeyManagerSystemTests {
         let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
 
         manager.start()
-        manager.start()
+        #expect(manager.start())
 
         #expect(system.requestedLocations == [.cghidEventTap])
         manager.stop()
@@ -147,6 +163,7 @@ struct HotkeyManagerSystemTests {
 
         manager.stop()
 
+        #expect(!manager.isMonitoring)
         #expect(system.enables == [true, false])
         #expect(!system.tapIsOnMainRunLoop)
         #expect(Set(system.removedMonitors) == Set(system.globalMonitors.keys).union(system.localMonitors.keys))
@@ -198,6 +215,7 @@ struct HotkeyManagerSystemTests {
 
     @Test func switchingToGlobeStartsTheFnMonitorsAndSwitchingAwayRemovesThem() {
         let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.start()
 
         manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
         #expect(system.liveMonitors.count == 2)
@@ -214,6 +232,40 @@ struct HotkeyManagerSystemTests {
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
         #expect(system.globalMonitors.count == 1)
         #expect(system.removedMonitors.count == 2)
+        manager.stop()
+    }
+
+    @Test func globeChosenBeforeTheTapStartsLeavesOnePairThatSwitchingAwayRemoves() async throws {
+        system.trusted = false
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let callbacks = HotkeyCallbacks(observing: manager)
+        manager.start()
+        manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
+        #expect(system.liveMonitors.isEmpty)
+
+        system.trusted = true
+        manager.start()
+        #expect(system.liveMonitors.count == 2)
+
+        manager.setHotkey(keyCode: UInt16(kVK_Space), modifiers: controlShift)
+        #expect(system.liveMonitors.isEmpty)
+        let pressed = try #require(NSEvent(cgEvent: KeyEvents.flagsChanged(kVK_Function, .maskSecondaryFn)))
+        for (token, monitor) in system.localMonitors where system.liveMonitors.contains(token) {
+            _ = monitor(pressed)
+        }
+        #expect(await callbacks.settled() == [])
+        manager.stop()
+    }
+
+    @Test func startingTheFnMonitorAgainReplacesItsPair() {
+        let monitor = system.fnMonitor()
+
+        monitor.start { _ in }
+        monitor.start { _ in }
+        #expect(system.liveMonitors.count == 2)
+
+        monitor.stop()
+        #expect(system.liveMonitors.isEmpty)
     }
 
     @Test func switchingToGlobeForgetsAnFnPressSeenBefore() async throws {

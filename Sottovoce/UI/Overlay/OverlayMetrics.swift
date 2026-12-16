@@ -13,6 +13,8 @@ enum OverlayMetrics {
     static var errorDisplayFont: NSFont { .systemFont(ofSize: fontSize, weight: .medium) }
     
     static let idleOpacity: Double = 0.85
+    /// Opacity of the capsule tint over its blur.
+    static let tintOpacity: Double = 0.6
     static let contentPadding: CGFloat = 12
     static let closeButtonSize: CGFloat = 18
     static let barCount = 8

@@ -23,9 +23,9 @@ final class ShortcutController: ObservableObject {
         hotkeys.shortcut
     }
 
-    /// One keycap label per modifier, in display order, then the key.
-    var keycaps: [String] {
-        formatter.parts(of: shortcut)
+    /// One keycap per modifier, in display order, then the key.
+    var keycaps: [Keycap] {
+        formatter.keycaps(of: shortcut)
     }
 
     /// Whether `candidate` is the shortcut in use.

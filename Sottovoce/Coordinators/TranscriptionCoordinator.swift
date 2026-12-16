@@ -208,8 +208,9 @@ final class TranscriptionCoordinator: DictationCommands {
         logger.info("Recording stopped, duration: \(String(format: "%.2f", audioData.duration))s, samples: \(audioData.samples.count)")
         
         guard !audioData.isTooShort else {
-            dictation.state = .idle
-            dictation.errorMessage = "Recording too short"
+            let message = "Too short to transcribe"
+            dictation.errorMessage = message
+            showError(message)
             return
         }
         

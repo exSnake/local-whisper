@@ -79,6 +79,22 @@ struct ShortcutRecordingSessionTests {
         session.stop()
     }
 
+    @Test func aBareFunctionKeyIsRecordedAndShownAsItsKeycap() throws {
+        let session = makeSession()
+        var decisions: [ShortcutCapture.Decision] = []
+        session.start { decisions.append($0) }
+        let handler = try #require(monitor.lastHandler)
+
+        let f5 = try #require(NSEvent(cgEvent: KeyEvents.keyDown(kVK_F5, [.maskSecondaryFn])))
+        #expect(handler(f5) == nil)
+
+        let recorded = Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])
+        #expect(decisions == [.accept(recorded)])
+        let keycaps = ShortcutFormatter(keyName: { _ in nil }).keycaps(of: recorded)
+        #expect(DictationPaneState(shortcut: recorded, keycaps: keycaps, isCapturing: false).keycaps == [.label("F5")])
+        session.stop()
+    }
+
     @Test func aNewRecordingForgetsTheChordOfTheLastOne() throws {
         let session = makeSession()
         session.start { _ in }

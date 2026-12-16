@@ -10,6 +10,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
+    private var permissionRechecks: PermissionRechecks?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LegacySettingsMigration.runIfNeeded(
@@ -22,18 +23,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies = AppDependencies(defaults: .standard, environment: ProcessEnvironment(), log: .app)
         NSApp.setActivationPolicy(.accessory)
         
-        setupMenuBar()
-        setupGlobalShortcut()
-        setupStateObserver()
-        
-        overlayController = OverlayController(
+        let formatter = ShortcutFormatter()
+        let overlayController = OverlayController(
             session: dependencies.session,
             commands: dependencies.coordinator,
             levels: dependencies.audioService.levelStream,
             preferences: dependencies.preferences,
-            shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString }
+            shortcutKeycaps: { [hotkeyManager = dependencies.hotkeyManager] in formatter.keycaps(of: hotkeyManager.shortcut) }
         )
-        overlayController?.start()
+        self.overlayController = overlayController
+
+        setupMenuBar(indicator: overlayController.model)
+        setupGlobalShortcut()
+        setupStateObserver()
+        overlayController.start()
+        permissionRechecks = PermissionRechecks(center: .default) { [permissionsService = dependencies.permissionsService] in
+            permissionsService.recheck()
+        }
         
         Task {
             await initializeServices()
@@ -42,25 +48,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         print("[AppDelegate] App launched")
     }
     
-    private func setupMenuBar() {
+    private func setupMenuBar(indicator: OverlayModel) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
             button.image = MenuBarGlyph.templateImage()
-            button.contentTintColor = .systemYellow
             button.action = #selector(togglePopover)
             button.target = self
         }
         
-        popover = NSPopover()
-        popover.contentSize = NSSize(width: 320, height: 420)
-        popover.behavior = .transient
-        popover.contentViewController = NSHostingController(
+        let content = NSHostingController(
             rootView: MenuBarView(
-                permissions: permissionActions,
                 permissionStatus: dependencies.permissionsService,
-                shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString },
-                copyToClipboard: { [clipboard = dependencies.clipboard] in _ = try? clipboard.write($0) },
+                recovery: dependencies.permissionRecovery,
+                permissions: permissionActions,
+                indicator: indicator,
+                shortcuts: shortcutController,
+                copyToClipboard: { [clipboard = dependencies.clipboard] in CopyFeedback(writing: $0, to: clipboard) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -68,42 +72,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             .environmentObject(dependencies.preferences)
             .environmentObject(dependencies.modelController)
         )
+        content.sizingOptions = .preferredContentSize
+        popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
         
         print("[AppDelegate] Menu bar setup complete")
     }
     
     private func setupStateObserver() {
-        dependencies.session.$state
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in
-                self?.updateStatusIcon()
-            }
-            .store(in: &cancellables)
-        
-        dependencies.modelController.$isModelLoaded
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.updateStatusIcon()
-            }
-            .store(in: &cancellables)
+        Publishers.MergeMany(
+            dependencies.session.objectWillChange.eraseToAnyPublisher(),
+            dependencies.modelController.objectWillChange.eraseToAnyPublisher(),
+            dependencies.permissionsService.objectWillChange.eraseToAnyPublisher(),
+            dependencies.permissionRecovery.objectWillChange.eraseToAnyPublisher(),
+            dependencies.preferences.objectWillChange.eraseToAnyPublisher()
+        )
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.updateStatusIcon() }
+        .store(in: &cancellables)
+        updateStatusIcon()
     }
     
-    /// Update the menu bar glyph tint based on current state; idle with a loaded model uses the system tint
     private func updateStatusIcon() {
-        let tint: NSColor?
-        
-        switch dependencies.session.state {
-        case .recording:
-            tint = .systemRed
-        case .transcribing:
-            tint = .systemBlue
-        case .idle:
-            tint = dependencies.modelController.isModelLoaded ? nil : .systemYellow
-        case .error:
-            tint = .systemOrange
-        }
-        
-        statusItem.button?.contentTintColor = tint
+        guard let button = statusItem.button else { return }
+        let status = MenuBarStatus(
+            session: dependencies.session,
+            models: dependencies.modelController,
+            preferences: dependencies.preferences,
+            permissions: dependencies.permissionsService,
+            recovery: dependencies.permissionRecovery
+        )
+        GlyphAppearance(tone: status.tone).apply(to: button, accessibilityLabel: status.accessibilityLabel)
     }
     
     @objc private func togglePopover() {
@@ -111,6 +111,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             if popover.isShown {
                 popover.performClose(nil)
             } else {
+                dependencies.permissionsService.recheck()
                 popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
                 NSApp.activate(ignoringOtherApps: true)
             }
@@ -127,7 +128,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 content: SettingsView(
                     permissions: permissionActions,
                     permissionStatus: dependencies.permissionsService,
-                    shortcuts: shortcutController
+                    recovery: dependencies.permissionRecovery,
+                    shortcuts: shortcutController,
+                    version: AppVersion(info: Bundle.main.infoDictionary ?? [:])
                 )
                 .environmentObject(dependencies.session)
                 .environmentObject(dependencies.preferences)
@@ -169,11 +172,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 gestures?.hotkeyInterrupted()
             }
         }
-        
-        // Delayed so the permission check at launch runs first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak hotkeyManager] in
-            hotkeyManager?.start()
-        }
     }
     
     private func initializeServices() async {
@@ -181,6 +179,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         await dependencies.permissionsService.checkAllPermissions()
         dependencies.log.report("[AppDelegate] Permissions checked - Mic: \(dependencies.permissionsService.microphoneGranted), Accessibility: \(dependencies.permissionsService.accessibilityGranted)")
+        dependencies.permissionRecovery.begin()
         
         await dependencies.modelController.loadAtLaunch(microphoneGranted: dependencies.permissionsService.microphoneGranted)
     }

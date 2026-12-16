@@ -5,8 +5,7 @@ import AppKit
 /// events continue to the app.
 ///
 /// Main actor only, and AppKit runs the handlers on the main thread. `stop()` removes both monitors:
-/// call it before releasing the monitor. Starting again without `stop()` leaves the earlier monitors
-/// installed and forgets their tokens.
+/// call it before releasing the monitor.
 @MainActor
 final class FnMonitor {
     /// Adds a global flagsChanged monitor and returns its token.
@@ -32,8 +31,9 @@ final class FnMonitor {
         self.removeMonitor = removeMonitor
     }
 
-    /// Installs both monitors. `onFlags` is kept until `stop()`.
+    /// Installs both monitors, replacing the pair already installed. `onFlags` is kept until `stop()`.
     func start(onFlags: @escaping (NSEvent.ModifierFlags) -> Void) {
+        stop()
         globalToken = addGlobal { event in
             onFlags(event.modifierFlags)
         }

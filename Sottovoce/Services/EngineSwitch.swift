@@ -16,6 +16,7 @@ actor EngineSwitch: TranscriptionEngine {
     private(set) var loadedModelID: String?
 
     nonisolated let loadProgress: AsyncStream<Double>
+    nonisolated let loadActivity: AsyncStream<ModelLoadActivity>
 
     /// `engines` runs the models of `catalog` by their engine. `fallbackModelID` is loaded when a model of
     /// another engine fails to load.
@@ -29,11 +30,19 @@ actor EngineSwitch: TranscriptionEngine {
         self.fallbackModelID = fallbackModelID
         let (stream, continuation) = AsyncStream<Double>.makeStream()
         loadProgress = stream
+        let (activity, activityContinuation) = AsyncStream<ModelLoadActivity>.makeStream()
+        loadActivity = activity
         for engine in engines.values {
             let progress = engine.loadProgress
             Task {
                 for await value in progress {
                     continuation.yield(value)
+                }
+            }
+            let attempts = engine.loadActivity
+            Task {
+                for await attempt in attempts {
+                    activityContinuation.yield(attempt)
                 }
             }
         }

@@ -10,8 +10,9 @@ final class OverlayController {
     private let commands: any DictationCommands
     private let levels: AsyncStream<Float>
     private let preferences: Preferences
-    private let shortcutLabel: () -> String
-    private let model = OverlayModel()
+    private let shortcutKeycaps: () -> [Keycap]
+    /// The indicator state, also shown by the popover's dictation strip.
+    let model = OverlayModel()
     private var panel: OverlayPanel?
     private var placement = OverlayPlacement.load()
     private var drag: DragSession?
@@ -19,26 +20,26 @@ final class OverlayController {
     private var levelTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     
-    /// `levels` are microphone levels in 0...1, shown only while recording. `shortcutLabel` gives the
+    /// `levels` are microphone levels in 0...1, shown only while recording. `shortcutKeycaps` gives the
     /// shortcut as shown to the user, read at start and each time the pointer enters the pill.
     init(
         session: DictationSession,
         commands: any DictationCommands,
         levels: AsyncStream<Float>,
         preferences: Preferences,
-        shortcutLabel: @escaping () -> String
+        shortcutKeycaps: @escaping () -> [Keycap]
     ) {
         self.session = session
         self.commands = commands
         self.levels = levels
         self.preferences = preferences
-        self.shortcutLabel = shortcutLabel
+        self.shortcutKeycaps = shortcutKeycaps
     }
     
     /// Start following the dictation session and show the indicator if the setting allows it.
     func start() {
         model.edge = placement.edge
-        model.shortcut = shortcutLabel()
+        model.shortcut = shortcutKeycaps()
         model.onPress = { [weak self] in self?.pointerMoved() }
         model.onRelease = { [weak self] in self?.pointerReleased() }
         model.onActivate = { [weak self] in self?.toggleRecording() }
@@ -121,7 +122,7 @@ final class OverlayController {
     private func hoverChanged(_ isHovering: Bool) {
         guard model.isHovering != isHovering else { return }
         if isHovering {
-            model.shortcut = shortcutLabel()
+            model.shortcut = shortcutKeycaps()
         }
         model.isHovering = isHovering
         applyLayout(animated: true)

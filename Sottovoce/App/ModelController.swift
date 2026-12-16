@@ -20,6 +20,12 @@ final class ModelController: ObservableObject {
     @Published private(set) var loadFailure: ModelLoadFailure?
     /// Progress of the running load from 0 to 1, as last reported by the engine.
     @Published private(set) var loadProgress = 0.0
+    /// The model of the load in flight, or nil when none runs.
+    @Published private(set) var loadingModelID: String?
+    /// The model the load in flight is trying now: the one asked for, or the fallback after it failed.
+    @Published private(set) var attemptedModelID: String?
+    /// Whether the attempt in flight is receiving model files from the network.
+    @Published private(set) var isDownloading = false
     /// The models offered for selection, in display order.
     let catalog: [ModelOption]
 
@@ -51,11 +57,31 @@ final class ModelController: ObservableObject {
                 self?.loadProgress = value
             }
         }
+        let attempts = engine.loadActivity
+        Task { [weak self] in
+            for await attempt in attempts {
+                guard let self else { return }
+                follow(attempt)
+            }
+        }
         busyObservation = dictation.busyChanges.sink { [weak self] isBusy in
             if !isBusy {
                 self?.applyPendingSelection()
             }
         }
+    }
+
+    /// The selection waiting to load, or nil when none waits or it is the model the load in flight is trying now.
+    /// A wait for that model stays in `pendingModelID`, so a failed attempt is tried again. A model chosen again
+    /// while its fallback loads is shown waiting, and is tried once more when the fallback ends.
+    var queuedModelID: String? {
+        pendingModelID == attemptedModelID ? nil : pendingModelID
+    }
+
+    /// The load in flight: idle, loading, or downloading with its progress.
+    var loadPhase: ModelLoadPhase {
+        guard let id = attemptedModelID, let option = catalog.first(where: { $0.id == id }) else { return .idle }
+        return isDownloading ? .downloading(option, progress: loadProgress) : .loading(option)
     }
 
     /// The catalog entry of the model in memory when one is ready, of the selected model otherwise.
@@ -72,6 +98,12 @@ final class ModelController: ObservableObject {
             report("[ModelController] ⚠️ Skipping model load - microphone permission not granted")
             return
         }
+        await loadSelected()
+    }
+
+    /// Loads the selected model and returns once the load has ended. A selection made meanwhile is loaded
+    /// after it; when one is already loading or waiting, this loads nothing itself and waits for it.
+    func loadSelected() async {
         let id = preferences.selectedModel
         report("[ModelController] 🚀 Starting model load: \(id)")
         if isLoading || pendingModelID != nil {
@@ -84,10 +116,17 @@ final class ModelController: ObservableObject {
 
     private func load(_ id: String) async {
         isLoading = true
+        beginLoad(of: id)
         await engine.loadModel(id: id)
         await publishLoadState(of: id)
+        endLoad()
         isLoading = false
         applyPendingSelection()
+    }
+
+    /// Whether no model is in memory, none is loading and no selection waits to load.
+    var isIdleWithoutModel: Bool {
+        !isModelLoaded && !isLoading && pendingModelID == nil
     }
 
     /// Saves `id` as the selected model and replaces the model in memory with it, unless `id` is already in
@@ -130,12 +169,32 @@ final class ModelController: ObservableObject {
         while let id = pendingModelID, !dictation.isBusy {
             pendingModelID = nil
             guard !isModelLoaded || loadedModelID != id else { continue }
+            beginLoad(of: id)
             isModelLoaded = false
             loadedModelID = nil
             await engine.unloadModel()
             await engine.loadModel(id: id)
             await publishLoadState(of: id)
+            endLoad()
         }
+    }
+
+    private func beginLoad(of id: String) {
+        loadingModelID = id
+        attemptedModelID = id
+        isDownloading = false
+    }
+
+    private func endLoad() {
+        loadingModelID = nil
+        attemptedModelID = nil
+        isDownloading = false
+    }
+
+    private func follow(_ attempt: ModelLoadActivity) {
+        guard loadingModelID != nil else { return }
+        attemptedModelID = attempt.modelID
+        isDownloading = attempt.isDownloading
     }
 
     private func untilSettled() async {

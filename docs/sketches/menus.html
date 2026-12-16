@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sottovoce, menu bar popover and Settings</title>
+<style>
+:root{
+  --page:#e9eeec; --ink:#14201f; --ink2:#5b6b69; --rule:rgba(4,41,52,.14);
+  --ivory:#FFFBEF; --mint:#70F3CC; --teal:#167D79; --deep:#042934;
+}
+*{box-sizing:border-box}
+html{-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--page);color:var(--ink);font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+.page{max-width:1480px;margin:0 auto;padding:28px 28px 80px}
+.mast{display:flex;gap:16px;align-items:center;margin-bottom:8px}
+.mast svg{width:56px;height:56px;flex:none}
+.mast h1{font:600 22px/1.2 -apple-system,"SF Pro Display",system-ui;margin:0;letter-spacing:-.01em}
+.mast p{margin:2px 0 0;color:var(--ink2);max-width:72ch}
+.toc{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0;font-size:12px}
+.toc a{color:var(--teal);text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.toc a:focus-visible{outline:2px solid var(--teal);outline-offset:2px;border-radius:3px}
+h2{font:600 17px/1.3 -apple-system,"SF Pro Display",system-ui;margin:48px 0 4px;padding-top:16px;border-top:1px solid var(--rule)}
+h2+p.lede{margin:0 0 18px;color:var(--ink2);max-width:80ch}
+h3{font-size:13px;font-weight:600;margin:22px 0 8px}
+.pair{display:grid;grid-template-columns:repeat(2,max-content);gap:20px 24px;align-items:start}
+.pair .cap{font-size:12px;color:var(--ink2);margin:0 0 6px}
+.scroller{overflow-x:auto;padding-bottom:6px}
+.rowlabel{grid-column:1/-1;font-weight:600;margin:14px 0 -8px}
+.rowlabel small{font-weight:400;color:var(--ink2);margin-left:8px}
+
+/* ---------- appearances ---------- */
+.ap-light{
+  --label:rgba(0,0,0,.86); --label2:rgba(0,0,0,.52); --label3:rgba(0,0,0,.27);
+  --sep:rgba(0,0,0,.1); --fill:rgba(0,0,0,.045); --fill2:rgba(0,0,0,.085);
+  --pop:rgba(246,246,246,.84); --popline:rgba(0,0,0,.16);
+  --winbg:#f3f3f3; --side:rgba(228,231,230,.92); --grp:rgba(255,255,255,.86); --grpline:rgba(0,0,0,.07);
+  --control:#fff; --controlline:rgba(0,0,0,.14);
+  --accent:#167D79; --onaccent:#FFFBEF; --warn:#B76100; --warnicon:#FF9500; --rec:#FF3B30;
+  --wall:linear-gradient(155deg,#e4f5ef 0%,#c3e3dc 45%,#93c7c4 100%);
+  --menubar:rgba(255,255,255,.38); --menuink:rgba(0,0,0,.84);
+  --shadow:0 0 0 .5px rgba(0,0,0,.22),0 12px 34px rgba(0,0,0,.2);
+  color:var(--label);
+}
+.ap-dark{
+  --label:rgba(255,255,255,.88); --label2:rgba(255,255,255,.55); --label3:rgba(255,255,255,.26);
+  --sep:rgba(255,255,255,.1); --fill:rgba(255,255,255,.06); --fill2:rgba(255,255,255,.11);
+  --pop:rgba(40,42,43,.86); --popline:rgba(255,255,255,.16);
+  --winbg:#1f2021; --side:rgba(44,47,48,.94); --grp:rgba(255,255,255,.05); --grpline:rgba(255,255,255,.08);
+  --control:rgba(255,255,255,.13); --controlline:rgba(255,255,255,.1);
+  --accent:#70F3CC; --onaccent:#042934; --warn:#FFB340; --warnicon:#FF9F0A; --rec:#FF453A;
+  --wall:linear-gradient(155deg,#0d4148 0%,#042934 55%,#01161c 100%);
+  --menubar:rgba(0,0,0,.22); --menuink:rgba(255,255,255,.9);
+  --shadow:0 0 0 .5px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08) inset,0 14px 38px rgba(0,0,0,.5);
+  color:var(--label);
+}
+svg.i{width:14px;height:14px;flex:none;display:block}
+
+/* ---------- menu bar strip ---------- */
+.desk{position:relative;background:var(--wall);border-radius:10px;overflow:hidden;box-shadow:0 0 0 .5px var(--rule)}
+.mbar{height:24px;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;background:var(--menubar);
+  backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);color:var(--menuink);font-size:13px;font-weight:500}
+.mbar .app{margin-right:auto;font-weight:700}
+.mbar .ghost{opacity:.85}
+.mbar .sv{display:flex;align-items:center;justify-content:center;width:28px;height:22px;border-radius:5px}
+.mbar .sv.open{background:rgba(127,127,127,.25)}
+.mbar .sv svg{width:18px;height:18px}
+.glyphs{display:grid;grid-template-columns:repeat(5,170px);gap:12px}
+.glyphs .desk{height:64px}
+.glyphs .lab{position:absolute;left:12px;bottom:9px;font-size:11px;color:var(--label2);font-weight:500}
+.ap-light .glyphs .lab{color:rgba(0,0,0,.6)} .ap-dark .glyphs .lab{color:rgba(255,255,255,.7)}
+
+/* ---------- popover ---------- */
+.pdesk{width:344px;padding-bottom:22px}
+.popwrap{position:relative;margin:9px 10px 0 auto;width:300px}
+.popwrap::before{content:"";position:absolute;top:-6px;right:24px;width:13px;height:13px;transform:rotate(45deg);
+  background:var(--pop);border-left:.5px solid var(--popline);border-top:.5px solid var(--popline);border-radius:2px 0 0 0;z-index:1}
+.pop{position:relative;width:300px;border-radius:12px;background:var(--pop);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:var(--shadow);padding:12px 12px 6px;z-index:2}
+.phead{display:flex;align-items:center;gap:10px}
+.phead>svg{width:30px;height:30px;flex:none}
+.phead .t{flex:1;min-width:0}
+.phead .t{white-space:nowrap}
+.phead .t b{display:block;font-size:13px;font-weight:600;line-height:16px}
+.st{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--label2);line-height:14px}
+.st i{width:6px;height:6px;border-radius:50%;background:var(--label3);flex:none}
+.st.ok i{background:var(--accent)} .st.rec i{background:var(--rec)} .st.acc i{background:var(--accent)} .st.warn i{background:var(--warnicon)}
+.keys{display:flex;gap:3px}
+.kc{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:19px;padding:0 5px;border-radius:5px;font-size:11px;font-weight:500;
+  background:var(--fill2);box-shadow:0 0 0 .5px var(--controlline) inset,0 .5px 0 var(--controlline);color:var(--label)}
+.kc svg{width:11px;height:11px}
+.hint{margin:10px 0 0;font-size:11px;color:var(--label2)}
+.strip{margin-top:10px;height:32px;border-radius:16px;display:flex;align-items:center;gap:8px;padding:0 7px 0 12px;color:#f5f5f7;font-size:12px;font-weight:500;
+  background:rgba(30,30,33,.82);box-shadow:0 0 0 .5px rgba(255,255,255,.14) inset,0 0 0 .5px rgba(0,0,0,.35)}
+.strip .dot{width:8px;height:8px;border-radius:50%;background:#FF453A;flex:none}
+.strip .bars{display:flex;align-items:center;gap:3px;height:20px}
+.strip .bars i{width:3px;border-radius:1.5px;background:#f5f5f7}
+.strip .time{font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8)}
+.strip .ds{display:flex;gap:4px}.strip .ds i{width:5px;height:5px;border-radius:50%;background:#f5f5f7}
+.strip .ds i:nth-child(1){opacity:1}.strip .ds i:nth-child(2){opacity:.6}.strip .ds i:nth-child(3){opacity:.3}
+.strip .sp{flex:1}
+.strip .x{width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center}
+.strip .x svg{width:8px;height:8px}
+.strip.err{background:rgba(72,44,8,.9);color:#ffd08a;box-shadow:0 0 0 .5px rgba(255,179,64,.5) inset}
+.strip.err svg.i{color:#FFB340}
+.blk{margin-top:10px}
+.blk>.h{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--label2);margin:0 2px 5px}
+.blk>.h .copied{font-weight:500;color:var(--accent)}
+.card{background:var(--fill);border-radius:8px;box-shadow:0 0 0 .5px var(--sep) inset}
+.mrow{display:flex;align-items:center;gap:9px;padding:8px 9px}
+.sq{width:24px;height:24px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ivory);
+  background:linear-gradient(160deg,#167D79,#042934);box-shadow:0 0 0 .5px rgba(255,255,255,.18) inset}
+.sq svg{width:14px;height:14px}
+.mrow .mt{flex:1;min-width:0}
+.mrow .mt b{display:block;font-weight:500;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mt span{display:block;font-size:11px;color:var(--label2);line-height:14px}
+.mrow .tr{font-size:11px;color:var(--label2);font-variant-numeric:tabular-nums}
+.mrow .tr.ok{color:var(--accent);display:flex;align-items:center;gap:3px}
+.bar{height:4px;border-radius:2px;background:var(--fill2);margin:5px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:2px;background:var(--accent)}
+.prow{display:flex;align-items:center;gap:9px;padding:7px 9px}
+.prow+.prow{border-top:.5px solid var(--sep)}
+.prow .mt{flex:1}
+.prow .mt b{display:block;font-weight:500;line-height:16px}
+.prow .mt span{display:block;font-size:11px;color:var(--label2);line-height:14px}
+.okc{color:var(--accent)}
+.note{font-size:11px;color:var(--label2);margin:6px 2px 0}
+.last{padding:8px 9px;display:flex;gap:8px;align-items:flex-start}
+.last p{margin:0;flex:1;font-size:13px;line-height:17px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ib{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:var(--label2);flex:none}
+.ib:hover{background:var(--fill2)}
+.errrow{display:flex;gap:8px;padding:8px 9px;align-items:flex-start}
+.errrow svg{color:var(--warnicon);margin-top:1px}
+.errrow b{display:block;font-weight:500}
+.errrow span{display:block;font-size:11px;color:var(--label2)}
+.menu{margin:10px -6px 0;padding-top:5px;border-top:.5px solid var(--sep)}
+.mi{display:flex;justify-content:space-between;align-items:center;height:24px;padding:0 10px;border-radius:6px;font-size:13px}
+.mi kbd{font:inherit;color:var(--label3);letter-spacing:.06em}
+.mi.hl{background:var(--accent);color:var(--onaccent)}
+.mi.hl kbd{color:var(--onaccent);opacity:.75}
+
+/* ---------- controls ---------- */
+.btn{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 10px;border-radius:6px;font-size:13px;white-space:nowrap;
+  background:var(--control);box-shadow:0 0 0 .5px var(--controlline),0 .5px 1px rgba(0,0,0,.12);color:var(--label)}
+.btn.sm{height:20px;font-size:11px;padding:0 8px;border-radius:5px}
+.btn.pri{background:var(--accent);color:var(--onaccent);box-shadow:0 0 0 .5px rgba(0,0,0,.12)}
+.btn.link{background:none;box-shadow:none;color:var(--accent);padding:0}
+.sw{width:32px;height:18px;border-radius:9px;background:var(--fill2);position:relative;flex:none;box-shadow:0 0 0 .5px var(--controlline) inset}
+.sw::after{content:"";position:absolute;top:1px;left:1px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.25)}
+.sw.on{background:var(--accent)} .sw.on::after{left:15px}
+.popup{display:inline-flex;align-items:center;gap:8px;height:22px;padding:0 4px 0 9px;border-radius:6px;font-size:13px;
+  background:var(--control);box-shadow:0 0 0 .5px var(--controlline),0 .5px 1px rgba(0,0,0,.12)}
+.popup .chev{width:16px;height:16px;border-radius:4px;background:var(--accent);color:var(--onaccent);display:flex;align-items:center;justify-content:center}
+.popup .chev svg{width:9px;height:9px}
+.popup.plain .chev{background:none;color:var(--label2)}
+.tf{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:5px;font-size:13px;min-width:150px;
+  background:var(--control);box-shadow:0 0 0 .5px var(--controlline) inset}
+.tf.ph{color:var(--label3)}
+.tf.dis,.dis{opacity:.45}
+.seg{display:inline-flex;padding:1px;border-radius:6px;background:var(--fill2);font-size:12px}
+.seg b{font-weight:400;padding:2px 10px;border-radius:5px}
+.seg b.on{background:var(--control);box-shadow:0 0 0 .5px var(--controlline),0 1px 2px rgba(0,0,0,.14);font-weight:500}
+.ap-dark .seg b.on{background:rgba(255,255,255,.2)}
+.radio{width:14px;height:14px;border-radius:50%;flex:none;background:var(--control);box-shadow:0 0 0 .5px var(--controlline) inset,0 .5px 1px rgba(0,0,0,.1);margin-top:1px}
+.radio.on{background:var(--accent);box-shadow:none;position:relative}
+.radio.on::after{content:"";position:absolute;inset:4.5px;border-radius:50%;background:var(--onaccent)}
+.rec-field{display:inline-flex;align-items:center;gap:3px;height:24px;min-width:150px;padding:0 4px 0 6px;border-radius:6px;
+  background:var(--control);box-shadow:0 0 0 .5px var(--controlline) inset}
+.rec-field .xx{margin-left:auto;color:var(--label3);display:flex}
+.rec-field.live{box-shadow:0 0 0 2px var(--accent);color:var(--label2);font-size:12px;padding-left:9px}
+
+/* ---------- settings window ---------- */
+.win{width:680px;min-height:500px;display:flex;border-radius:12px;overflow:hidden;background:var(--winbg);box-shadow:var(--shadow);position:relative}
+.side{width:200px;flex:none;background:var(--side);padding:12px 10px;border-right:.5px solid var(--sep)}
+.lights{display:flex;gap:8px;padding:2px 4px 20px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.nav{display:flex;align-items:center;gap:8px;height:28px;padding:0 6px;border-radius:7px;font-size:13px;margin-bottom:2px}
+.nav .sq{width:20px;height:20px;border-radius:5px}
+.nav .sq svg{width:12px;height:12px}
+.nav.on{background:var(--accent);color:var(--onaccent)}
+.nav.on .sq{box-shadow:0 0 0 .5px rgba(255,255,255,.4) inset}
+.detail{flex:1;min-width:0;display:flex;flex-direction:column}
+.tbar{height:52px;display:flex;align-items:center;padding:0 20px;font-size:15px;font-weight:600;flex:none}
+.form{padding:0 20px 22px;flex:1}
+.sec+.sec{margin-top:20px}
+.sec>h4{margin:0 0 6px 2px;font-size:13px;font-weight:600}
+.grp{background:var(--grp);border-radius:10px;box-shadow:0 0 0 .5px var(--grpline)}
+.row{display:flex;align-items:center;gap:12px;min-height:38px;padding:8px 12px}
+.row+.row{border-top:.5px solid var(--sep)}
+.row .rl{flex:1;min-width:0}
+.row .rl small{display:block;font-size:11px;color:var(--label2);line-height:14px;margin-top:1px}
+.row .rc{display:flex;align-items:center;gap:8px;flex:none}
+.row .val{color:var(--label2)}
+.row.top{align-items:flex-start}
+.foot{margin:6px 2px 0;font-size:11px;color:var(--label2);line-height:15px}
+.foot .btn.link{font-size:11px;height:auto}
+.mod{display:flex;align-items:center;gap:10px;min-height:42px;padding:7px 12px}
+.mod+.mod{border-top:.5px solid var(--sep)}
+.mod .ck{width:14px;color:var(--accent);flex:none}
+.mod .mt{flex:1;min-width:0}
+.mod .mt b{display:block;font-weight:400}
+.mod.on .mt b{font-weight:600}
+.mod .mt small{display:block;font-size:11px;color:var(--label2);line-height:14px}
+.mod .size{width:58px;text-align:right;font-size:12px;color:var(--label2);font-variant-numeric:tabular-nums}
+.mod .state{font-size:11px;color:var(--accent);display:flex;align-items:center;gap:6px}
+.mod .state .bar{width:80px;margin:0}
+.disc{display:flex;align-items:center;gap:6px}
+.disc svg{width:10px;height:10px;color:var(--label2)}
+.word{display:flex;align-items:center;min-height:32px;padding:4px 8px 4px 12px}
+.word+.word{border-top:.5px solid var(--sep)}
+.word span{flex:1}
+.word .ib{color:var(--label3)}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;padding:34px 20px 30px;gap:4px}
+.empty svg{width:30px;height:30px;color:var(--label3);margin-bottom:6px}
+.empty b{font-size:13px}
+.empty span{font-size:11px;color:var(--label2);max-width:38ch}
+.pq{width:28px;height:28px;border-radius:7px}
+.pq svg{width:15px;height:15px}
+.about{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px 30px 26px;gap:0}
+.about>svg{width:96px;height:96px;filter:drop-shadow(0 6px 14px rgba(4,41,52,.28))}
+.about h3{font:700 22px/1.2 -apple-system,"SF Pro Display",system-ui;margin:16px 0 2px}
+.about .v{font-size:11px;color:var(--label2)}
+.about .d{margin:14px 0 0;font-size:13px}
+.about .priv{margin-top:12px;display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--label2)}
+.about .priv svg{color:var(--accent)}
+.about .cr{margin-top:auto;padding-top:46px;font-size:11px;color:var(--label2);line-height:16px}
+.dropdown{position:absolute;z-index:5;width:190px;padding:5px;border-radius:9px;background:var(--pop);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:var(--shadow);font-size:13px}
+.dropdown .mi{height:22px;padding:0 8px 0 4px;justify-content:flex-start;gap:4px}
+.dropdown .mi .c{width:14px;display:flex;justify-content:center}
+.dropdown .mi kbd{margin-left:auto}
+.dropdown hr{border:0;border-top:.5px solid var(--sep);margin:4px 6px}
+
+/* ---------- tables and notes ---------- */
+table{border-collapse:collapse;width:100%;font-size:12.5px;background:rgba(255,255,255,.55);border-radius:10px;overflow:hidden;box-shadow:0 0 0 .5px var(--rule)}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:.5px solid var(--rule)}
+th{font-size:11.5px;font-weight:600;color:var(--ink2);background:rgba(4,41,52,.05);position:sticky;top:0}
+td.w{width:23%;color:var(--ink2)}
+td.c,td.n{width:33%}
+td.k{width:70px;font-size:11px;color:var(--ink2)}
+tr.removed td.n{color:#9a5a18;font-style:italic}
+tr.new td.c{color:var(--ink2)}
+tr.group td{background:rgba(4,41,52,.06);font-weight:600;color:var(--ink)}
+.counts{display:flex;gap:18px;margin:0 0 12px;font-size:12px;color:var(--ink2)}
+.counts b{color:var(--ink);font-variant-numeric:tabular-nums}
+.notes{max-width:96ch}
+.notes p,.notes li{line-height:1.55}
+.notes ul{padding-left:20px}
+pre{background:rgba(4,41,52,.06);border-radius:8px;padding:12px 14px;font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace;overflow-x:auto;box-shadow:0 0 0 .5px var(--rule)}
+code{font:12px ui-monospace,"SF Mono",Menlo,monospace;background:rgba(4,41,52,.06);padding:1px 4px;border-radius:4px}
+.sw-tok{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;box-shadow:0 0 0 .5px rgba(0,0,0,.25)}
+@media (prefers-reduced-motion:no-preference){.toc a{transition:color .15s}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="ground-a" x2="0.28" y2="1"><stop stop-color="#167D79"/><stop offset="1" stop-color="#042934"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 100 100">
+      <path fill="url(#ground-a)" stroke="white" stroke-opacity=".22" stroke-width=".6" d="M50 2C73 2 81 2 90 10S98 27 98 50 98 81 90 90 73 98 50 98 19 98 10 90 2 73 2 50 2 19 10 10 27 2 50 2Z"/>
+      <path fill="#FFFBEF" d="M80 24C66 27 54 14 35 23C17 32 21 51 40 56L54 60C61 62 60 68 51 69C42 70 32 65 20 73C36 75 46 86 65 77C83 68 79 49 60 44L46 40C39 38 40 32 49 31C58 30 68 35 80 24Z"/>
+      <path fill="#70F3CC" d="M20 73C32 65 42 70 51 69C60 68 61 62 54 60L40 56C60 59 64 48 60 44C79 49 83 68 65 77C46 86 36 75 20 73Z"/>
+    </symbol>
+    <symbol id="glyph" viewBox="10 10 80 80">
+      <path fill="currentColor" d="M80 24C66 27 54 14 35 23C17 32 21 51 40 56L54 60C61 62 60 68 51 69C42 70 32 65 20 73C36 75 46 86 65 77C83 68 79 49 60 44L46 40C39 38 40 32 49 31C58 30 68 35 80 24Z"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <header class="mast">
+    <svg aria-hidden="true"><use href="#logo"/></svg>
+    <div>
+      <h1>Sottovoce: menu bar popover and Settings</h1>
+      <p>Mockups at macOS point size (1 CSS px = 1 pt), light and dark. The popover takes its state strip from the on-screen pill; Settings is a sidebar window of grouped forms. Icons are drawn stand-ins; the SF Symbol each one stands for is in its tooltip and in the notes.</p>
+      <nav class="toc"><a href="#glyph">Menu bar glyph</a><a href="#popover">Popover</a><a href="#settings">Settings</a><a href="#moves">Where each control went</a><a href="#deck">Copy deck</a><a href="#notes">Implementation notes</a><a href="#issues">Found while inventorying</a></nav>
+    </div>
+  </header>
+
+  <h2 id="glyph">Menu bar glyph</h2>
+  <p class="lede">Template image from <code>MenuBarGlyph</code>, 18 pt. State is carried by <code>contentTintColor</code> and <code>appearsDisabled</code> on the status item button; the shape never changes.</p>
+  <div id="glyphs"></div>
+
+  <h2 id="popover">Menu bar popover</h2>
+  <p class="lede">300 pt wide, height follows content. Header, then one block that changes with the state, then the model, then the last transcription, then two menu rows.</p>
+  <div class="scroller"><div class="pair" id="pops"></div></div>
+
+  <h2 id="settings">Settings window</h2>
+  <p class="lede">680 × 560 pt default, sidebar 200 pt. Five panes: Dictation, Model, Vocabulary, Permissions, About. Shortcuts and the recording and insertion options now live together in Dictation.</p>
+  <div class="scroller"><div class="pair" id="wins"></div></div>
+
+  <h2 id="moves">Where each control went</h2>
+  <p class="lede">Every setting from the current window, and the two that had no UI.</p>
+  <table id="movetable"><thead><tr><th>Control</th><th>Was</th><th>Now</th></tr></thead><tbody></tbody></table>
+
+  <h2 id="deck">Copy deck</h2>
+  <p class="lede">Every user-visible string in the popover, the Settings window, the status item and the error messages they show. English UI, product name Sottovoce.</p>
+  <div class="counts" id="counts"></div>
+  <table id="decktable"><thead><tr><th>where</th><th>current text</th><th>new text</th><th>change</th></tr></thead><tbody></tbody></table>
+
+  <h2 id="notes">Implementation notes</h2>
+  <div class="notes" id="notesbody">
+    <h3>View structure</h3>
+<pre>MenuBarView                                   // NSPopover content, width 300, sizingOptions = .preferredContentSize
+└ VStack(alignment: .leading, spacing: 10).padding(12)
+  ├ PopoverHeader      HStack { AppLogo(30); VStack { Text("Sottovoce"); StatusLine }; Spacer(); ShortcutKeys }
+  ├ StateBlock         switch state:
+  │   idle             Text(hint).font(.caption).foregroundStyle(.secondary)
+  │   recording        DictationStrip(.recording)    // reuse RecordingDot, LevelBars, ElapsedTime from OverlayPillView
+  │   transcribing     DictationStrip(.transcribing) // reuse ActivityDots
+  │   error            DictationStrip(.error(message))
+  ├ ModelStatusRow     .loaded / .downloading(done,total) / .loading / .unavailable(reason)
+  ├ PermissionsBlock   only when a permission is missing: two PermissionRow + footnote
+  ├ ErrorRow           only when errorMessage != nil and state is not .error
+  ├ LastTranscription  only when non-empty: caption header + copy Button(systemImage: "doc.on.doc")
+  └ PopoverMenu        Divider; MenuRow("Settings…", "⌘,"); MenuRow("Quit Sottovoce", "⌘Q")
+
+SettingsView                                  // NSWindow 680×560, minSize 640×480, titlebarAppearsTransparent, toolbar .unified
+└ NavigationSplitView(columnVisibility: .constant(.all))
+  ├ List(selection: $pane) { ForEach(Pane.allCases) { SidebarLabel(pane) } }
+  │     .listStyle(.sidebar).navigationSplitViewColumnWidth(200)
+  └ detail: pane.view.navigationTitle(pane.title)
+      DictationPane    Form { Section("Shortcut"); Section("Recording"); Section("Insert text") }.formStyle(.grouped)
+      ModelPane        Form { Section("Model") { ForEach(WhisperModelOption.all) { ModelRow } } footer;
+                              Section { Picker("Language") };
+                              Section { DisclosureGroup("Proxy") { Toggle; Picker(.segmented); TextField×2 } } }
+      VocabularyPane   Form { Section { HStack { TextField; Button("Add") } ; ForEach(words) { WordRow } or ContentUnavailableView } footer }
+      PermissionsPane  Form { Section { PermissionRow(mic); PermissionRow(ax) } footer: Text + Button("Check Again") }
+      AboutPane        VStack(spacing: 0) centered, logo Image("AppIcon") 96 pt</pre>
+
+    <h3>SF Symbols</h3>
+    <table><thead><tr><th>Where</th><th>Symbol</th></tr></thead><tbody>
+      <tr><td>Sidebar: Dictation</td><td><code>waveform</code></td></tr>
+      <tr><td>Sidebar: Model</td><td><code>cpu</code></td></tr>
+      <tr><td>Sidebar: Vocabulary</td><td><code>character.book.closed</code></td></tr>
+      <tr><td>Sidebar: Permissions</td><td><code>lock.shield</code></td></tr>
+      <tr><td>Sidebar: About</td><td><code>info.circle</code></td></tr>
+      <tr><td>Popover model row</td><td><code>waveform</code> (in the teal square)</td></tr>
+      <tr><td>Microphone row</td><td><code>mic.fill</code></td></tr>
+      <tr><td>Accessibility row</td><td><code>accessibility</code></td></tr>
+      <tr><td>Allowed, loaded, selected</td><td><code>checkmark</code> (rows), <code>checkmark.circle.fill</code> (permission allowed)</td></tr>
+      <tr><td>Errors and warnings</td><td><code>exclamationmark.triangle.fill</code> (popover), <code>exclamationmark.triangle</code> (strip, same as the pill)</td></tr>
+      <tr><td>Copy last transcription</td><td><code>doc.on.doc</code></td></tr>
+      <tr><td>Cancel dictation</td><td><code>xmark</code>, 8 pt bold, same as the pill</td></tr>
+      <tr><td>Globe key keycap</td><td><code>globe</code> (replaces the 🌐 emoji in <code>HotkeyManager.shortcutString</code>)</td></tr>
+      <tr><td>Remove word</td><td><code>minus.circle</code></td></tr>
+      <tr><td>Shortcut recorder clear / cancel</td><td><code>xmark.circle.fill</code></td></tr>
+      <tr><td>Vocabulary empty state</td><td><code>character.book.closed</code></td></tr>
+      <tr><td>About privacy line</td><td><code>lock.fill</code></td></tr>
+      <tr><td>Proxy disclosure</td><td>system <code>DisclosureGroup</code> chevron</td></tr>
+    </tbody></table>
+
+    <h3>Colour tokens</h3>
+    <p>Add to the asset catalog as named colours with Any and Dark appearances, and set <code>AccentColor</code> to <code>svAccent</code> so toggles, radio buttons, sidebar selection and pop-up chevrons pick it up without per-view tinting.</p>
+    <table><thead><tr><th>Token</th><th>Light</th><th>Dark</th><th>Use</th></tr></thead><tbody>
+      <tr><td><code>svAccent</code> (AccentColor)</td><td><span class="sw-tok" style="background:#167D79"></span> #167D79</td><td><span class="sw-tok" style="background:#70F3CC"></span> #70F3CC</td><td>Toggles, radio, selection, progress, loaded checkmark, transcribing glyph tint</td></tr>
+      <tr><td><code>svOnAccent</code></td><td><span class="sw-tok" style="background:#FFFBEF"></span> #FFFBEF</td><td><span class="sw-tok" style="background:#042934"></span> #042934</td><td>Text and knobs on accent: <code>.borderedProminent</code> labels, selected sidebar row, highlighted menu row</td></tr>
+      <tr><td><code>svIconTop</code> / <code>svIconBottom</code></td><td colspan="2"><span class="sw-tok" style="background:#167D79"></span> #167D79 to <span class="sw-tok" style="background:#042934"></span> #042934, both appearances</td><td>Gradient of the sidebar and row icon squares (same as the logo ground)</td></tr>
+      <tr><td><code>svIconInk</code></td><td colspan="2"><span class="sw-tok" style="background:#FFFBEF"></span> #FFFBEF</td><td>Symbol inside icon squares</td></tr>
+      <tr><td><code>svWarning</code></td><td><span class="sw-tok" style="background:#B76100"></span> #B76100</td><td><span class="sw-tok" style="background:#FFB340"></span> #FFB340</td><td>Warning text; icons use <code>.orange</code> (systemOrange)</td></tr>
+      <tr><td><code>svRecord</code></td><td colspan="2"><code>Color(.systemRed)</code></td><td>Status dot and glyph tint while recording</td></tr>
+      <tr><td><code>svStripTint</code></td><td colspan="2"><span class="sw-tok" style="background:#1E1E21"></span> #1E1E21 at 0.82, over <code>.hudWindow</code> material</td><td>Popover dictation strip (pill uses 0.6 over its blur)</td></tr>
+      <tr><td><code>svStripErrorTint</code></td><td colspan="2"><span class="sw-tok" style="background:#482C08"></span> #482C08 at 0.88, text #FFD08A, glyph #FFB340</td><td>Error strip, same values as <code>OverlayPillView</code></td></tr>
+    </tbody></table>
+    <p>Surfaces stay system: popover uses the default <code>NSPopover</code> material, sidebar <code>.sidebar</code>, detail the window background, groups come from <code>.formStyle(.grouped)</code>. Text colours are <code>.primary</code>, <code>.secondary</code>, <code>.tertiary</code>.</p>
+
+    <h3>Spacing, radii, sizes</h3>
+    <table><thead><tr><th>Element</th><th>Value</th></tr></thead><tbody>
+      <tr><td>Popover</td><td>width 300, content padding 12, block spacing 10, corner radius system</td></tr>
+      <tr><td>Popover header</td><td>logo 30 pt, spacing 10; title 13 semibold, status 11 regular secondary with 6 pt dot</td></tr>
+      <tr><td>Keycaps</td><td>height 19, min width 20, horizontal padding 5, radius 5, 11 pt medium, gap 3</td></tr>
+      <tr><td>Dictation strip</td><td>height 32, capsule, leading padding 12, trailing 7, item spacing 8; dot 8, bars 3 × (4…20), cancel 18</td></tr>
+      <tr><td>Popover cards</td><td>radius 8, padding 8 × 9, fill <code>.quaternary</code> at 0.45 with 0.5 pt separator stroke</td></tr>
+      <tr><td>Icon squares</td><td>24 pt radius 6 (popover), 20 pt radius 5 (sidebar), 28 pt radius 7 (permission rows); symbol 14 / 12 / 15 pt</td></tr>
+      <tr><td>Menu rows</td><td>height 24, horizontal padding 10, radius 6, highlight <code>svAccent</code> on hover</td></tr>
+      <tr><td>Settings window</td><td>680 × 560 default, min 640 × 480, sidebar 200, form side padding 20, section spacing 20</td></tr>
+      <tr><td>Form rows</td><td>system grouped form; model rows min height 42, word rows 32</td></tr>
+      <tr><td>About</td><td>logo 96, name 22 bold, 46 pt above credits</td></tr>
+    </tbody></table>
+
+    <h3>State each view needs</h3>
+    <table><thead><tr><th>View</th><th>Reads</th></tr></thead><tbody>
+      <tr><td>Status item</td><td><code>transcriptionState</code>, <code>modelPhase</code>, both permission flags (attention tint), <code>errorMessage</code></td></tr>
+      <tr><td>PopoverHeader</td><td><code>transcriptionState</code>, <code>modelPhase</code>, permission flags, <code>errorMessage</code>, shortcut as parts (modifiers + key) rather than one string</td></tr>
+      <tr><td>DictationStrip</td><td>the <code>OverlayModel</code> the pill already uses: <code>state</code>, <code>levels</code>, <code>recordingStartedAt</code>, <code>onCancel</code></td></tr>
+      <tr><td>ModelStatusRow</td><td>new <code>modelPhase</code>: <code>.unavailable(reason)</code>, <code>.downloading(bytesDone, bytesTotal)</code>, <code>.loading</code>, <code>.loaded</code>; plus the <code>WhisperModelOption</code> in use (name and size) and <code>language</code></td></tr>
+      <tr><td>PermissionsBlock / PermissionsPane</td><td><code>microphoneGranted</code>, <code>accessibilityGranted</code>, rechecked when the popover opens and on <code>NSApplication.didBecomeActiveNotification</code></td></tr>
+      <tr><td>LastTranscription</td><td><code>lastTranscription</code>, local <code>@State copied</code> for 2 s</td></tr>
+      <tr><td>DictationPane</td><td>shortcut parts, <code>isCapturingShortcut</code>, <code>muteAudioWhileRecording</code>, <code>showOverlayIndicator</code>, <code>useSimulateKeypresses</code> (as a two-value Picker)</td></tr>
+      <tr><td>ModelPane</td><td><code>selectedModel</code>, <code>modelPhase</code>, <code>language</code>, <code>proxyEnabled</code>, <code>proxyType</code>, <code>proxyHost</code>, <code>proxyPort</code></td></tr>
+      <tr><td>VocabularyPane</td><td><code>customVocabulary</code></td></tr>
+      <tr><td>AboutPane</td><td><code>Bundle.main</code> <code>CFBundleShortVersionString</code> and <code>CFBundleVersion</code></td></tr>
+    </tbody></table>
+
+    <h3>Glyph states</h3>
+    <table><thead><tr><th>State</th><th>Button</th></tr></thead><tbody>
+      <tr><td>Ready</td><td><code>contentTintColor = nil</code>, <code>appearsDisabled = false</code></td></tr>
+      <tr><td>Loading or downloading model</td><td><code>contentTintColor = nil</code>, <code>appearsDisabled = true</code> (system dimming)</td></tr>
+      <tr><td>Recording</td><td><code>.systemRed</code></td></tr>
+      <tr><td>Transcribing</td><td><code>NSColor(named: "svAccent")</code></td></tr>
+      <tr><td>Needs attention (permission missing, error)</td><td><code>.systemOrange</code></td></tr>
+    </tbody></table>
+    <p>Set <code>button.setAccessibilityLabel</code> to the status line text on every change.</p>
+  </div>
+
+  <h2 id="issues">Found while inventorying</h2>
+  <div class="notes" id="issuesbody"></div>
+</div>
+
+<script>
+/* ---------- icons (drawn stand-ins; data-sf names the SF Symbol) ---------- */
+const P={
+ mic:'<rect x="6" y="1.5" width="4" height="8" rx="2" fill="currentColor" stroke="none"/><path d="M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5"/>',
+ waveform:'<path d="M2 7v2M4.5 5v6M7 2.5v11M9.5 4.5v7M12 6v4M14.5 7.3v1.4"/>',
+ cpu:'<rect x="4" y="4" width="8" height="8" rx="1.6"/><rect x="6.3" y="6.3" width="3.4" height="3.4" rx=".6" fill="currentColor" stroke="none"/><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2"/>',
+ book:'<path d="M3 2.5h8.5a1.5 1.5 0 0 1 1.5 1.5v10H4.5A1.5 1.5 0 0 1 3 12.5z"/><path d="M3 12.5A1.5 1.5 0 0 1 4.5 11H13"/><path d="M6.2 8.6 8 4.4l1.8 4.2M6.8 7.3h2.4" stroke-width="1.1"/>',
+ shield:'<path d="M8 1.8 13 3.6v4c0 3.1-2.2 5.3-5 6.6-2.8-1.3-5-3.5-5-6.6v-4z"/><rect x="6" y="7" width="4" height="3.2" rx=".6" fill="currentColor" stroke="none"/><path d="M6.8 7V6a1.2 1.2 0 0 1 2.4 0v1"/>',
+ info:'<circle cx="8" cy="8" r="6.3"/><path d="M8 7.2v4M8 4.9v.1"/>',
+ check:'<path d="M3.2 8.4 6.5 11.5 12.8 4.6" stroke-width="1.8"/>',
+ checkfill:'<circle cx="8" cy="8" r="7" fill="currentColor" stroke="none"/><path d="M4.8 8.2 7 10.3 11.2 5.8" stroke="var(--onaccent)" stroke-width="1.6"/>',
+ warn:'<path d="M8 2.2 14.5 13.5h-13z"/><path d="M8 6.5v3.2M8 11.6v.1"/>',
+ warnfill:'<path d="M8 1.8 14.8 13.8H1.2z" fill="currentColor" stroke="none"/><path d="M8 6.3v3.6M8 11.7v.1" stroke="#fff" stroke-width="1.6"/>',
+ copy:'<rect x="5.5" y="5.5" width="8" height="8.5" rx="1.6"/><path d="M3.5 10.5h-.2A1.3 1.3 0 0 1 2 9.2V3.3A1.3 1.3 0 0 1 3.3 2h5.9a1.3 1.3 0 0 1 1.3 1.3v.2"/>',
+ x:'<path d="M3 3l10 10M13 3 3 13" stroke-width="2.4"/>',
+ xfill:'<circle cx="8" cy="8" r="6.5" fill="currentColor" stroke="none"/><path d="M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6" stroke="var(--winbg)" stroke-width="1.5"/>',
+ globe:'<circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c-3 3.2-3 9.2 0 12.4M8 1.8c3 3.2 3 9.2 0 12.4"/>',
+ access:'<circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="4.8" r=".9" fill="currentColor"/><path d="M4.6 6.6 8 7.3l3.4-.7M8 7.3v2.4l-1.6 3M8 9.7l1.6 3"/>',
+ chev:'<path d="M5 6.2 8 3.4l3 2.8M5 9.8 8 12.6l3-2.8" stroke-width="1.9"/>',
+ minus:'<circle cx="8" cy="8" r="6.2"/><path d="M5.2 8h5.6"/>',
+ lock:'<rect x="3.5" y="7" width="9" height="7" rx="1.6" fill="currentColor" stroke="none"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
+ disc:'<path d="M4 6 8 10.5 12 6" stroke-width="1.8"/>',
+ discr:'<path d="M6 4 10.5 8 6 12" stroke-width="1.8"/>'
+};
+const SF={mic:'mic.fill',waveform:'waveform',cpu:'cpu',book:'character.book.closed',shield:'lock.shield',info:'info.circle',check:'checkmark',checkfill:'checkmark.circle.fill',warn:'exclamationmark.triangle',warnfill:'exclamationmark.triangle.fill',copy:'doc.on.doc',x:'xmark',xfill:'xmark.circle.fill',globe:'globe',access:'accessibility',chev:'chevron.up.chevron.down',minus:'minus.circle',lock:'lock.fill',disc:'chevron.down',discr:'chevron.right'};
+const ic=(n,cls='')=>`<svg class="i ${cls}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><title>SF Symbol: ${SF[n]}</title>${P[n]}</svg>`;
+const sq=(n,cls='sq')=>`<span class="${cls}">${ic(n)}</span>`;
+const logo=s=>`<svg width="${s}" height="${s}" aria-hidden="true"><use href="#logo"/></svg>`;
+const glyph=()=>`<svg viewBox="10 10 80 80" aria-hidden="true"><use href="#glyph"/></svg>`;
+const kc=k=>k==='globe'?`<span class="kc">${ic('globe')}</span>`:`<span class="kc">${k}</span>`;
+const keys=arr=>`<span class="keys">${arr.map(kc).join('')}</span>`;
+const SHORT=['⌃','⇧','Space'];
+const APS=[['ap-light','Light'],['ap-dark','Dark']];
+
+/* ---------- glyph strip ---------- */
+const GSTATES=[
+ ['Ready','var(--menuink)',1],
+ ['Loading model','var(--menuink)',.38],
+ ['Recording','var(--rec)',1],
+ ['Transcribing','var(--accent)',1],
+ ['Needs attention','var(--warnicon)',1]];
+document.getElementById('glyphs').innerHTML=APS.map(([ap,name])=>`
+ <h3>${name}</h3><div class="${ap}"><div class="glyphs">${GSTATES.map(([l,c,o])=>`
+  <div class="desk"><div class="mbar"><span class="ghost">${ic('waveform')}</span><span class="sv" style="color:${c};opacity:${o}">${glyph()}</span><span>9:41</span></div><span class="lab">${l}</span></div>`).join('')}
+ </div></div>`).join('');
+
+/* ---------- popover ---------- */
+const MODEL={name:'Whisper Large v3 Turbo',size:'632 MB',lang:'English'};
+const LAST='Move the design review to Thursday afternoon and send Giulia the draft before the call.';
+const BARS=[.3,.55,.8,1,.7,.5,.35,.6];
+const statusOf={
+ idle:['Ready','ok'],recording:['Recording','rec'],transcribing:['Transcribing','acc'],
+ downloading:['Downloading model',''],mic:['Needs Microphone access','warn'],ax:['Needs Accessibility access','warn'],error:['Last dictation failed','warn']};
+function strip(kind){
+ if(kind==='recording')return `<div class="strip"><i class="dot"></i><span class="bars">${BARS.map(v=>`<i style="height:${4+v*16}px"></i>`).join('')}</span><span class="time">0:07</span><span class="sp"></span><span class="x" title="Cancel dictation">${ic('x')}</span></div>`;
+ if(kind==='transcribing')return `<div class="strip"><span class="ds"><i></i><i></i><i></i></span><span style="color:rgba(255,255,255,.8)">Transcribing</span><span class="sp"></span><span class="x" title="Cancel dictation">${ic('x')}</span></div>`;
+ return `<div class="strip err">${ic('warn')}<span>Could not insert the text in this app</span></div>`;
+}
+function modelRow(kind){
+ if(kind==='downloading')return `<div class="blk"><div class="card"><div class="mrow">${sq('waveform')}<div class="mt"><b>${MODEL.name}</b><div class="bar"><i style="width:34%"></i></div><span>214 MB of 632 MB</span></div></div></div></div>`;
+ if(kind==='mic')return `<div class="blk"><div class="card"><div class="mrow">${sq('waveform')}<div class="mt"><b>No model loaded</b><span>Loads after Microphone access is allowed.</span></div></div></div></div>`;
+ return `<div class="blk"><div class="card"><div class="mrow">${sq('waveform')}<div class="mt"><b>${MODEL.name}</b><span>${MODEL.lang}</span></div><span class="tr ok">${ic('check')}</span></div></div></div>`;
+}
+function perms(kind){
+ const mic=kind!=='mic',ax=kind!=='ax';
+ const row=(icon,t,s,ok)=>`<div class="prow">${sq(icon)}<div class="mt"><b>${t}</b><span>${s}</span></div>${ok?`<span class="okc" title="Allowed">${ic('checkfill')}</span>`:`<span class="btn sm">Open Settings</span>`}</div>`;
+ return `<div class="blk"><div class="h"><span>Permissions</span></div><div class="card">${row('mic','Microphone','Records your voice.',mic)}${row('access','Accessibility','Listens for the shortcut and inserts text.',ax)}</div>${kind==='ax'?'<p class="note">Quit and reopen Sottovoce after allowing Accessibility.</p>':''}</div>`;
+}
+const last=(copied)=>`<div class="blk"><div class="h"><span>Last transcription</span>${copied?'<span class="copied">Copied</span>':''}</div><div class="card"><div class="last"><p>${LAST}</p><span class="ib" title="Copy">${ic('copy')}</span></div></div></div>`;
+function popover(kind,hl){
+ const [st,cls]=statusOf[kind];
+ let body='';
+ if(kind==='idle')body+=`<p class="hint">Hold to talk. Double-tap for hands-free.</p>`;
+ if(kind==='recording'||kind==='transcribing'||kind==='error')body+=strip(kind);
+ body+=modelRow(kind);
+ if(kind==='mic'||kind==='ax')body+=perms(kind);
+ if(kind==='error')body+=`<div class="blk"><div class="card"><div class="errrow">${ic('warnfill')}<div><b>Could not insert the text in this app</b><span>Copy it from Last transcription.</span></div></div></div></div>`;
+ if(['idle','recording','transcribing','error'].includes(kind))body+=last(kind==='idle'&&hl);
+ const tint={idle:'',recording:'var(--rec)',transcribing:'var(--accent)',downloading:'',mic:'var(--warnicon)',ax:'var(--warnicon)',error:'var(--warnicon)'}[kind];
+ const dim=kind==='downloading'?'opacity:.38;':'';
+ return `<div class="desk pdesk"><div class="mbar"><span class="ghost">${ic('waveform')}</span><span class="sv open" style="${tint?'color:'+tint+';':''}${dim}">${glyph()}</span><span>9:41</span></div>
+  <div class="popwrap"><div class="pop">
+   <div class="phead">${logo(30)}<div class="t"><b>Sottovoce</b><span class="st ${cls}"><i></i>${st}</span></div>${keys(SHORT)}</div>
+   ${body}
+   <div class="menu"><div class="mi ${hl?'hl':''}"><span>Settings…</span><kbd>⌘,</kbd></div><div class="mi"><span>Quit Sottovoce</span><kbd>⌘Q</kbd></div></div>
+  </div></div></div>`;
+}
+const POPS=[['idle','Idle','model loaded, a previous transcription, pointer on Settings…'],['recording','Recording','hands-free, opened mid-dictation'],['transcribing','Transcribing',''],['downloading','Model downloading','first launch'],['mic','Microphone missing','model waits for it'],['ax','Accessibility missing',''],['error','Error','strip for 3 s, the row stays until the next dictation succeeds']];
+document.getElementById('pops').innerHTML=POPS.map(([k,t,s])=>`<div class="rowlabel">${t}${s?`<small>${s}</small>`:''}</div>`+APS.map(([ap,n])=>`<div class="${ap}"><p class="cap" style="color:var(--ink2)">${n}</p>${popover(k,k==='idle')}</div>`).join('')).join('');
+
+/* ---------- settings ---------- */
+const PANES=[['dictation','Dictation','waveform'],['model','Model','cpu'],['vocab','Vocabulary','book'],['perm','Permissions','shield'],['about','About','info']];
+const sec=(h,rows,foot='')=>`<div class="sec">${h?`<h4>${h}</h4>`:''}<div class="grp">${rows}</div>${foot?`<p class="foot">${foot}</p>`:''}</div>`;
+const row=(l,c,sub='',cls='')=>`<div class="row ${cls}"><div class="rl">${l}${sub?`<small>${sub}</small>`:''}</div><div class="rc">${c}</div></div>`;
+const popup=(t,plain)=>`<span class="popup ${plain?'plain':''}">${t}<span class="chev">${ic('chev')}</span></span>`;
+const sw=on=>`<span class="sw ${on?'on':''}"></span>`;
+
+function dictation(v){
+ let field;
+ if(v==='capture')field=`<span class="rec-field live">Press a shortcut<span class="xx">${ic('xfill')}</span></span>`;
+ else if(v==='globe')field=`<span class="rec-field">${keys(['globe'])}<span class="xx">${ic('xfill')}</span></span>`;
+ else field=`<span class="rec-field">${keys(SHORT)}<span class="xx">${ic('xfill')}</span></span>`;
+ const foot=v==='capture'?'Use a key with modifiers, a function key alone, or two or more modifiers alone such as ⌥⌘. Esc cancels.'
+   :v==='globe'?'In System Settings &gt; Keyboard, set “Press <span style="display:inline-block;vertical-align:-2px">'+ic('globe')+'</span> key to” to “Do Nothing”. <span class="btn link">Open Keyboard Settings</span>':'';
+ return sec('Shortcut',
+   row('Shortcut',field+`<span class="popup plain">Presets<span class="chev">${ic('chev')}</span></span>`)+
+   row('Hold','<span class="val">Talk while held. Release to insert.</span>')+
+   row('Double-tap','<span class="val">Record hands-free. Press again to finish.</span>')+
+   row('Single tap','<span class="val">Cancels if no second press follows.</span>'),foot)+
+ sec('Recording',
+   row('Mute speakers while recording',sw(true),'Stops the microphone picking up sound your Mac plays.')+
+   row('Show on-screen indicator',sw(true),'Drag it to the left, bottom or right edge of the screen.'))+
+ sec('Insert text',
+   `<div class="row top"><span class="radio on"></span><div class="rl">Paste<small>Copies the text to the clipboard, then presses ⌘V.</small></div></div>`+
+   `<div class="row top"><span class="radio"></span><div class="rl">Type each character<small>For apps that ignore ⌘V, such as Emacs and some terminals.</small></div></div>`);
+}
+const MODELS=[
+ ['Whisper Large v3 Turbo','632 MB','Fast and multilingual. The default.'],
+ ['Whisper Large v3 Turbo Full','1.6 GB','Turbo uncompressed. Same speed, more memory.'],
+ ['Whisper Large v3','626 MB','Most accurate. Slower than Turbo.'],
+ ['Whisper Large v3 Full','3 GB','Large v3 uncompressed. Uses the most memory.'],
+ ['Whisper Small','216 MB','Low memory, lower accuracy.'],
+ ['Whisper Medium','1.5 GB','Older model, kept for existing setups.']];
+function model(v){
+ const sel=v==='dl'?2:0;
+ const rows=MODELS.map(([n,s,d],i)=>{
+  const on=i===sel;
+  const state=on?(v==='dl'?`<span class="state"><span class="bar"><i style="width:34%"></i></span>214 of 626 MB</span>`:`<span class="state">Loaded</span>`):'';
+  return `<div class="mod ${on?'on':''}"><span class="ck">${on?ic('check'):''}</span><div class="mt"><b>${n}</b><small>${d}</small></div>${state}<span class="size">${s}</span></div>`;
+ }).join('');
+ const proxyOpen=v==='dl';
+ const proxy=proxyOpen?
+   `<div class="row"><div class="rl disc">${ic('disc')}Proxy</div></div>`+
+   row('Use a proxy for model downloads',sw(true))+
+   row('Type','<span class="seg"><b class="on">HTTP</b><b>HTTPS</b><b>SOCKS5</b></span>')+
+   row('Host','<span class="tf">127.0.0.1</span>')+
+   row('Port','<span class="tf" style="min-width:70px">1087</span>')
+   :`<div class="row"><div class="rl disc">${ic('discr')}Proxy</div><div class="rc"><span class="val">Off</span></div></div>`;
+ return sec('Model',rows,'Each model downloads once from Hugging Face, then runs offline.')+
+   sec('',row('Language',popup('English')))+
+   sec('',proxy);
+}
+function vocab(v){
+ const add=`<div class="row"><span class="tf ph" style="flex:1">Add a word or phrase</span><span class="btn dis">Add</span></div>`;
+ const words=['Sottovoce','WhisperKit','Giulia Esposito','xhub','Grafana','Kubernetes','PostgreSQL'];
+ const list=v==='empty'?`<div class="empty">${ic('book')}<b>No words yet</b><span>Add names, brands and terms the model gets wrong.</span></div>`
+   :words.map(w=>`<div class="word"><span>${w}</span><span class="ib" title="Remove">${ic('minus')}</span></div>`).join('');
+ return sec('',add+list,'Names and terms to spell your way. The model receives them as spelling hints. Write each one with the capitalization you want.');
+}
+function perm(){
+ const r=(icon,t,s,ok)=>`<div class="row">${sq(icon,'sq pq')}<div class="rl">${t}<small>${s}</small></div><div class="rc">${ok?`<span class="okc" style="display:flex;gap:5px;align-items:center;font-size:12px">${ic('checkfill')}Allowed</span>`:'<span class="btn pri">Open Settings</span>'}</div></div>`;
+ return sec('',r('mic','Microphone','Records your voice while you dictate.',true)+r('access','Accessibility','Listens for the shortcut and inserts text at the cursor.',false),
+   'After allowing Accessibility, quit and reopen Sottovoce.')+
+   `<div style="display:flex;justify-content:flex-end;margin-top:12px"><span class="btn">Check Again</span></div>`;
+}
+function about(){
+ return `<div class="about">${logo(96)}<h3>Sottovoce</h3><span class="v">Version 0.4.0 (12)</span>
+  <p class="d">Speech to text on your Mac, inserted at the cursor.</p>
+  <span class="priv">${ic('lock')}Audio and transcripts stay on this Mac.</span>
+  <p class="cr">Built with WhisperKit by Argmax<br>Based on local-whisper by t2o2<br>© 2026 exSnake</p></div>`;
+}
+function presetsMenu(){
+ const it=(c,l)=>`<div class="mi"><span class="c">${c?ic('check'):''}</span><span>${l}</span></div>`;
+ return `<div class="dropdown" style="right:20px;top:120px">${it(true,`Globe key <span class="kc" style="margin-left:4px">${ic('globe')}</span>`)}${it(false,'⌃⇧Space')}${it(false,'⌥Space')}${it(false,'F5')}${it(false,'⌥⌘')}</div>`;
+}
+function win(pane,v){
+ const [id,title]=PANES.find(p=>p[0]===pane);
+ const side=PANES.map(([pid,t,icn])=>`<div class="nav ${pid===pane?'on':''}">${sq(icn)}${t}</div>`).join('');
+ let body;
+ if(pane==='dictation')body=dictation(v);
+ else if(pane==='model')body=model(v);
+ else if(pane==='vocab')body=vocab(v);
+ else if(pane==='perm')body=perm();
+ else body='';
+ const detail=pane==='about'?about():`<div class="tbar">${title}</div><div class="form">${body}</div>`;
+ return `<div class="win"><div class="side"><div class="lights"><i></i><i></i><i></i></div>${side}</div><div class="detail">${detail}</div>${pane==='dictation'&&v==='globe'?presetsMenu():''}</div>`;
+}
+const WINS=[
+ ['dictation','','Dictation','default shortcut'],
+ ['dictation','capture','Dictation, recording a shortcut','after clicking the field'],
+ ['dictation','globe','Dictation, Globe key','Presets menu open, Keyboard note shown only for Globe'],
+ ['model','','Model','loaded, proxy collapsed'],
+ ['model','dl','Model, switching','Large v3 downloading, proxy expanded'],
+ ['vocab','','Vocabulary',''],
+ ['vocab','empty','Vocabulary, empty',''],
+ ['perm','','Permissions','Accessibility missing'],
+ ['about','','About','']];
+document.getElementById('wins').innerHTML=WINS.map(([p,v,t,s])=>`<div class="rowlabel">${t}${s?`<small>${s}</small>`:''}</div>`+APS.map(([ap,n])=>`<div class="${ap}"><p class="cap" style="color:var(--ink2)">${n}</p>${win(p,v)}</div>`).join('')).join('');
+
+/* ---------- moves ---------- */
+const MOVES=[
+ ['Model picker (6 cards, 2 columns)','Model > Select Model','Model > Model, one list row per model with size and load state'],
+ ['Model status card','Model, top','Removed; the selected row shows Loaded or download progress'],
+ ['Language','Model > Language','Model, own section below the list'],
+ ['Mute speakers while recording','Model > Recording Options','Dictation > Recording'],
+ ['Show on-screen indicator','Model > Recording Options','Dictation > Recording'],
+ ['Simulate keypresses (toggle)','Model > Text Injection','Dictation > Insert text, radio: Paste / Type each character'],
+ ['Recording shortcut + Change button','Shortcuts > Recording Shortcut','Dictation > Shortcut, click the field to record'],
+ ['Quick Presets (5 buttons)','Shortcuts > Quick Presets','Dictation > Shortcut, Presets pull-down menu'],
+ ['Globe key instructions','Shortcuts, always visible','Dictation > Shortcut footer, only while Globe is the shortcut, with Open Keyboard Settings'],
+ ['How to Use (4 steps)','Shortcuts','Replaced by the Hold / Double-tap / Single tap rows'],
+ ['Vocabulary add field, list, remove','Vocabulary','Vocabulary, unchanged behaviour; Tips folded into footer and empty state'],
+ ['Microphone, Accessibility rows','Permissions','Permissions; Refresh Status becomes Check Again'],
+ ['About','About','About, real logo, version from the bundle'],
+ ['Proxy (enabled, type, host, port)','No UI (AppState only)','Model > Proxy disclosure. See issue 1 before shipping it.'],
+ ['useClipboardFallback','No UI (AppState only)','Not surfaced: the value is never read. See issue 2.'],
+ ['Popover: Keyboard Shortcut block','Popover, own section','Popover header, as keycaps'],
+ ['Popover: Settings… / Quit','Popover footer, link-style buttons','Popover footer, menu rows with ⌘, and ⌘Q']];
+document.querySelector('#movetable tbody').innerHTML=MOVES.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+
+/* ---------- copy deck: [where, current, new, change] ; change: changed | removed | new | kept ---------- */
+const DECK=[
+ ['#','Menu bar status item'],
+ ['Status item, accessibility label','(none)','Sottovoce, {status line}','new'],
+ ['#','Popover'],
+ ['Header, icon','🎙️','removed (app logo image)','removed'],
+ ['Header, title','Sottovoce','Sottovoce','kept'],
+ ['Header, status, idle and model loaded','Ready','Ready','kept'],
+ ['Header, status, recording','Recording...','Recording','changed'],
+ ['Header, status, transcribing','Transcribing...','Transcribing','changed'],
+ ['Header, status, error','Error: {message}','Last dictation failed','changed'],
+ ['Header, status, model loading','(Ready with a yellow dot)','Loading model','new'],
+ ['Header, status, model downloading','(Ready with a yellow dot)','Downloading model','new'],
+ ['Header, status, Microphone off','(none)','Needs Microphone access','new'],
+ ['Header, status, Accessibility off','(none)','Needs Accessibility access','new'],
+ ['Header, status, text kept back','(none)','Text kept back','new'],
+ ['Idle hint','Hold to record','Hold to talk. Double-tap for hands-free.','changed'],
+ ['Shortcut section title','Keyboard Shortcut','removed (keycaps in the header)','removed'],
+ ['Shortcut keycaps, Globe key','🌐','globe symbol keycap','changed'],
+ ['Strip, transcribing','(none)','Transcribing','new'],
+ ['Strip, cancel button, accessibility','(none)','Cancel dictation','new'],
+ ['Model row, loaded','Model loaded: {model id}','{model name}, with {language} below','changed'],
+ ['Model row, loading','Loading model...','Loading {model name}','changed'],
+ ['Model row, downloading','(Loading model... with a bar)','{model name} with a progress bar','new'],
+ ['Model row, download amount','(none)','{done} of {total}','new'],
+ ['Model row, not loaded','Model not loaded','No model loaded','changed'],
+ ['Model row, not loaded, reason','(none)','Loads after Microphone access is allowed.','new'],
+ ['Model row, selection waiting','(none)','{model name} loads when the dictation ends. / {model name} loads after the current model.','new'],
+ ['Model row, load failed','(none)','Could not load {model name}. / Could not load {model name} or {default model name}.','new'],
+ ['Permissions title','Permissions Required','Permissions','changed'],
+ ['Permission row title','Microphone','Microphone','kept'],
+ ['Permission row title','Accessibility','Accessibility','kept'],
+ ['Microphone row, detail','(none)','Records your voice.','new'],
+ ['Accessibility row, detail','(none)','Listens for the shortcut and inserts text.','new'],
+ ['Permission row button','Grant','Open Settings','changed'],
+ ['Permission row, allowed, accessibility label','(checkmark only)','Allowed','new'],
+ ['Permissions footnote','(none)','Quit and reopen Sottovoce after allowing Accessibility.','new'],
+ ['Error row, detail','(none)','Copy it from Last transcription.','new'],
+ ['Kept-back notice, after the error','(none)','{what happened}. Copy it from Last transcription.','new'],
+ ['Last transcription title','Last Transcription','Last transcription','changed'],
+ ['Last transcription, feedback','Copied!','Copied','changed'],
+ ['Last transcription, tooltip','Click to copy to clipboard','Copy','changed'],
+ ['Last transcription, caption','Click to copy','removed','removed'],
+ ['Footer button','Settings...','Settings…  ⌘,','changed'],
+ ['Footer button','Quit','Quit Sottovoce  ⌘Q','changed'],
+ ['#','Error messages (popover error row, strip and pill)'],
+ ['Coordinator, model not loaded (popover)','Model not loaded yet. Please wait...','The model is still loading.','changed'],
+ ['Coordinator, model not loaded (pill)','Model not loaded','Model loading','changed'],
+ ['Coordinator, permissions (popover)','Please grant microphone and accessibility permissions','{Microphone | Accessibility} access is off.','changed'],
+ ['Coordinator, permissions (pill)','Permissions needed','Permission needed','changed'],
+ ['Coordinator, short recording','Recording too short','Too short to transcribe','changed'],
+ ['AudioCaptureError.alreadyRecording','Recording is already in progress','Already recording','changed'],
+ ['AudioCaptureError.formatFailed','Failed to configure audio format','Microphone format not supported','changed'],
+ ['AudioCaptureError.permissionDenied','Microphone permission denied','Microphone access is off','changed'],
+ ['TranscriptionError.modelNotLoaded','Whisper model is not loaded','No model loaded','changed'],
+ ['TranscriptionError.tooShort','Audio is too short to transcribe','Too short to transcribe','changed'],
+ ['TranscriptionError.failed','Transcription failed: {message}','Transcription failed: {message}','kept'],
+ ['TextInjectionError.injectionFailed','Failed to inject text into the focused application','Could not insert the text in this app','changed'],
+ ['TextInjectionError.accessibilityRequired','Accessibility permission is required for text injection','Accessibility access is off','changed'],
+ ['DeliveryFailure.clipboardRefused','The clipboard refused the text. Copy it from the menu.','The clipboard refused the text','changed'],
+ ['DeliveryFailure.clipboardChanged','The clipboard changed before pasting. Copy the text from the menu.','The clipboard changed before pasting','changed'],
+ ['DeliveryFailure.destinationChanged','Focus moved before delivery. Copy the text from the menu.','Focus moved before the text arrived','changed'],
+ ['#','Settings window and sidebar'],
+ ['Window title','Sottovoce Settings','{pane name}','changed'],
+ ['Sidebar','Model','Model','kept'],
+ ['Sidebar','Vocabulary','Vocabulary','kept'],
+ ['Sidebar','Shortcuts','Dictation','changed'],
+ ['Sidebar','Permissions','Permissions','kept'],
+ ['Sidebar','About','About','kept'],
+ ['#','Settings > Model'],
+ ['Pane title','Whisper Model','Model (section header)','changed'],
+ ['Pane subtitle','Choose a model based on your needs. Larger models are more accurate but slower.','removed','removed'],
+ ['Status card, loaded','Model Ready','Loaded (on the selected row)','changed'],
+ ['Status card, loading','Loading Model...','Loading (on the selected row)','changed'],
+ ['Status card, model id','{model id}','removed','removed'],
+ ['Selected row, downloading','(none)','{done} of {total}','new'],
+ ['Selected row, waiting','(none)','Loads next','new'],
+ ['List footer, waiting or failed','(none)','the model row\'s message','new'],
+ ['Section title','Select Model','removed','removed'],
+ ['Model names (6)','Whisper Large v3 Turbo, … Whisper Medium','unchanged','kept'],
+ ['Size, Large v3 Turbo','632MB','632 MB','changed'],
+ ['Size, Large v3 Turbo Full','~1.6GB','1.6 GB','changed'],
+ ['Size, Large v3','626MB','626 MB','changed'],
+ ['Size, Large v3 Full','~3GB','3 GB','changed'],
+ ['Size, Small','216MB','216 MB','changed'],
+ ['Size, Medium','~1.5GB','1.5 GB','changed'],
+ ['Description, Large v3 Turbo','Default. Fast, multilingual, compressed','Fast and multilingual. The default.','changed'],
+ ['Description, Large v3 Turbo Full','Uncompressed Turbo, same speed with more memory','Turbo uncompressed. Same speed, more memory.','changed'],
+ ['Description, Large v3','Best accuracy, compressed, slower than Turbo','Most accurate. Slower than Turbo.','changed'],
+ ['Description, Large v3 Full','Uncompressed Large v3, needs the most memory','Large v3 uncompressed. Uses the most memory.','changed'],
+ ['Description, Small','Low memory, lower accuracy','Low memory, lower accuracy.','kept'],
+ ['Description, Medium','Legacy, kept for existing setups','Older model, kept for existing setups.','changed'],
+ ['Model section footer','(none)','Each model downloads once from Hugging Face, then runs offline.','new'],
+ ['Language label','Language','Language','kept'],
+ ['Language option','Auto-detect','Detect automatically','changed'],
+ ['Language options','English, Chinese, Spanish, French, German, Italian, Japanese, Korean','unchanged','kept'],
+ ['Proxy disclosure','(no UI)','Proxy','new'],
+ ['Proxy, collapsed value','(no UI)','Off / {type} {host}:{port}','new'],
+ ['Proxy toggle','(no UI)','Use a proxy for model downloads','new'],
+ ['Proxy type label and options','(no UI)','Type: HTTP, HTTPS, SOCKS5','new'],
+ ['Proxy host label','(no UI)','Host','new'],
+ ['Proxy port label','(no UI)','Port','new'],
+ ['#','Settings > Dictation (was parts of Model and Shortcuts)'],
+ ['Shortcuts pane title','Keyboard Shortcuts','removed','removed'],
+ ['Shortcuts pane subtitle','Configure how you trigger voice transcription.','removed','removed'],
+ ['Section title','Recording Shortcut','Shortcut','changed'],
+ ['Change button','Change','removed (click the field)','removed'],
+ ['Recorder, capturing','Type your shortcut...','Press a shortcut','changed'],
+ ['Recorder footer, capturing','(none)','Use a key with modifiers, a function key alone, or two or more modifiers alone such as ⌥⌘. Esc cancels.','new'],
+ ['Recorder clear button, accessibility','(none)','Cancel','new'],
+ ['Gesture help','Hold to record, release to transcribe. Double-tap to record hands-free, press again to stop.','Hold: Talk while held. Release to insert. / Double-tap: Record hands-free. Press again to finish.','changed'],
+ ['Gesture row','(none)','Single tap: Cancels if no second press follows.','new'],
+ ['Presets title','Quick Presets','Presets','changed'],
+ ['Preset','🌐 Globe Key','Globe key','changed'],
+ ['Preset, recommended mark','★','removed','removed'],
+ ['Preset','⌃⇧Space','⌃⇧Space','kept'],
+ ['Preset','⌥Space','⌥Space','kept'],
+ ['Preset','Fn+F5','F5','changed'],
+ ['Preset','⌥⌘','⌥⌘','kept'],
+ ['Globe note title','To use the 🌐 Globe Key','removed','removed'],
+ ['Globe note steps','1. Open System Settings → Keyboard / 2. Set "Press 🌐 key to" → "Do Nothing" / 3. Select "🌐 Globe Key" above','In System Settings > Keyboard, set “Press [globe] key to” to “Do Nothing”.','changed'],
+ ['Globe note button','(none)','Open Keyboard Settings','new'],
+ ['How to Use title','How to Use','removed','removed'],
+ ['How to Use step 1','Press and hold the shortcut keys','removed','removed'],
+ ['How to Use step 2','Speak clearly into your microphone','removed','removed'],
+ ['How to Use step 3','Release the keys to transcribe','removed','removed'],
+ ['How to Use step 4','Text is automatically pasted','removed','removed'],
+ ['Section title','Recording Options','Recording','changed'],
+ ['Toggle','Mute speakers while recording','Mute speakers while recording','kept'],
+ ['Toggle help','Prevents the microphone from picking up audio playing from your speakers','Stops the microphone picking up sound your Mac plays.','changed'],
+ ['Toggle','Show on-screen indicator','Show on-screen indicator','kept'],
+ ['Toggle help','(none)','Drag it to the left, bottom or right edge of the screen.','new'],
+ ['Section title','Text Injection','Insert text','changed'],
+ ['Radio option','(none, default behaviour)','Paste','new'],
+ ['Radio option help','(none)','Copies the text to the clipboard, then presses ⌘V.','new'],
+ ['Toggle, now radio option','Simulate keypresses','Type each character','changed'],
+ ['Option help','Types each character individually instead of pasting. Useful for apps that don\'t support Cmd+V (e.g., Emacs, terminals).','For apps that ignore ⌘V, such as Emacs and some terminals.','changed'],
+ ['#','Settings > Vocabulary'],
+ ['Pane title','Custom Vocabulary','removed (title bar shows Vocabulary)','removed'],
+ ['Pane subtitle, now footer','Add words or phrases to improve transcription accuracy for names, technical terms, or domain-specific vocabulary.','Names and terms to spell your way. The model receives them as spelling hints.','changed'],
+ ['Text field placeholder','Add a word or phrase...','Add a word or phrase','changed'],
+ ['Add button','(plus.circle.fill icon, no label)','Add','changed'],
+ ['Remove button, tooltip and accessibility','(none)','Remove','new'],
+ ['Empty state title','No custom words yet','No words yet','changed'],
+ ['Empty state text','Add words that you frequently use or that are often misheard.','Add names, brands and terms the model gets wrong.','changed'],
+ ['Tips title','Tips','removed','removed'],
+ ['Tip','Add proper nouns, names, and brand names','removed (in the empty state)','removed'],
+ ['Tip','Include technical terms or jargon','removed (in the empty state)','removed'],
+ ['Tip','Add words that are often misheard or misspelled','removed (in the empty state)','removed'],
+ ['Tip, now footer','Use correct capitalization for names','Write each one with the capitalization you want.','changed'],
+ ['#','Settings > Permissions'],
+ ['Pane title','Permissions','removed (title bar)','removed'],
+ ['Pane subtitle','Sottovoce needs these permissions to work properly.','removed','removed'],
+ ['Microphone detail','Required to capture your voice for transcription','Records your voice while you dictate.','changed'],
+ ['Accessibility detail','Required for global shortcuts and auto-paste','Listens for the shortcut and inserts text at the cursor.','changed'],
+ ['Granted label','Granted','Allowed','changed'],
+ ['Grant button','Grant','Open Settings','changed'],
+ ['Refresh button','Refresh Status','Check Again','changed'],
+ ['Footer','(none)','After allowing Accessibility, quit and reopen Sottovoce.','new'],
+ ['#','Settings > About'],
+ ['App name','Sottovoce','Sottovoce','kept'],
+ ['Version','Version 1.0.0','Version {short version} ({build})','changed'],
+ ['Description','Local voice-to-text transcription\\npowered by WhisperKit','Speech to text on your Mac, inserted at the cursor.','changed'],
+ ['Privacy badge','100% Offline • Your audio never leaves your device','Audio and transcripts stay on this Mac.','changed'],
+ ['Credit','Built with WhisperKit by Argmax','Built with WhisperKit by Argmax','kept'],
+ ['Credit','(none)','Based on local-whisper by t2o2','new'],
+ ['Copyright','© 2026 exSnake','© 2026 exSnake','kept']
+];
+const tb=document.querySelector('#decktable tbody');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const cnt={changed:0,removed:0,new:0,kept:0};
+tb.innerHTML=DECK.map(r=>{
+ if(r[0]==='#')return `<tr class="group"><td colspan="4">${r[1]}</td></tr>`;
+ cnt[r[3]]++;
+ return `<tr class="${r[3]}"><td class="w">${esc(r[0])}</td><td class="c">${esc(r[1])}</td><td class="n">${esc(r[2])}</td><td class="k">${r[3]}</td></tr>`;
+}).join('');
+document.getElementById('counts').innerHTML=`<span><b>${cnt.changed}</b> changed</span><span><b>${cnt.removed}</b> removed</span><span><b>${cnt.new}</b> new</span><span><b>${cnt.kept}</b> kept</span>`;
+
+/* ---------- issues ---------- */
+const ISSUES=[
+ '<b>Proxy settings have no UI.</b> <code>proxyEnabled</code>, <code>proxyType</code>, <code>proxyHost</code>, <code>proxyPort</code> live in <code>AppState</code> (defaults 127.0.0.1:1087) and are migrated from LocalWhisper, but nothing shows them. They are applied as <code>HTTP_PROXY</code> / <code>ALL_PROXY</code> environment variables, which <code>URLSession</code> does not read, so the download may ignore them. Verify before shipping the Proxy disclosure, or apply them through <code>URLSessionConfiguration.connectionProxyDictionary</code>.',
+ '<b><code>useClipboardFallback</code> is dead.</b> Stored, migrated and passed to <code>TextInjectionService.injectText</code>, which never reads it. No UI, and none proposed.',
+ '<b>The popover and Settings show the raw model id</b> (<code>openai_whisper-large-v3-v20240930_turbo_632MB</code>) in place of the model name.',
+ '<b>Load progress is not real.</b> <code>loadProgressStream</code> yields 0, 0.1 and 1.0 only, so a download bar would sit at 10% for the whole download. The Downloading state needs WhisperKit\'s download progress (bytes done and total).',
+ '<b>No model loads if Microphone is off at launch.</b> <code>initializeServices</code> skips the load and nothing retries it after access is granted; the popover says "Model not loaded" until the app is relaunched. The popover also never rechecks permissions (only Settings has Refresh Status).',
+ '<b>Failed loads are silent and mislabelled.</b> If the selected model fails, the default loads in its place while <code>selectedModel</code> keeps the failed id, so Settings marks the wrong model as ready. If the default also fails, progress returns to 0 with no error shown.',
+ '<b>Stale error text.</b> The error state clears after 3 s, but <code>errorMessage</code> stays in the popover until the next success. "Recording too short" sets only <code>errorMessage</code>, so it appears in orange in the popover with no error state at all.',
+ '<b>"Version 1.0.0" is hardcoded</b> in About; <code>scripts/release.sh</code> writes the real version into the bundle.',
+ '<b>"100% Offline" is inaccurate:</b> each model\'s first download needs the network.',
+ '<b>The Settings window opens at 800 × 1200 pt</b>, taller than the visible frame of a 13- or 14-inch MacBook.',
+ '<b>Shortcut strings use the 🌐 emoji</b> (<code>HotkeyManager.shortcutString</code>), also shown in the pill. The "Fn+F5" preset is the bare F5 key code.',
+ '<b>The popover is fixed at 320 × 420 pt</b> (<code>popover.contentSize</code>) while its content changes height.',
+ '<b>Unreferenced services.</b> <code>LedgerService</code>, <code>KnowledgeBaseService</code> and <code>TagExtractionService</code> are not used by any view or coordinator; their error strings are not in the deck.',
+ '<b>Leftovers.</b> <code>SottovoceApp</code> declares an empty <code>MenuBarExtra</code> next to the AppKit status item. <code>CLAUDE.md</code> and an <code>AppDelegate</code> comment give ⌘⇧Space as the default shortcut; the code uses ⌃⇧Space.',
+ '<b>README follow-up.</b> README points to Settings > Model for the on-screen indicator and Settings > Shortcuts for the shortcut; both move to Settings > Dictation.'
+];
+document.getElementById('issuesbody').innerHTML='<ol>'+ISSUES.map(s=>`<li>${s}</li>`).join('')+'</ol>';
+</script>
+</body>
+</html>

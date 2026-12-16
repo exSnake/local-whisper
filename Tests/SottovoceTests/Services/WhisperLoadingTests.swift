@@ -117,4 +117,50 @@ struct WhisperLoadingTests {
         await service.loadModel(id: turbo)
         #expect(await service.loadedModelID == turbo)
     }
+
+    private func attempts(of service: WhisperEngine, count: Int) async -> [ModelLoadActivity] {
+        var values: [ModelLoadActivity] = []
+        for await value in service.loadActivity {
+            values.append(value)
+            if values.count == count { break }
+        }
+        return values
+    }
+
+    @Test func filesArrivingAreADownloadUntilTheyAreAllOnDisk() async {
+        await loader.report([0.25, 1])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await attempts(of: service, count: 4) == [
+            ModelLoadActivity(modelID: small, isDownloading: false),
+            ModelLoadActivity(modelID: small, isDownloading: true),
+            ModelLoadActivity(modelID: small, isDownloading: false),
+            ModelLoadActivity(modelID: small, isDownloading: false),
+        ])
+    }
+
+    @Test func aModelAlreadyOnDiskIsNoDownload() async {
+        await loader.report([1])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await attempts(of: service, count: 3).map(\.isDownloading) == [false, false, false])
+    }
+
+    @Test func theFallbackIsReportedAsItsOwnAttempt() async {
+        await loader.fail(for: small)
+        await loader.report([0.5])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await attempts(of: service, count: 6) == [
+            ModelLoadActivity(modelID: small, isDownloading: false),
+            ModelLoadActivity(modelID: small, isDownloading: true),
+            ModelLoadActivity(modelID: small, isDownloading: false),
+            ModelLoadActivity(modelID: turbo, isDownloading: false),
+            ModelLoadActivity(modelID: turbo, isDownloading: true),
+            ModelLoadActivity(modelID: turbo, isDownloading: false),
+        ])
+    }
 }
