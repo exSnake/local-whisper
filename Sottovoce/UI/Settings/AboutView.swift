@@ -32,7 +32,7 @@ struct AboutView: View {
             }
             
             // Description
-            Text("Local voice-to-text transcription\npowered by WhisperKit")
+            Text("Local voice-to-text transcription\npowered by WhisperKit and FluidAudio")
                 .font(.body)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -53,7 +53,11 @@ struct AboutView: View {
             
             // Credits
             VStack(spacing: 4) {
-                Text("Built with WhisperKit by Argmax")
+                Text("Built with WhisperKit by Argmax and FluidAudio by FluidInference")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                
+                Text("Parakeet Ultra: NVIDIA Parakeet TDT 0.6B v3, post-trained by moondream, CC BY 4.0")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 

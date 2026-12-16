@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct ModelCard: View {
-    let model: WhisperModelOption
+    let model: ModelOption
+    /// Whether the model is the saved choice.
     let isSelected: Bool
+    /// Whether the model is the one in memory.
+    let isLoaded: Bool
     let isLoading: Bool
     let action: () -> Void
     
@@ -16,7 +19,7 @@ struct ModelCard: View {
                     if isLoading {
                         ProgressView()
                             .scaleEffect(0.7)
-                    } else if isSelected {
+                    } else if isLoaded {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                     }

@@ -7,10 +7,13 @@ import Foundation
 final class ModelController: ObservableObject {
     /// Whether the engine had a model ready when the last load or reload ended.
     @Published private(set) var isModelLoaded = false
+    /// The id of the model in memory when the last load or reload ended. It differs from the selected model
+    /// after a fallback or when a selection arrived while another load ran.
+    @Published private(set) var loadedModelID: String?
     /// Progress of the running load from 0 to 1, as last reported by the engine.
     @Published private(set) var loadProgress = 0.0
     /// The models offered for selection, in display order.
-    let catalog: [WhisperModelOption]
+    let catalog: [ModelOption]
 
     private let engine: any TranscriptionEngine
     private let preferences: Preferences
@@ -20,7 +23,7 @@ final class ModelController: ObservableObject {
     init(
         engine: any TranscriptionEngine,
         preferences: Preferences,
-        catalog: [WhisperModelOption],
+        catalog: [ModelOption],
         report: @escaping (String) -> Void
     ) {
         self.engine = engine
@@ -35,6 +38,12 @@ final class ModelController: ObservableObject {
         }
     }
 
+    /// The catalog entry of the model in memory when one is ready, of the selected model otherwise.
+    var currentOption: ModelOption? {
+        let id = isModelLoaded ? loadedModelID : preferences.selectedModel
+        return catalog.first { $0.id == id }
+    }
+
     /// Loads the selected model when the microphone is granted, and loads nothing otherwise.
     /// Returns once the load has ended.
     func loadAtLaunch(microphoneGranted: Bool) async {
@@ -44,23 +53,29 @@ final class ModelController: ObservableObject {
         }
         report("[AppDelegate] 🚀 Starting model load: \(preferences.selectedModel)")
         await engine.loadModel(id: preferences.selectedModel)
-        isModelLoaded = await engine.isModelLoaded
+        await publishLoadState()
         report("[AppDelegate] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
     }
 
     /// Saves `id` as the selected model and replaces the model in memory with it, unless `id` is already
-    /// selected and loaded. Returns the reload, or nil when there is none. `onReloaded` runs once the
+    /// selected and in memory. Returns the reload, or nil when there is none. `onReloaded` runs once the
     /// load state of the reload is published.
     @discardableResult
     func select(_ id: String, onReloaded: @escaping () -> Void = {}) -> Task<Void, Never>? {
-        guard id != preferences.selectedModel || !isModelLoaded else { return nil }
+        guard id != preferences.selectedModel || !isModelLoaded || loadedModelID != id else { return nil }
         preferences.selectedModel = id
         return Task {
             await engine.unloadModel()
             isModelLoaded = false
+            loadedModelID = nil
             await engine.loadModel(id: id)
-            isModelLoaded = await engine.isModelLoaded
+            await publishLoadState()
             onReloaded()
         }
+    }
+
+    private func publishLoadState() async {
+        loadedModelID = await engine.loadedModelID
+        isModelLoaded = await engine.isModelLoaded
     }
 }

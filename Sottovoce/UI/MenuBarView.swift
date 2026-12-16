@@ -94,7 +94,7 @@ struct MenuBarView: View {
                     .foregroundColor(models.isModelLoaded ? .green : .orange)
                 
                 if models.isModelLoaded {
-                    Text("Model loaded: \(preferences.selectedModel)")
+                    Text("Model loaded: \(models.loadedModelID ?? preferences.selectedModel)")
                         .font(.caption)
                 } else if models.loadProgress > 0 {
                     VStack(alignment: .leading, spacing: 4) {

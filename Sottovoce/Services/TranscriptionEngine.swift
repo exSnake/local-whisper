@@ -21,7 +21,7 @@ protocol TranscriptionEngine: Actor {
     func loadModel(id: String) async
 
     /// Releases the model in memory. A load already running is not interrupted.
-    func unloadModel()
+    func unloadModel() async
 
     /// The text spoken in `request`, trimmed of surrounding whitespace.
     /// Throws when no model is loaded or the audio is too short.

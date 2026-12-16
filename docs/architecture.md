@@ -40,11 +40,17 @@ Sottovoce/
 │   ├── HotkeyMatcher.swift             # Hotkey state: consume decisions and callbacks per input
 │   ├── ShortcutCapture.swift           # Recorder decisions for each key event
 │   ├── USKeyMap.swift                  # US key code and Shift for each typeable character
-│   └── WhisperModelOption.swift        # Model catalog and default model id
+│   ├── ModelOption.swift               # Model catalog, its engines and the default model id
+│   └── ModelEngine.swift               # Whisper or Parakeet
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
 │   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
 │   ├── LoadedWhisperModel.swift        # Seam over a loaded WhisperKit instance
+│   ├── ParakeetEngine.swift            # FluidAudio implementation of the contract
+│   ├── LoadedParakeetModel.swift       # Seam over a loaded FluidAudio model
+│   ├── FluidAudioParakeetModel.swift   # Parakeet Ultra download, load and decoding
+│   ├── EngineSwitch.swift              # Routes each catalog model to its engine
+│   ├── RisingProgress.swift            # One rising progress series from restarting reports
 │   ├── AudioCaptureService.swift       # One recording at a time and the level stream
 │   ├── AudioInput.swift                # Seam for the source of captured chunks
 │   ├── MicrophoneInput.swift           # AVAudioEngine input tap
@@ -80,9 +86,9 @@ Sottovoce/
 - `modelController` (`ModelController`), described below.
 - `hotkeyManager` (`HotkeyManager`), the one owner of the shortcut and the keyboard tap, reading and saving the shortcut in the defaults the graph was built with.
 - `clipboard` (`ClipboardWriter`) on the general pasteboard, shared by the text injection service and the menu's copy command.
-- `permissionsService`, `audioService` and the `coordinator`. The engine goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
+- `permissionsService`, `audioService` and the `coordinator`. The engine is an `EngineSwitch` over a `WhisperEngine` and a `ParakeetEngine`, built here and nowhere else. It goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
 - `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage` and `lastTranscription`.
-- `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ModelController` and `AppDelegate`.
+- `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ParakeetEngine`, `ModelController` and `AppDelegate`.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
@@ -97,16 +103,22 @@ Views receive their dependencies explicitly. `AppDelegate` injects `DictationSes
 - `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model.
 - `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
 
-`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `WhisperModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
+`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
 
-The model catalog and its default live in `WhisperModelOption`, which `ModelController` and `Preferences` receive or read.
+`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. FluidAudio reports progress once per component of a load, and `RisingProgress` turns it into one series that rises in whole percents and reaches 1 only when the load succeeds. The engine ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
+
+`EngineSwitch` implements the contract over both engines. It loads each id on the engine its catalog entry names, sends unloads and transcriptions to the engine of the last load, and loads `ModelOption.defaultID` when a model of another engine fails to load. `ModelController` and `TranscriptionCoordinator` hold the switch as their only engine.
+
+The model catalog and its default live in `ModelOption`. Each option names its engine and whether it accepts a language choice. `ModelController` and `Preferences` receive or read it.
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded` and `loadProgress`.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID` and `loadProgress`.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
-- `select(_:)` is called by the Model tab. When the model is already selected and loaded it does nothing; otherwise it saves the choice, unloads, publishes the model as unloaded and loads the new one.
+- `select(_:)` is called by the Model tab. When the model is already selected and loaded it does nothing; otherwise it saves the choice, unloads, publishes the model as unloaded and loads the new one. A model of the other engine goes through the same steps.
+- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback or when a selection arrives during another load; the selection stays saved.
+- `currentOption` is the catalog entry of the model in memory when one is ready, and of the selected model otherwise. The Model tab reads it to enable the language picker, and marks the card of the model in memory with the checkmark.
 
 ## Dictation
 
@@ -131,11 +143,12 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeAudioInput` hands chunks to `AudioCaptureService` in place of the microphone, and `SteppingClock` gives it clock readings that move only when a test advances them and announces each one, so a test waits for a chunk to be handled without sleeping. `AudioConverter` tests convert synthetic PCM buffers and never open an audio device. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows, WhisperKit or FluidAudio model loading. `SOTTOVOCE_E2E=1 swift test --filter ParakeetEndToEndTests` downloads Parakeet Ultra into a temporary directory and transcribes an Italian and an English sentence spoken by the system voices. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeAudioInput` hands chunks to `AudioCaptureService` in place of the microphone, and `SteppingClock` gives it clock readings that move only when a test advances them and announces each one, so a test waits for a chunk to be handled without sleeping. `AudioConverter` tests convert synthetic PCM buffers and never open an audio device. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
 
 ## Dependencies
 
 - [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
+- [FluidAudio](https://github.com/FluidInference/FluidAudio) (0.18.7+): on-device Parakeet transcription with CoreML
 
 ## Development
 

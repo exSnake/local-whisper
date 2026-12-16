@@ -70,8 +70,15 @@ struct PreferencesTests {
 
         let preferences = Preferences(defaults: store.defaults)
 
-        #expect(preferences.selectedModel == WhisperModelOption.defaultID)
+        #expect(preferences.selectedModel == ModelOption.defaultID)
         #expect(store.defaults.string(forKey: "selectedModel") == "openai_whisper-base")
+    }
+
+    @Test func savedParakeetModelIsKept() {
+        let store = IsolatedDefaults()
+        store.defaults.set(ModelOption.parakeetUltraID, forKey: "selectedModel")
+
+        #expect(Preferences(defaults: store.defaults).selectedModel == ModelOption.parakeetUltraID)
     }
 
     @Test func changesArePersisted() {

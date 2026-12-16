@@ -12,12 +12,15 @@ let package = Package(
     dependencies: [
         // Argmax Open-Source SDK (WhisperKit v1.0.0+)
         .package(url: "https://github.com/argmaxinc/argmax-oss-swift", from: "1.1.1"),
+        // FluidAudio (Parakeet models on CoreML)
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.18.7"),
     ],
     targets: [
         .executableTarget(
             name: "Sottovoce",
             dependencies: [
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
+                .product(name: "FluidAudio", package: "FluidAudio"),
             ],
             path: "Sottovoce",
             exclude: ["Sottovoce.entitlements"],

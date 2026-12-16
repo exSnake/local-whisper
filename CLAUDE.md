@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Sottovoce is a macOS menu bar application for local voice-to-text transcription using WhisperKit. It captures audio via global hotkeys and injects transcribed text into any focused application.
+Sottovoce is a macOS menu bar application for local voice-to-text transcription using WhisperKit or FluidAudio. It captures audio via global hotkeys and injects transcribed text into any focused application.
 
 ## Build Commands
 
@@ -33,7 +33,7 @@ open Package.swift
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
-   - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
+   - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation, `ParakeetEngine` the FluidAudio one, and `EngineSwitch` routes each model to its engine
    - `AudioCaptureService`: 16 kHz mono recording and the level stream; composes an injected `AudioInput` (`MicrophoneInput` with `AudioConverter` in the app) and `LevelMeter` (`Models/`)
    - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses; composes `ClipboardWriter`, `KeyEventPoster` and `USKeyMap` (`Models/`)
    - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
@@ -50,12 +50,13 @@ open Package.swift
 
 | File | Purpose |
 |------|---------|
-| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift) |
+| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift, FluidAudio) |
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
 | `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |
 | `Services/WhisperEngine.swift` | WhisperKit model loading and transcription |
+| `Services/ParakeetEngine.swift` | Parakeet Ultra loading and transcription through FluidAudio |
 | `Services/TextInjectionService.swift` | Paste or type the text into the focused app |
 | `Services/ClipboardWriter.swift` | The one pasteboard writer, for the paste and the menu's copy |
 | `Services/KeyEventPoster.swift` | Tagged key-down and key-up pairs for paste and typing |
@@ -76,6 +77,7 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shif
 ## Dependencies
 
 - **WhisperKit** (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
+- **FluidAudio** (0.18.7+): on-device Parakeet transcription with CoreML
 
 ## Testing Notes
 

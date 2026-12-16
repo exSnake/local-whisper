@@ -9,7 +9,7 @@ struct ModelSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Whisper Model")
+                    Text("Model")
                         .font(.title2)
                         .fontWeight(.semibold)
                     Text("Choose a model based on your needs. Larger models are more accurate but slower.")
@@ -30,7 +30,7 @@ struct ModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(models.isModelLoaded ? "Model Ready" : "Loading Model...")
                             .font(.headline)
-                        Text(preferences.selectedModel)
+                        Text(models.loadedModelID ?? preferences.selectedModel)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -55,6 +55,7 @@ struct ModelSettingsView: View {
                             ModelCard(
                                 model: model,
                                 isSelected: preferences.selectedModel == model.id,
+                                isLoaded: models.isModelLoaded && models.loadedModelID == model.id,
                                 isLoading: isReloading && preferences.selectedModel == model.id
                             ) {
                                 selectModel(model.id)
@@ -81,6 +82,13 @@ struct ModelSettingsView: View {
                     }
                     .pickerStyle(.menu)
                     .frame(width: 200)
+                    .disabled(!acceptsLanguageChoice)
+                    
+                    if !acceptsLanguageChoice, let model = models.currentOption {
+                        Text("\(model.name) detects the language of each recording.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 
                 VStack(alignment: .leading, spacing: 12) {
@@ -129,6 +137,10 @@ struct ModelSettingsView: View {
             }
             .padding(24)
         }
+    }
+    
+    private var acceptsLanguageChoice: Bool {
+        models.currentOption?.acceptsLanguageChoice ?? true
     }
     
     private func selectModel(_ modelId: String) {

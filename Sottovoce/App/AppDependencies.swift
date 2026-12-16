@@ -30,13 +30,16 @@ final class AppDependencies {
         self.proxyEnvironment = ProxyEnvironment(environment: environment)
         
         let permissionsService = PermissionsService()
-        let transcriptionEngine = WhisperEngine(appendToLog: log.append)
+        let transcriptionEngine = EngineSwitch(
+            engines: [.whisper: WhisperEngine(appendToLog: log.append), .parakeet: ParakeetEngine(appendToLog: log.append)],
+            catalog: ModelOption.all
+        )
         self.permissionsService = permissionsService
         self.audioService = AudioCaptureService(input: MicrophoneInput(), now: { .now })
         self.modelController = ModelController(
             engine: transcriptionEngine,
             preferences: preferences,
-            catalog: WhisperModelOption.all,
+            catalog: ModelOption.all,
             report: log.report
         )
         self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
