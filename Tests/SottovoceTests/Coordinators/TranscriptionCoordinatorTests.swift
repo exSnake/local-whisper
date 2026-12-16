@@ -325,6 +325,99 @@ struct TranscriptionCoordinatorTests {
         #expect(await harness.calls() == ["mute", "start", "restore"])
     }
 
+    // MARK: Stale work
+
+    @Test(arguments: [true, false])
+    func cancelledTranscriptionFinishingLateLeavesTheNextRecordingAlone(succeeds: Bool) async {
+        let gate = Gate()
+        await harness.transcriber.hold(at: gate)
+        if !succeeds {
+            await harness.transcriber.fail(with: FakeError(message: "Decoder crashed"))
+        }
+        await harness.coordinator.startRecordingIfIdle()
+        let first = Task { await harness.coordinator.stopRecordingAndTranscribe() }
+        #expect(await gate.waitForArrival())
+        await harness.coordinator.cancel()
+        await harness.coordinator.startRecordingIfIdle()
+        #expect(harness.state == .recording)
+
+        await gate.open()
+        await first.value
+
+        #expect(harness.state == .recording)
+        #expect(harness.appState.errorMessage == nil)
+        #expect(harness.appState.lastTranscription == "")
+        #expect(await harness.injector.injections.isEmpty)
+    }
+
+    @Test func cancelWhileStoppingRestoresOnceAndTranscribesNothing() async {
+        let gate = Gate()
+        await harness.recorder.holdStop(at: gate)
+        await harness.coordinator.startRecordingIfIdle()
+        let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
+        #expect(await gate.waitForArrival())
+
+        await harness.coordinator.cancel()
+        #expect(harness.state == .idle)
+        await gate.open()
+        await stop.value
+
+        #expect(harness.state == .idle)
+        #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
+    }
+
+    @Test func secondStopWhileStoppingIsIgnored() async {
+        let gate = Gate()
+        await harness.recorder.holdStop(at: gate)
+        await harness.coordinator.startRecordingIfIdle()
+        let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
+        #expect(await gate.waitForArrival())
+
+        await harness.coordinator.stopRecordingAndTranscribe()
+        await gate.open()
+        await stop.value
+
+        #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
+    }
+
+    @Test func settingsAreReadWhenEachServiceIsCalled() async {
+        let gate = Gate()
+        await harness.transcriber.hold(at: gate)
+        await harness.coordinator.startRecordingIfIdle()
+        harness.appState.language = "it"
+        let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
+        #expect(await gate.waitForArrival())
+
+        harness.appState.language = "de"
+        harness.appState.useSimulateKeypresses = true
+        await gate.open()
+        await stop.value
+
+        #expect(await harness.transcriber.requests.map(\.language) == ["it"])
+        #expect(await harness.injector.injections.map(\.useSimulateKeypresses) == [true])
+    }
+
+    // MARK: Refused starts
+
+    @Test(arguments: [(false, true), (true, false), (false, false)])
+    func startIsRefusedUnlessBothPermissionsAreGranted(microphone: Bool, accessibility: Bool) async {
+        harness.appState.permissionsService.microphoneGranted = microphone
+        harness.appState.permissionsService.accessibilityGranted = accessibility
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(harness.state == .error("Permissions needed"))
+        #expect(await harness.calls() == [])
+    }
+
+    @Test func missingModelIsReportedBeforeMissingPermissions() async {
+        harness.appState.permissionsService.microphoneGranted = false
+        harness.appState.permissionsService.accessibilityGranted = false
+        await harness.transcriber.setModelLoaded(false)
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(harness.state == .error("Model not loaded"))
+    }
+
     private func dictate() async {
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
