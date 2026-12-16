@@ -215,6 +215,7 @@ struct HotkeyManagerSystemTests {
 
     @Test func switchingToGlobeStartsTheFnMonitorsAndSwitchingAwayRemovesThem() {
         let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.start()
 
         manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
         #expect(system.liveMonitors.count == 2)
@@ -231,6 +232,40 @@ struct HotkeyManagerSystemTests {
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
         #expect(system.globalMonitors.count == 1)
         #expect(system.removedMonitors.count == 2)
+        manager.stop()
+    }
+
+    @Test func globeChosenBeforeTheTapStartsLeavesOnePairThatSwitchingAwayRemoves() async throws {
+        system.trusted = false
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let callbacks = HotkeyCallbacks(observing: manager)
+        manager.start()
+        manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
+        #expect(system.liveMonitors.isEmpty)
+
+        system.trusted = true
+        manager.start()
+        #expect(system.liveMonitors.count == 2)
+
+        manager.setHotkey(keyCode: UInt16(kVK_Space), modifiers: controlShift)
+        #expect(system.liveMonitors.isEmpty)
+        let pressed = try #require(NSEvent(cgEvent: KeyEvents.flagsChanged(kVK_Function, .maskSecondaryFn)))
+        for (token, monitor) in system.localMonitors where system.liveMonitors.contains(token) {
+            _ = monitor(pressed)
+        }
+        #expect(await callbacks.settled() == [])
+        manager.stop()
+    }
+
+    @Test func startingTheFnMonitorAgainReplacesItsPair() {
+        let monitor = system.fnMonitor()
+
+        monitor.start { _ in }
+        monitor.start { _ in }
+        #expect(system.liveMonitors.count == 2)
+
+        monitor.stop()
+        #expect(system.liveMonitors.isEmpty)
     }
 
     @Test func switchingToGlobeForgetsAnFnPressSeenBefore() async throws {

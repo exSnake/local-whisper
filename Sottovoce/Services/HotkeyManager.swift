@@ -32,6 +32,7 @@ final class HotkeyManager: ShortcutCaptureControl {
     private let modifierFlags: () -> CGEventFlags
     private let eventTap: EventTap
     private let fnMonitor: FnMonitor
+    private var tapLocation: CGEventTapLocation?
 
     /// `store` holds the saved shortcut, `formatter` writes `shortcutString` and `modifierFlags`
     /// reads the modifiers held on the keyboard when a shortcut capture ends. `eventTap` and
@@ -62,7 +63,8 @@ final class HotkeyManager: ShortcutCaptureControl {
             handler: { [weak self] event in self?.handleEvent(event) ?? false },
             onReset: { [weak self] in self?.resetHeldState() }
         )
-        if location == .cghidEventTap {
+        if let location {
+            tapLocation = location
             startFnKeyMonitor()
         }
         return isMonitoring
@@ -70,7 +72,7 @@ final class HotkeyManager: ShortcutCaptureControl {
 
     /// Watch flagsChanged events for the Globe/Fn key, both while another app is active and while this one is.
     private func startFnKeyMonitor() {
-        guard shortcut.usesGlobeKey else { return }
+        guard tapLocation == .cghidEventTap, shortcut.usesGlobeKey else { return }
         fnMonitor.start { [weak self] modifierFlags in
             self?.handleFnKeyFlags(modifierFlags)
         }
@@ -95,6 +97,7 @@ final class HotkeyManager: ShortcutCaptureControl {
     /// Stop monitoring and forget a held hotkey without reporting it.
     func stop() {
         eventTap.remove()
+        tapLocation = nil
         fnMonitor.stop()
         matcher.stop()
         print("[HotkeyManager] Stopped monitoring")
