@@ -39,14 +39,6 @@ actor AudioMuteService: SystemAudioMuting {
         print("[AudioMuteService] System audio restored to previous state (muted: \(previousMuteState))")
     }
     
-    /// Force unmute regardless of previous state (safety method)
-    func forceUnmute() async throws {
-        let deviceID = try getDefaultOutputDevice()
-        try setMuteState(deviceID: deviceID, muted: false)
-        isMutedByUs = false
-        print("[AudioMuteService] System audio force unmuted")
-    }
-    
     // MARK: - Private CoreAudio Methods
     
     private func getDefaultOutputDevice() throws -> AudioDeviceID {
@@ -127,20 +119,3 @@ actor AudioMuteService: SystemAudioMuting {
 }
 
 // MARK: - Errors
-
-enum AudioMuteError: LocalizedError {
-    case failedToGetDevice(OSStatus)
-    case failedToGetMuteState(OSStatus)
-    case failedToSetMuteState(OSStatus)
-    
-    var errorDescription: String? {
-        switch self {
-        case .failedToGetDevice(let status):
-            return "Failed to get default output device (error: \(status))"
-        case .failedToGetMuteState(let status):
-            return "Failed to get mute state (error: \(status))"
-        case .failedToSetMuteState(let status):
-            return "Failed to set mute state (error: \(status))"
-        }
-    }
-}

@@ -98,7 +98,7 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.appState.errorMessage == nil)
         #expect(harness.appState.lastTranscription == "hello world")
         #expect(await harness.injector.injections == [
-            .init(text: "hello world", useClipboardFallback: true, useSimulateKeypresses: false)
+            .init(text: "hello world", useSimulateKeypresses: false)
         ])
     }
 
@@ -121,11 +121,10 @@ struct TranscriptionCoordinatorTests {
 
     @Test func injectionFollowsTheTypingSettings() async {
         harness.appState.useSimulateKeypresses = true
-        harness.appState.useClipboardFallback = false
         await dictate()
 
         #expect(await harness.injector.injections == [
-            .init(text: "hello world", useClipboardFallback: false, useSimulateKeypresses: true)
+            .init(text: "hello world", useSimulateKeypresses: true)
         ])
     }
 

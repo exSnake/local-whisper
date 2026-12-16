@@ -6,12 +6,6 @@ import SwiftUI
 /// and the link between the pill and the transcription coordinator.
 @MainActor
 final class OverlayController {
-    private struct DragSession {
-        let mouseStart: CGPoint
-        let originStart: CGPoint
-        var isDragging = false
-    }
-    
     private let appState: AppState
     private let model = OverlayModel()
     private var panel: OverlayPanel?

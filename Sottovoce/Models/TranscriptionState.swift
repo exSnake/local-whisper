@@ -19,24 +19,4 @@ enum TranscriptionState: Equatable, CustomStringConvertible {
             return "Error: \(message)"
         }
     }
-    
-    var isActive: Bool {
-        switch self {
-        case .recording, .transcribing:
-            return true
-        default:
-            return false
-        }
-    }
-    
-    static func == (lhs: TranscriptionState, rhs: TranscriptionState) -> Bool {
-        switch (lhs, rhs) {
-        case (.idle, .idle), (.recording, .recording), (.transcribing, .transcribing):
-            return true
-        case (.error(let a), .error(let b)):
-            return a == b
-        default:
-            return false
-        }
-    }
 }

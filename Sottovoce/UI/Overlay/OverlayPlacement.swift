@@ -1,17 +1,5 @@
 import AppKit
 
-/// Screen edge the on-screen indicator docks to.
-enum OverlayEdge: String, CaseIterable {
-    case left
-    case bottom
-    case right
-    
-    /// Whether the indicator is a vertical capsule on this edge.
-    var isVertical: Bool {
-        self != .bottom
-    }
-}
-
 /// Where the on-screen indicator sits: a screen edge, a position along it and the display it belongs to.
 struct OverlayPlacement: Equatable {
     var edge: OverlayEdge
@@ -22,12 +10,6 @@ struct OverlayPlacement: Equatable {
     
     /// Bottom center of the primary display.
     static let standard = OverlayPlacement(edge: .bottom, fraction: 0.5, screenID: nil)
-    
-    private enum Key {
-        static let edge = "overlayEdge"
-        static let fraction = "overlayPosition"
-        static let screen = "overlayScreen"
-    }
     
     /// The placement saved in `defaults`, or `standard` when none was saved.
     static func load(from defaults: UserDefaults = .standard) -> OverlayPlacement {
@@ -123,16 +105,5 @@ struct OverlayPlacement: Equatable {
         let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
         let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
         return hypot(dx, dy)
-    }
-}
-
-extension NSScreen {
-    /// Identifier of the display that stays the same across reconnects and restarts.
-    var stableID: String? {
-        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
-              let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue() else {
-            return nil
-        }
-        return CFUUIDCreateString(nil, uuid) as String?
     }
 }

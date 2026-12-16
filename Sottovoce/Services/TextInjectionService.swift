@@ -88,7 +88,7 @@ actor TextInjectionService: TextInjecting {
     
     /// Inject text - copies to clipboard and auto-pastes, or simulates keypresses.
     /// Stops with `CancellationError` as soon as the calling task is cancelled; a key already pressed is always released.
-    func injectText(_ text: String, useClipboardFallback: Bool = true, useSimulateKeypresses: Bool = false) async throws {
+    func injectText(_ text: String, useSimulateKeypresses: Bool = false) async throws {
         try Task.checkCancellation()
         injectionLogger.info("Injecting text (\(useSimulateKeypresses ? "keypresses" : "paste")): \(text.prefix(50))...")
         
@@ -192,20 +192,5 @@ actor TextInjectionService: TextInjecting {
     private func post(_ event: CGEvent) {
         event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
         postEvent(event)
-    }
-}
-
-// MARK: - Errors
-enum TextInjectionError: LocalizedError {
-    case injectionFailed
-    case accessibilityNotAvailable
-    
-    var errorDescription: String? {
-        switch self {
-        case .injectionFailed:
-            return "Failed to inject text into the focused application"
-        case .accessibilityNotAvailable:
-            return "Accessibility permission is required for text injection"
-        }
     }
 }

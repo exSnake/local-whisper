@@ -3,7 +3,6 @@
 actor FakeTextInjector: TextInjecting, MainExecutorActor {
     struct Injection: Equatable {
         let text: String
-        let useClipboardFallback: Bool
         let useSimulateKeypresses: Bool
     }
 
@@ -19,11 +18,11 @@ actor FakeTextInjector: TextInjecting, MainExecutorActor {
         self.error = error
     }
 
-    func injectText(_ text: String, useClipboardFallback: Bool, useSimulateKeypresses: Bool) async throws {
+    func injectText(_ text: String, useSimulateKeypresses: Bool) async throws {
         await log.record("inject")
         if let error {
             throw error
         }
-        injections.append(Injection(text: text, useClipboardFallback: useClipboardFallback, useSimulateKeypresses: useSimulateKeypresses))
+        injections.append(Injection(text: text, useSimulateKeypresses: useSimulateKeypresses))
     }
 }
