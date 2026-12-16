@@ -2,7 +2,7 @@
   <img src="docs/brand/logo-a.svg" width="112" height="112" alt="">
 </p>
 <h1 align="center">Sottovoce</h1>
-<p align="center">A macOS menu bar app that uses WhisperKit to transcribe speech on your Mac and insert text at the cursor.</p>
+<p align="center">A macOS menu bar app that uses WhisperKit or FluidAudio to transcribe speech on your Mac and insert text at the cursor.</p>
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-126963" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-263D51" alt="macOS 15 or later">
@@ -46,9 +46,10 @@ In **System Settings > Privacy & Security**, the app is listed as **Sottovoce**.
 
 ## Models and vocabulary
 
-- **Settings > Model** defaults to Whisper Large v3 Turbo (632 MB, multilingual). The picker also lists Whisper Large v3 Turbo Full (about 1.6 GB), Whisper Large v3 (626 MB), Whisper Large v3 Full (about 3 GB), Whisper Small (216 MB) and the legacy Whisper Medium (about 1.5 GB). See the [model guide](docs/models.md) for when to pick each one.
+- **Settings > Model** defaults to Whisper Large v3 Turbo (632 MB, multilingual). The picker also lists Parakeet Ultra (about 630 MB, 25 European languages, the fastest), Whisper Large v3 Turbo Full (about 1.6 GB), Whisper Large v3 (626 MB), Whisper Large v3 Full (about 1.6 GB), Whisper Small (216 MB) and the legacy Whisper Medium (about 1.5 GB). See the [model guide](docs/models.md) for when to pick each one.
 - **Language** defaults to English. The picker includes Chinese, Spanish, French, German, Japanese, Korean and Auto-detect. See [Fork](#fork) for the Italian and language detection changes.
-- **Settings > Vocabulary** accepts names and technical terms. WhisperKit receives the list as spelling hints in the transcription prompt.
+- **Language** applies to Whisper models. Parakeet Ultra detects the language of each recording.
+- **Settings > Vocabulary** accepts names and technical terms. WhisperKit receives the list as spelling hints in the transcription prompt, and FluidAudio biases decoding towards them.
 
 ## Privacy
 
@@ -68,3 +69,9 @@ See the [architecture guide](docs/architecture.md) for the recording and transcr
 ## License
 
 [MIT](LICENSE). Copyright (c) 2024 LocalWhisper, Copyright (c) 2026 exSnake.
+
+Third-party components:
+
+- [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) by Argmax, MIT.
+- [FluidAudio](https://github.com/FluidInference/FluidAudio) by FluidInference, Apache License 2.0.
+- Parakeet Ultra, downloaded on first use: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), post-trained by [moondream](https://huggingface.co/moondream/parakeet-ultra) and converted to CoreML by [FluidInference](https://huggingface.co/FluidInference/parakeet-ultra-coreml), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

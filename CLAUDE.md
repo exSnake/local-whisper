@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Sottovoce is a macOS menu bar application for local voice-to-text transcription using WhisperKit. It captures audio via global hotkeys and injects transcribed text into any focused application.
+Sottovoce is a macOS menu bar application for local voice-to-text transcription using WhisperKit or FluidAudio. It captures audio via global hotkeys and injects transcribed text into any focused application.
 
 ## Build Commands
 
@@ -32,7 +32,7 @@ open Package.swift
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver
 5. **Services** (`Services/`):
-   - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
+   - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation, `ParakeetEngine` the FluidAudio one, and `EngineSwitch` routes each model to its engine
    - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
    - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses
    - `HotkeyManager`: global event tap and shortcut storage
@@ -48,11 +48,12 @@ open Package.swift
 
 | File | Purpose |
 |------|---------|
-| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift) |
+| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift, FluidAudio) |
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
 | `Services/WhisperEngine.swift` | WhisperKit model loading and transcription |
+| `Services/ParakeetEngine.swift` | Parakeet Ultra loading and transcription through FluidAudio |
 | `Services/TextInjectionService.swift` | Paste or type the text into the focused app |
 
 ## Common Tasks
@@ -71,6 +72,7 @@ Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The d
 ## Dependencies
 
 - **WhisperKit** (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
+- **FluidAudio** (0.18.7+): on-device Parakeet transcription with CoreML
 
 ## Testing Notes
 
