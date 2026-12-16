@@ -27,7 +27,7 @@ open Package.swift
 
 `docs/architecture.md` describes the structure in full. In short:
 
-1. **AppDependencies** (`App/AppDependencies.swift`): builds the services and the `DictationSession` once, after the legacy settings migration; `AppDelegate` owns it
+1. **AppDependencies** (`App/AppDependencies.swift`): builds the services, the one `HotkeyManager` and the `DictationSession` once, after the legacy settings migration; `AppDelegate` owns it
    - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `errorMessage`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
@@ -36,14 +36,14 @@ open Package.swift
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
    - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
    - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses
-   - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`
+   - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
 
 ### Key Patterns
 
 - **Actor isolation**: services and engines are Swift actors
-- **@MainActor**: AppDependencies, DictationSession, Preferences, controllers, coordinators and views
+- **@MainActor**: AppDependencies, DictationSession, Preferences, controllers, coordinators, views, and the hotkey input (`HotkeyManager`, `EventTap`, `FnMonitor`)
 - **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
 
 ## Key Files
