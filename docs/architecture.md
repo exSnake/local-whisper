@@ -69,7 +69,8 @@ Sottovoce/
 │   ├── PermissionsService.swift        # Microphone and Accessibility state
 │   └── DiagnosticLog.swift             # ~/Library/Logs/Sottovoce.log
 ├── UI/                  # SwiftUI and AppKit views
-│   ├── MenuBarView.swift               # Popover
+│   ├── MenuBar/                        # Popover, its status value and the menu bar glyph
+│   ├── Theme/                          # Colour tokens shared by the popover, the glyph and the pill
 │   ├── SettingsView.swift              # Settings sidebar
 │   ├── ShortcutFormatter.swift         # Shortcut as display text
 │   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
@@ -92,7 +93,9 @@ Sottovoce/
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `ShortcutController` and the copy, Settings and Quit commands to the views that use them. `MenuBarView` and `OverlayController` read the shortcut label through a reader of `HotkeyManager.shortcutString`. The permission rows read `PermissionsService` on each redraw and redraw with the views observing `DictationSession`.
+Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `ShortcutController` and the copy, Settings and Quit commands to the views that use them. `MenuBarView` reads the shortcut's keycaps through `ShortcutFormatter.keycaps(of:)`, and `OverlayController` the shortcut label through `HotkeyManager.shortcutString`. The popover's dictation strip shows the `OverlayModel` of `OverlayController`, so it follows the same levels, timer and cancel command as the pill.
+
+`MenuBarStatus` derives what the popover and the status item show from the session, the model controller, the language and the permissions: the status line and its tone, the block under the header, the model row, and the two short messages (`sessionNotice` under the block, `ModelRow.notice` in the model row). `PopoverContent` lays out a `MenuBarStatus` and holds no app state, and `MenuBarView` builds the status from the live objects. `AppDelegate` recomputes the status when any of them changes and applies `GlyphAppearance` to the status item button: tint, dimming and the accessibility label. Colours come from `SottovoceColor` and its `Color` counterparts; sizes from `PopoverMetrics` and `OverlayMetrics`. The permission rows read `PermissionsService` on each redraw and redraw with the views observing `DictationSession`.
 
 ## Transcription engine
 
@@ -144,6 +147,8 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 ## Tests
 
 `swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows, WhisperKit or FluidAudio model loading. `SOTTOVOCE_E2E=1 swift test --filter ParakeetEndToEndTests` downloads Parakeet Ultra into a temporary directory and transcribes an Italian and an English sentence spoken by the system voices. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeAudioInput` hands chunks to `AudioCaptureService` in place of the microphone, and `SteppingClock` gives it clock readings that move only when a test advances them and announces each one, so a test waits for a chunk to be handled without sleeping. `AudioConverter` tests convert synthetic PCM buffers and never open an audio device. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
+
+Snapshot tests render views offscreen and write PNG files for review; they are skipped unless `SOTTOVOCE_SNAPSHOTS` names an output directory: `SOTTOVOCE_SNAPSHOTS=/tmp/snapshots swift test --filter Snapshot`. `SnapshotRenderer.write(_:name:)` hosts any view in a borderless offscreen window and writes `<name>-light.png` and `<name>-dark.png` at the size the view fits. `PopoverSnapshotTests.cases` lists one popover state per line as a file name and a `MenuBarStatus.fixture(...)`, whose arguments default to a ready app with the default model, so a new state is one more line. The pulsing recording dot does not appear in the offscreen render.
 
 ## Dependencies
 
