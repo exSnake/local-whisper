@@ -19,8 +19,8 @@
 #                             search list.
 #   SPARKLE_PUBLIC_KEY        EdDSA public key written to Info.plist as SUPublicEDKey.
 #                             Defaults to the key on the SPARKLE_PUBLIC_KEY line below.
-#                             Required with a Developer ID SIGN_IDENTITY; an ad hoc build
-#                             without it has no updater.
+#                             Required with a Developer ID SIGN_IDENTITY; set it empty
+#                             for an ad hoc build with no updater.
 #   SPARKLE_PRIVATE_KEY       EdDSA private key that signs the DMG in the appcast, passed
 #                             to generate_appcast on standard input.
 #   SPARKLE_PRIVATE_KEY_FILE  file holding that private key, when SPARKLE_PRIVATE_KEY is
@@ -34,7 +34,7 @@ readonly BUNDLE_ID="com.exsnake.sottovoce"
 readonly SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 readonly NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 readonly NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
-readonly SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-OUyeE6vDKeUEthdffuWn2g4sSBFyrCceD2HhJWDn9Yg=}"
+readonly SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY-OUyeE6vDKeUEthdffuWn2g4sSBFyrCceD2HhJWDn9Yg=}"
 readonly SPARKLE_PRIVATE_KEY_FILE="${SPARKLE_PRIVATE_KEY_FILE:-}"
 readonly REPOSITORY_URL="https://github.com/exSnake/sottovoce"
 readonly FEED_URL="$REPOSITORY_URL/releases/latest/download/appcast.xml"
