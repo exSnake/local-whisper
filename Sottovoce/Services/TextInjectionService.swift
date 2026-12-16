@@ -26,8 +26,9 @@ actor TextInjectionService: TextInjecting {
     /// Paste mode writes the clipboard, sleeps 100 ms, then presses Command-V for 5 ms. It throws
     /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it during the wait,
     /// and leaves the board untouched when the destination changed before the copy.
-    /// Keypress mode types each character on the US layout, holding each key 2 ms and pausing 2 ms after it,
-    /// and skips characters the layout cannot type. It stops before the first character sent to a changed destination.
+    /// Keypress mode types each character, holding each key 2 ms and pausing 2 ms after it: characters on the US layout
+    /// press their key, every other character is sent as its Unicode text. It stops before the first character sent to a
+    /// changed destination.
     /// Stops with `CancellationError` as soon as the calling task is cancelled: during the sleep the clipboard
     /// keeps the text and no key is sent, and while typing it stops before the next character.
     /// A key already pressed is always released.
@@ -86,18 +87,8 @@ actor TextInjectionService: TextInjecting {
         for char in text {
             try Task.checkCancellation()
             try await requireDestination(isDestinationUnchanged)
-            guard let (keyCode, needsShift) = USKeyMap.key(for: char) else {
-                injectionLogger.warning("Unsupported character for keypress simulation: \(char)")
-                continue
-            }
             do {
-                try keys.press(
-                    keyCode,
-                    flags: needsShift ? .maskShift : nil,
-                    source: source,
-                    hold: .milliseconds(2),
-                    settle: .milliseconds(2)
-                )
+                try type(char, source: source)
             } catch {
                 switch error {
                 case .keyDown: injectionLogger.error("Failed to create keyDown for char: \(char)")
@@ -107,5 +98,19 @@ actor TextInjectionService: TextInjecting {
         }
 
         injectionLogger.info("Simulated \(text.count) keypresses")
+    }
+
+    private func type(_ character: Character, source: CGEventSource?) throws(KeyEventPoster.ConstructionFailure) {
+        guard let (keyCode, needsShift) = USKeyMap.key(for: character) else {
+            try keys.type(character, source: source, hold: .milliseconds(2), settle: .milliseconds(2))
+            return
+        }
+        try keys.press(
+            keyCode,
+            flags: needsShift ? .maskShift : nil,
+            source: source,
+            hold: .milliseconds(2),
+            settle: .milliseconds(2)
+        )
     }
 }

@@ -24,7 +24,7 @@ final class TextInjectionServiceTests {
         pasteboardName: NSPasteboard.Name,
         clipboard: ClipboardWriter? = nil,
         makeEvent: @escaping @Sendable (CGEventSource?, CGKeyCode, Bool) -> CGEvent? = {
-            CGEvent(keyboardEventSource: $0, virtualKey: $1, keyDown: $2)
+            PostedKeyEvents.layoutFreeEvent(source: $0, keyCode: $1, isDown: $2)
         },
         sleep: (@Sendable (Duration) async throws -> Void)? = nil
     ) -> TextInjectionService {
@@ -71,9 +71,32 @@ final class TextInjectionServiceTests {
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [49, 36, 48])
     }
 
-    @Test func keypressModeSkipsCharactersOutsideTheUSLayout() async throws {
+    @Test(arguments: ["caffè perché", "ok 👍🏽", "こんにちは"])
+    func keypressModeTypesEveryCharacterInOrderAsATaggedPair(text: String) async throws {
+        try await service.injectText(text, useSimulateKeypresses: true, isDestinationUnchanged: { true })
+
+        let expected = text.flatMap { character -> [PostedKeyEvents.Key] in
+            let key = USKeyMap.key(for: character)
+            return [true, false].map { isDown in
+                PostedKeyEvents.Key(
+                    keyCode: Int64(key?.keyCode ?? 0),
+                    isDown: isDown,
+                    shift: key?.shift ?? false,
+                    command: false,
+                    tag: KeyEventPoster.syntheticEventTag,
+                    text: key == nil ? String(character) : ""
+                )
+            }
+        }
+        #expect(posted.all == expected)
+    }
+
+    @Test func keypressModeSendsCharactersOutsideTheUSLayoutAsTheirText() async throws {
         try await service.injectText("è€a", useSimulateKeypresses: true, isDestinationUnchanged: { true })
-        #expect(posted.all.filter(\.isDown).map(\.keyCode) == [0])
+
+        let downs = posted.all.filter(\.isDown)
+        #expect(downs.map(\.keyCode) == [0, 0, 0])
+        #expect(downs.map(\.text) == ["è", "€", ""])
     }
 
     @Test(arguments: [true, false])
@@ -183,11 +206,6 @@ final class TextInjectionServiceTests {
         #expect(downs.map(\.shift) == Array(repeating: false, count: 26) + Array(repeating: true, count: 26))
     }
 
-    @Test func keypressModeWithNoMappedCharacterSendsNothingAndReturns() async throws {
-        try await service.injectText("日本語", useSimulateKeypresses: true, isDestinationUnchanged: { true })
-        #expect(posted.all.isEmpty)
-    }
-
     @Test func pasteModeWritesTheClipboardWaits100msThenHoldsCommandVFor5ms() async throws {
         try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
@@ -234,11 +252,20 @@ final class TextInjectionServiceTests {
         ])
     }
 
-    @Test func keypressModeSkipsUnmappedCharactersWithoutPausing() async throws {
-        try await service.injectText("è\n\t", useSimulateKeypresses: true, isDestinationUnchanged: { true })
+    @Test func keypressModeHoldsAndPausesAroundATypedCharacterLikeAKey() async throws {
+        try await service.injectText("è\n", useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
-        #expect(posted.timeline.count == 8)
-        #expect(posted.all.map(\.keyCode) == [36, 36, 48, 48])
+        let tag = KeyEventPoster.syntheticEventTag
+        #expect(posted.timeline == [
+            .key(.init(keyCode: 0, isDown: true, shift: false, command: false, tag: tag, text: "è")),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 0, isDown: false, shift: false, command: false, tag: tag, text: "è")),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 36, isDown: true, shift: false, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 36, isDown: false, shift: false, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+        ])
     }
 
     @Test func pasteModeSendsNoKeyWhenTheBoardRefusesTheWrite() async {
@@ -271,7 +298,7 @@ final class TextInjectionServiceTests {
     @Test(arguments: [true, false])
     func pasteModeSendsNoKeyWhenAnEventCannotBeBuilt(failingKeyDown: Bool) async throws {
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
-            isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+            isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
         })
 
         try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
@@ -283,7 +310,7 @@ final class TextInjectionServiceTests {
     @Test(arguments: [true, false])
     func keypressModeSkipsACharacterWhoseEventCannotBeBuilt(failingKeyDown: Bool) async throws {
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
-            keyCode == 11 && isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+            keyCode == 11 && isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
         })
 
         try await service.injectText("abc", useSimulateKeypresses: true, isDestinationUnchanged: { true })
