@@ -22,8 +22,10 @@ struct PopoverSnapshotTests {
         ("popover-restart", .fixture(needsRelaunch: true)),
         ("popover-error", .fixture(state: .error("Could not insert the text in this app"), lastTranscription: text)),
         ("popover-parakeet", .fixture(model: ModelOption.all[1], language: "it")),
-        ("popover-notices", .fixture(state: .recording, lastTranscription: text, sessionNotice: "The app changed, so the text was copied.", modelNotice: "Parakeet Ultra loads when this recording ends.")),
-        ("popover-load-failed", .fixture(isModelLoaded: false, modelNotice: "Could not load Parakeet Ultra.")),
+        ("popover-kept-back-error", .fixture(state: .error(DeliveryFailure.clipboardChanged.localizedDescription), lastTranscription: text, deliveryFailure: .clipboardChanged)),
+        ("popover-kept-back", .fixture(lastTranscription: text, deliveryFailure: .destinationChanged)),
+        ("popover-model-pending", .fixture(state: .recording, lastTranscription: text, modelNotice: .pending(modelName: "Parakeet Ultra", afterDictation: true))),
+        ("popover-load-failed", .fixture(model: ModelOption.all[1], isModelLoaded: false, modelNotice: .failed(ModelLoadFailure(modelName: "Parakeet Ultra", fallbackName: "Whisper Large v3 Turbo")))),
     ]
 
     @Test(arguments: cases.map(\.0))

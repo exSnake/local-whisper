@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Loaded", or the load progress of the saved model.
+/// "Loaded", the load progress of the saved model, or that it loads next.
 struct ModelRowStatus: View {
     let status: ModelListState.Status
 
@@ -21,6 +21,10 @@ struct ModelRowStatus: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.svAccent)
             }
+        case .pending:
+            Text("Loads next")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

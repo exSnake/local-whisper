@@ -19,11 +19,14 @@ struct SettingsSnapshotTests {
         ("settings-dictation", .dictation, { dictation(.default) }),
         ("settings-dictation-globe", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])) }),
         ("settings-dictation-modifiers", .dictation, { dictation(Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])) }),
+        ("settings-dictation-function-key", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])) }),
         ("settings-dictation-capturing", .dictation, { dictation(.default, isCapturing: true) }),
         ("settings-model-whisper", .model, { model(selected: turbo, loaded: turbo) }),
         ("settings-model-parakeet", .model, { model(selected: parakeet, loaded: parakeet, language: "it") }),
         ("settings-model-loading", .model, { model(selected: large, loaded: nil, progress: 0.34) }),
-        ("settings-model-fallback", .model, { model(selected: large, loaded: turbo, message: "Could not load Whisper Large v3. Whisper Large v3 Turbo is in use.") }),
+        ("settings-model-fallback", .model, { model(selected: large, loaded: turbo) }),
+        ("settings-model-pending", .model, { model(selected: parakeet, loaded: turbo, pending: parakeet, notice: .pending(modelName: parakeet.name, afterDictation: true)) }),
+        ("settings-model-load-failed", .model, { model(selected: large, loaded: nil, notice: .failed(ModelLoadFailure(modelName: large.name, fallbackName: turbo.name))) }),
         ("settings-model-none", .model, { model(selected: turbo, loaded: nil) }),
         ("settings-vocabulary-empty", .vocabulary, { vocabulary([]) }),
         ("settings-vocabulary", .vocabulary, { vocabulary(["Sottovoce", "WhisperKit", "Giulia Esposito", "xhub", "Grafana", "Kubernetes", "PostgreSQL"]) }),
@@ -63,7 +66,8 @@ struct SettingsSnapshotTests {
         loaded: ModelOption?,
         progress: Double = 0,
         language: String = "en",
-        message: String? = nil
+        pending: ModelOption? = nil,
+        notice: ModelNotice? = nil
     ) -> AnyView {
         AnyView(ModelPane(
             state: ModelListState(
@@ -72,10 +76,11 @@ struct SettingsSnapshotTests {
                 loadedID: loaded?.id,
                 isModelLoaded: loaded != nil,
                 loadProgress: progress,
-                current: loaded ?? selected
+                pendingID: pending?.id,
+                current: loaded ?? selected,
+                notice: notice
             ),
             language: .constant(language),
-            statusMessage: message,
             select: { _ in }
         ))
     }

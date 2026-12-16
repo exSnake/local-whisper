@@ -91,6 +91,44 @@ struct MenuBarStatusTests {
         #expect(idle.sessionNotice == nil)
     }
 
+    @MainActor
+    @Test func theLiveStatusReadsTheDeliveryFailureAndTheWaitingSelection() {
+        let store = IsolatedDefaults()
+        let preferences = Preferences(defaults: store.defaults)
+        let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
+        permissions.recheck()
+        let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
+        let session = DictationSession()
+        let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
+        session.lastTranscription = "Ciao"
+        session.deliveryFailure = .clipboardRefused
+
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+
+        #expect(status.statusLine == "Text kept back")
+        #expect(status.sessionNotice == "The clipboard refused the text. Copy it from Last transcription.")
+        #expect(status.lastTranscription == "Ciao")
+        #expect(status.model.notice == nil)
+    }
+
+    @MainActor
+    @Test func theLiveStatusNamesASelectionHeldByTheDictation() {
+        let store = IsolatedDefaults()
+        let preferences = Preferences(defaults: store.defaults)
+        let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
+        permissions.recheck()
+        let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
+        let session = DictationSession()
+        let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
+        session.state = .recording
+        models.select(ModelOption.parakeetUltraID)
+
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+
+        #expect(status.model.notice == .pending(modelName: "Parakeet Ultra", afterDictation: true))
+        #expect(status.tone == .recording)
+    }
+
     @Test func aDownloadShowsItsProgress() {
         let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadProgress: 0.339)
 
@@ -107,23 +145,83 @@ struct MenuBarStatusTests {
     }
 
     @Test func aFailedLoadShowsTheModelControllerMessage() {
-        let failed = MenuBarStatus.fixture(isModelLoaded: false, modelNotice: "Could not load Parakeet Ultra")
+        let failure = ModelLoadFailure(modelName: "Parakeet Ultra", fallbackName: "Whisper Large v3 Turbo")
+        let failed = MenuBarStatus.fixture(isModelLoaded: false, modelNotice: .failed(failure))
 
         #expect(failed.statusLine == "No model loaded")
         #expect(failed.tone == .attention)
-        #expect(failed.model == .init(title: "No model loaded", detail: nil, mark: .none, notice: "Could not load Parakeet Ultra"))
+        #expect(failed.model == .init(title: "No model loaded", detail: nil, mark: .none, notice: .failed(failure)))
+        #expect(failed.model.notice?.text == "Could not load Parakeet Ultra or Whisper Large v3 Turbo.")
     }
 
     @Test func aLoadedModelKeepsAModelNotice() {
-        let deferred = MenuBarStatus.fixture(state: .recording, modelNotice: "Switches after this recording")
+        let deferred = MenuBarStatus.fixture(state: .recording, modelNotice: .pending(modelName: "Parakeet Ultra", afterDictation: true))
 
         #expect(deferred.model.mark == .loaded)
-        #expect(deferred.model.notice == "Switches after this recording")
+        #expect(deferred.model.notice?.text == "Parakeet Ultra loads when the dictation ends.")
     }
 
-    @Test func theSessionNoticeIsPassedThrough() {
-        #expect(MenuBarStatus.fixture(sessionNotice: "Copied instead of pasted").sessionNotice == "Copied instead of pasted")
+    @Test func aPendingModelIsNoAttentionState() {
+        let pending = MenuBarStatus.fixture(modelNotice: .pending(modelName: "Parakeet Ultra", afterDictation: false))
+
+        #expect(pending.statusLine == "Ready")
+        #expect(pending.tone == .ready)
+        #expect(pending.model.notice?.needsAttention == false)
+        #expect(pending.model.notice?.text == "Parakeet Ultra loads after the current model.")
+    }
+
+    @Test func aSelectionWaitingForTheLaunchLoadKeepsTheLoadingRow() {
+        let loading = MenuBarStatus.fixture(isModelLoaded: false, modelNotice: .pending(modelName: "Parakeet Ultra", afterDictation: false))
+
+        #expect(loading.statusLine == "Loading model")
+        #expect(loading.model.title == "Loading Whisper Large v3 Turbo")
+        #expect(loading.model.notice == .pending(modelName: "Parakeet Ultra", afterDictation: false))
+    }
+
+    @Test func noDeliveryFailureLeavesNoSessionNotice() {
         #expect(MenuBarStatus.fixture().sessionNotice == nil)
+        #expect(MenuBarStatus.fixture(state: .error("Too short to transcribe")).sessionNotice == nil)
+    }
+
+    @Test(arguments: [DeliveryFailure.clipboardRefused, .clipboardChanged, .destinationChanged])
+    func aDeliveryFailureShowsWhereTheTextIsWhileItsErrorShows(_ failure: DeliveryFailure) {
+        let status = MenuBarStatus.fixture(state: .error(failure.localizedDescription), lastTranscription: "Ciao", deliveryFailure: failure)
+
+        #expect(status.statusLine == "Text kept back")
+        #expect(status.tone == .attention)
+        #expect(status.block == .error(failure.localizedDescription))
+        #expect(status.sessionNotice == "Copy it from Last transcription.")
+        #expect(status.lastTranscription == "Ciao")
+    }
+
+    @Test func aDeliveryFailureStaysAfterTheErrorFallsBackToIdle() {
+        let status = MenuBarStatus.fixture(lastTranscription: "Ciao", deliveryFailure: .destinationChanged)
+
+        #expect(status.statusLine == "Text kept back")
+        #expect(status.tone == .attention)
+        #expect(status.block == .none)
+        #expect(status.sessionNotice == "Focus moved before the text arrived. Copy it from Last transcription.")
+        #expect(status.lastTranscription == "Ciao")
+        #expect(GlyphAppearance(tone: status.tone).tint == .systemOrange)
+    }
+
+    @Test func eachDeliveryFailureSaysWhatHappenedOnce() {
+        let notices = [DeliveryFailure.clipboardRefused, .clipboardChanged, .destinationChanged]
+            .map { MenuBarStatus.fixture(deliveryFailure: $0).sessionNotice }
+
+        #expect(notices == [
+            "The clipboard refused the text. Copy it from Last transcription.",
+            "The clipboard changed before pasting. Copy it from Last transcription.",
+            "Focus moved before the text arrived. Copy it from Last transcription.",
+        ])
+    }
+
+    @Test func anotherErrorKeepsItsOwnStatusOverAnEarlierDeliveryFailure() {
+        let status = MenuBarStatus.fixture(state: .error("The model is still loading."), deliveryFailure: .clipboardChanged)
+
+        #expect(status.statusLine == "Last dictation failed")
+        #expect(status.block == .error("The model is still loading."))
+        #expect(status.sessionNotice == nil)
     }
 
     @Test func aModelThatDetectsTheLanguageSaysSo() {

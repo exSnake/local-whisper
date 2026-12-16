@@ -510,7 +510,7 @@ function dictation(v){
  if(v==='capture')field=`<span class="rec-field live">Press a shortcut<span class="xx">${ic('xfill')}</span></span>`;
  else if(v==='globe')field=`<span class="rec-field">${keys(['globe'])}<span class="xx">${ic('xfill')}</span></span>`;
  else field=`<span class="rec-field">${keys(SHORT)}<span class="xx">${ic('xfill')}</span></span>`;
- const foot=v==='capture'?'Use a key with modifiers, or two or more modifiers alone such as ⌥⌘. Esc cancels.'
+ const foot=v==='capture'?'Use a key with modifiers, a function key alone, or two or more modifiers alone such as ⌥⌘. Esc cancels.'
    :v==='globe'?'In System Settings &gt; Keyboard, set “Press <span style="display:inline-block;vertical-align:-2px">'+ic('globe')+'</span> key to” to “Do Nothing”. <span class="btn link">Open Keyboard Settings</span>':'';
  return sec('Shortcut',
    row('Shortcut',field+`<span class="popup plain">Presets<span class="chev">${ic('chev')}</span></span>`)+
@@ -633,6 +633,7 @@ const DECK=[
  ['Header, status, model downloading','(Ready with a yellow dot)','Downloading model','new'],
  ['Header, status, Microphone off','(none)','Needs Microphone access','new'],
  ['Header, status, Accessibility off','(none)','Needs Accessibility access','new'],
+ ['Header, status, text kept back','(none)','Text kept back','new'],
  ['Idle hint','Hold to record','Hold to talk. Double-tap for hands-free.','changed'],
  ['Shortcut section title','Keyboard Shortcut','removed (keycaps in the header)','removed'],
  ['Shortcut keycaps, Globe key','🌐','globe symbol keycap','changed'],
@@ -644,6 +645,8 @@ const DECK=[
  ['Model row, download amount','(none)','{done} of {total}','new'],
  ['Model row, not loaded','Model not loaded','No model loaded','changed'],
  ['Model row, not loaded, reason','(none)','Loads after Microphone access is allowed.','new'],
+ ['Model row, selection waiting','(none)','{model name} loads when the dictation ends. / {model name} loads after the current model.','new'],
+ ['Model row, load failed','(none)','Could not load {model name}. / Could not load {model name} or {default model name}.','new'],
  ['Permissions title','Permissions Required','Permissions','changed'],
  ['Permission row title','Microphone','Microphone','kept'],
  ['Permission row title','Accessibility','Accessibility','kept'],
@@ -653,6 +656,7 @@ const DECK=[
  ['Permission row, allowed, accessibility label','(checkmark only)','Allowed','new'],
  ['Permissions footnote','(none)','Quit and reopen Sottovoce after allowing Accessibility.','new'],
  ['Error row, detail','(none)','Copy it from Last transcription.','new'],
+ ['Kept-back notice, after the error','(none)','{what happened}. Copy it from Last transcription.','new'],
  ['Last transcription title','Last Transcription','Last transcription','changed'],
  ['Last transcription, feedback','Copied!','Copied','changed'],
  ['Last transcription, tooltip','Click to copy to clipboard','Copy','changed'],
@@ -673,6 +677,9 @@ const DECK=[
  ['TranscriptionError.failed','Transcription failed: {message}','Transcription failed: {message}','kept'],
  ['TextInjectionError.injectionFailed','Failed to inject text into the focused application','Could not insert the text in this app','changed'],
  ['TextInjectionError.accessibilityRequired','Accessibility permission is required for text injection','Accessibility access is off','changed'],
+ ['DeliveryFailure.clipboardRefused','The clipboard refused the text. Copy it from the menu.','The clipboard refused the text','changed'],
+ ['DeliveryFailure.clipboardChanged','The clipboard changed before pasting. Copy the text from the menu.','The clipboard changed before pasting','changed'],
+ ['DeliveryFailure.destinationChanged','Focus moved before delivery. Copy the text from the menu.','Focus moved before the text arrived','changed'],
  ['#','Settings window and sidebar'],
  ['Window title','Sottovoce Settings','{pane name}','changed'],
  ['Sidebar','Model','Model','kept'],
@@ -687,6 +694,8 @@ const DECK=[
  ['Status card, loading','Loading Model...','Loading (on the selected row)','changed'],
  ['Status card, model id','{model id}','removed','removed'],
  ['Selected row, downloading','(none)','{done} of {total}','new'],
+ ['Selected row, waiting','(none)','Loads next','new'],
+ ['List footer, waiting or failed','(none)','the model row\'s message','new'],
  ['Section title','Select Model','removed','removed'],
  ['Model names (6)','Whisper Large v3 Turbo, … Whisper Medium','unchanged','kept'],
  ['Size, Large v3 Turbo','632MB','632 MB','changed'],
@@ -717,7 +726,7 @@ const DECK=[
  ['Section title','Recording Shortcut','Shortcut','changed'],
  ['Change button','Change','removed (click the field)','removed'],
  ['Recorder, capturing','Type your shortcut...','Press a shortcut','changed'],
- ['Recorder footer, capturing','(none)','Use a key with modifiers, or two or more modifiers alone such as ⌥⌘. Esc cancels.','new'],
+ ['Recorder footer, capturing','(none)','Use a key with modifiers, a function key alone, or two or more modifiers alone such as ⌥⌘. Esc cancels.','new'],
  ['Recorder clear button, accessibility','(none)','Cancel','new'],
  ['Gesture help','Hold to record, release to transcribe. Double-tap to record hands-free, press again to stop.','Hold: Talk while held. Release to insert. / Double-tap: Record hands-free. Press again to finish.','changed'],
  ['Gesture row','(none)','Single tap: Cancels if no second press follows.','new'],

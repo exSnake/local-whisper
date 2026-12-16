@@ -13,8 +13,8 @@ extension MenuBarStatus {
         accessibilityGranted: Bool = true,
         needsRelaunch: Bool = false,
         lastTranscription: String = "",
-        sessionNotice: String? = nil,
-        modelNotice: String? = nil
+        deliveryFailure: DeliveryFailure? = nil,
+        modelNotice: ModelNotice? = nil
     ) -> MenuBarStatus {
         MenuBarStatus(
             state: state,
@@ -26,7 +26,7 @@ extension MenuBarStatus {
             accessibilityGranted: accessibilityGranted,
             needsRelaunch: needsRelaunch,
             lastTranscription: lastTranscription,
-            sessionNotice: sessionNotice,
+            deliveryFailure: deliveryFailure,
             modelNotice: modelNotice
         )
     }

@@ -43,6 +43,7 @@ struct ModelRow: View {
         case .none: return nil
         case .loaded: return "Loaded"
         case .loading(let percent): return "Loading, \(percent) percent"
+        case .pending: return "Loads next"
         }
     }
 }

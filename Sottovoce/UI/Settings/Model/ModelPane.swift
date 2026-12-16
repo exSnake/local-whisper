@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// The model list, the transcription language and a short status message about the model.
+/// The model list, the transcription language and a short message about the model.
 struct ModelPane: View {
     let state: ModelListState
     @Binding var language: String
-    /// A short message about the model, shown under the list when present.
-    let statusMessage: String?
     let select: (String) -> Void
 
     var body: some View {
@@ -18,10 +16,10 @@ struct ModelPane: View {
                 Text("Model")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    if let statusMessage {
-                        Text(statusMessage)
+                    if let notice = state.notice {
+                        Text(notice.text)
                             .font(.caption)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(notice.needsAttention ? Color.svWarning : Color.primary)
                     }
                     Text("Each model downloads once from Hugging Face, then runs offline.")
                         .font(.caption)

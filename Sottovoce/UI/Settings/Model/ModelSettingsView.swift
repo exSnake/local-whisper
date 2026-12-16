@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The Model pane wired to the saved choice and the model controller.
+/// The Model pane wired to the saved choice, the model controller and the dictation that holds a selection back.
 struct ModelSettingsView: View {
+    @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
 
@@ -13,10 +14,16 @@ struct ModelSettingsView: View {
                 loadedID: models.loadedModelID,
                 isModelLoaded: models.isModelLoaded,
                 loadProgress: models.loadProgress,
-                current: models.currentOption
+                pendingID: models.pendingModelID,
+                current: models.currentOption,
+                notice: ModelNotice(
+                    pendingID: models.pendingModelID,
+                    catalog: models.catalog,
+                    dictationIsBusy: session.isBusy,
+                    loadFailure: models.loadFailure
+                )
             ),
             language: $preferences.language,
-            statusMessage: nil,
             select: { models.select($0) }
         )
     }

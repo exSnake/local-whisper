@@ -68,4 +68,54 @@ struct ModelListStateTests {
         #expect(list.acceptsLanguageChoice)
         #expect(list.languageNote == nil)
     }
+
+    @Test func aSelectionWaitingForTheDictationSaysItLoadsNextWhileTheModelInMemoryStaysLoaded() {
+        let notice = ModelNotice.pending(modelName: parakeet.name, afterDictation: true)
+        let list = ModelListState(
+            catalog: ModelOption.all,
+            selectedID: parakeet.id,
+            loadedID: turbo.id,
+            isModelLoaded: true,
+            loadProgress: 0,
+            pendingID: parakeet.id,
+            current: turbo,
+            notice: notice
+        )
+
+        #expect(row(parakeet, in: list).isSelected)
+        #expect(row(parakeet, in: list).status == .pending)
+        #expect(row(turbo, in: list).status == .loaded)
+        #expect(list.notice == notice)
+    }
+
+    @Test func aSelectionWaitingForTheLaunchLoadDoesNotTakeItsProgress() {
+        let list = ModelListState(
+            catalog: ModelOption.all,
+            selectedID: parakeet.id,
+            loadedID: nil,
+            isModelLoaded: false,
+            loadProgress: 0.4,
+            pendingID: parakeet.id,
+            current: parakeet
+        )
+
+        #expect(row(parakeet, in: list).status == .pending)
+        #expect(list.rows.filter { $0.status != .none }.count == 1)
+    }
+
+    @Test func aFailedLoadIsTheNoticeUnderTheList() {
+        let failure = ModelLoadFailure(modelName: large.name, fallbackName: turbo.name)
+        let list = ModelListState(
+            catalog: ModelOption.all,
+            selectedID: large.id,
+            loadedID: nil,
+            isModelLoaded: false,
+            loadProgress: 0,
+            current: large,
+            notice: .failed(failure)
+        )
+
+        #expect(list.notice?.text == "Could not load Whisper Large v3 or Whisper Large v3 Turbo.")
+        #expect(list.rows.allSatisfy { $0.status == .none })
+    }
 }

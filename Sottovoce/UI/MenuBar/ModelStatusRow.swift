@@ -32,7 +32,7 @@ struct ModelStatusRow: View {
                 }
             }
             if let notice = row.notice {
-                StatusNotice(text: notice)
+                StatusNotice(text: notice.text, attention: notice.needsAttention)
                     .padding(.leading, IconSquare.Size.popover.side + 9)
             }
         }

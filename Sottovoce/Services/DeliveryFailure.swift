@@ -1,7 +1,7 @@
 import Foundation
 
 /// Why a transcription was kept back from the focused application. The text stays as the
-/// session's last transcription, so the user can still copy it from the menu.
+/// session's last transcription, which the popover offers to copy under Last transcription.
 enum DeliveryFailure: LocalizedError, Equatable, Sendable {
     /// The pasteboard refused the text, so Command-V would have pasted something else.
     case clipboardRefused
@@ -10,11 +10,12 @@ enum DeliveryFailure: LocalizedError, Equatable, Sendable {
     /// The frontmost application or its focused element changed after the recording stopped.
     case destinationChanged
 
+    /// What happened, as the short error the popover, the indicator and the session's `errorMessage` show.
     var errorDescription: String? {
         switch self {
-        case .clipboardRefused: "The clipboard refused the text. Copy it from the menu."
-        case .clipboardChanged: "The clipboard changed before pasting. Copy the text from the menu."
-        case .destinationChanged: "Focus moved before delivery. Copy the text from the menu."
+        case .clipboardRefused: "The clipboard refused the text"
+        case .clipboardChanged: "The clipboard changed before pasting"
+        case .destinationChanged: "Focus moved before the text arrived"
         }
     }
 }

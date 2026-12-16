@@ -11,7 +11,14 @@ extension MenuBarStatus {
             microphoneGranted: permissions.microphoneGranted,
             accessibilityGranted: permissions.accessibilityGranted,
             needsRelaunch: recovery.needsRelaunch,
-            lastTranscription: session.lastTranscription
+            lastTranscription: session.lastTranscription,
+            deliveryFailure: session.deliveryFailure,
+            modelNotice: ModelNotice(
+                pendingID: models.pendingModelID,
+                catalog: models.catalog,
+                dictationIsBusy: session.isBusy,
+                loadFailure: models.loadFailure
+            )
         )
     }
 }

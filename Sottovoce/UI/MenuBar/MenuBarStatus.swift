@@ -33,13 +33,13 @@ struct MenuBarStatus: Equatable {
         let detail: String?
         let mark: Mark
         /// Short message from the model controller, shown under the row.
-        let notice: String?
+        let notice: ModelNotice?
     }
 
     let statusLine: String
     let tone: Tone
     let block: Block
-    /// Short message from the dictation session, shown under the block.
+    /// Short message from the dictation session, shown under the block in the attention colour.
     let sessionNotice: String?
     let model: ModelRow
     let microphoneGranted: Bool
@@ -50,7 +50,8 @@ struct MenuBarStatus: Equatable {
     let lastTranscription: String?
 
     /// `model` is the catalog entry of the model in memory when one is loaded, of the selected model
-    /// otherwise. `language` is a language code, empty when the model detects it.
+    /// otherwise. `language` is a language code, empty when the model detects it. `deliveryFailure` keeps
+    /// the status on the kept-back text until the next recording starts.
     init(
         state: TranscriptionState,
         model: ModelOption?,
@@ -61,18 +62,22 @@ struct MenuBarStatus: Equatable {
         accessibilityGranted: Bool,
         needsRelaunch: Bool = false,
         lastTranscription: String,
-        sessionNotice: String? = nil,
-        modelNotice: String? = nil
+        deliveryFailure: DeliveryFailure? = nil,
+        modelNotice: ModelNotice? = nil
     ) {
         let loaded = isModelLoaded && model != nil
         let downloading = !loaded && loadProgress > 0
-        let failed = !loaded && !downloading && modelNotice != nil
+        let failed = !loaded && !downloading && modelNotice?.needsAttention == true
+        let failureShowing = deliveryFailure.map { state == .error($0.localizedDescription) } ?? false
+        let keptBack = deliveryFailure != nil && (state == .idle || failureShowing)
 
         switch state {
         case .recording:
             (statusLine, tone) = ("Recording", .recording)
         case .transcribing:
             (statusLine, tone) = ("Transcribing", .transcribing)
+        case .error where keptBack:
+            (statusLine, tone) = ("Text kept back", .attention)
         case .error:
             (statusLine, tone) = ("Last dictation failed", .attention)
         case .idle where !microphoneGranted:
@@ -83,6 +88,8 @@ struct MenuBarStatus: Equatable {
             (statusLine, tone) = ("Needs a restart", .attention)
         case .idle where failed:
             (statusLine, tone) = ("No model loaded", .attention)
+        case .idle where keptBack:
+            (statusLine, tone) = ("Text kept back", .attention)
         case .idle where downloading:
             (statusLine, tone) = ("Downloading model", .busy)
         case .idle where !loaded:
@@ -106,7 +113,7 @@ struct MenuBarStatus: Equatable {
             microphoneGranted: microphoneGranted,
             notice: modelNotice
         )
-        self.sessionNotice = sessionNotice
+        self.sessionNotice = Self.sessionNotice(deliveryFailure: keptBack ? deliveryFailure : nil, isShowing: failureShowing)
         self.microphoneGranted = microphoneGranted
         self.accessibilityGranted = accessibilityGranted
         self.needsRelaunch = needsRelaunch
@@ -129,7 +136,7 @@ struct MenuBarStatus: Equatable {
         loadProgress: Double?,
         language: String,
         microphoneGranted: Bool,
-        notice: String?
+        notice: ModelNotice?
     ) -> ModelRow {
         guard let model else {
             return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
@@ -144,10 +151,17 @@ struct MenuBarStatus: Equatable {
         if !microphoneGranted {
             return ModelRow(title: "No model loaded", detail: "Loads after Microphone access is allowed.", mark: .none, notice: notice)
         }
-        if notice != nil {
+        if notice?.needsAttention == true {
             return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
         }
-        return ModelRow(title: "Loading \(model.name)", detail: nil, mark: .none, notice: nil)
+        return ModelRow(title: "Loading \(model.name)", detail: nil, mark: .none, notice: notice)
+    }
+
+    /// Where to find the kept-back text, after what happened unless the error block already says it.
+    private static func sessionNotice(deliveryFailure: DeliveryFailure?, isShowing: Bool) -> String? {
+        guard let deliveryFailure else { return nil }
+        let place = "Copy it from Last transcription."
+        return isShowing ? place : "\(deliveryFailure.localizedDescription). \(place)"
     }
 
     private static func languageLabel(_ code: String, model: ModelOption) -> String {
