@@ -74,7 +74,7 @@ actor WhisperEngine: TranscriptionEngine {
             progressContinuation.yield(1.0)
             report("[WhisperEngine] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
         } catch {
-            report("[WhisperEngine] ❌ Failed to load model \(modelName): \(error)")
+            report("[WhisperEngine] ❌ Failed to load model \(modelName): \(ErrorCode(error))")
             
             if modelName != fallbackModelID {
                 report("[WhisperEngine] 🔄 Retrying with default model...")
