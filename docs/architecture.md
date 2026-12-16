@@ -126,7 +126,7 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 `ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure` and `loadProgress`, and runs one load at a time.
 
-- `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
+- `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone. When a selection made meanwhile is loading or waiting, launch waits for it and loads nothing itself.
 - `select(_:)` is called by the Model tab. It saves the choice at once. When the model is already in memory it does nothing more; otherwise it publishes the model as unloaded, unloads and loads the new one. A model of the other engine goes through the same steps.
 - While a load runs or `DictationSession.isBusy` holds, a selection waits in `pendingModelID` and the model in memory stays, so a dictation transcribes with the model it started with. Once the load has ended and the session is idle or in an error, the last selection made meanwhile loads and the earlier ones are dropped; selecting the model in memory again clears the wait.
 - `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback and while a selection waits; the selection stays saved.
