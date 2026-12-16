@@ -153,13 +153,17 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.session.lastTranscription == "")
     }
 
-    @Test func recordingShorterThanHalfASecondIsDropped() async {
+    @Test func recordingShorterThanHalfASecondIsDroppedWithATimedError() async {
         await harness.recorder.record(seconds: 0.4)
         await dictate()
 
-        #expect(harness.state == .idle)
-        #expect(harness.session.errorMessage == "Recording too short")
+        #expect(harness.state == .error("Too short to transcribe"))
+        #expect(harness.session.errorMessage == "Too short to transcribe")
         #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
+        #expect(await harness.eventually { harness.sleeper.deadlines == [.seconds(3)] })
+        harness.sleeper.advance(by: .seconds(3))
+        #expect(await harness.eventually { harness.state == .idle })
+        #expect(harness.session.errorMessage == "Too short to transcribe")
     }
 
     @Test func recordingOfExactlyHalfASecondIsTranscribed() async {
