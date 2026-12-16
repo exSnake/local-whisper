@@ -1,15 +1,13 @@
 import SwiftUI
 
 struct ModelSettingsView: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
     @State private var isReloading = false
-    
-    private let models = WhisperModelOption.all
     
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Whisper Model")
                         .font(.title2)
@@ -19,29 +17,28 @@ struct ModelSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Current Status
                 HStack(spacing: 12) {
                     ZStack {
                         Circle()
-                            .fill(appState.isModelLoaded ? Color.green.opacity(0.2) : Color.yellow.opacity(0.2))
+                            .fill(models.isModelLoaded ? Color.green.opacity(0.2) : Color.yellow.opacity(0.2))
                             .frame(width: 40, height: 40)
-                        Image(systemName: appState.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                        Image(systemName: models.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle.fill")
                             .font(.title2)
-                            .foregroundStyle(appState.isModelLoaded ? .green : .yellow)
+                            .foregroundStyle(models.isModelLoaded ? .green : .yellow)
                     }
                     
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(appState.isModelLoaded ? "Model Ready" : "Loading Model...")
+                        Text(models.isModelLoaded ? "Model Ready" : "Loading Model...")
                             .font(.headline)
-                        Text(appState.selectedModel)
+                        Text(preferences.selectedModel)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     
                     Spacer()
                     
-                    if !appState.isModelLoaded && appState.modelLoadProgress > 0 {
-                        ProgressView(value: appState.modelLoadProgress)
+                    if !models.isModelLoaded && models.loadProgress > 0 {
+                        ProgressView(value: models.loadProgress)
                             .frame(width: 100)
                     }
                 }
@@ -49,17 +46,16 @@ struct ModelSettingsView: View {
                 .background(Color(nsColor: .controlBackgroundColor))
                 .cornerRadius(12)
                 
-                // Model Selection
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Select Model")
                         .font(.headline)
                     
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(models, id: \.id) { model in
+                        ForEach(models.catalog, id: \.id) { model in
                             ModelCard(
                                 model: model,
-                                isSelected: appState.selectedModel == model.id,
-                                isLoading: isReloading && appState.selectedModel == model.id
+                                isSelected: preferences.selectedModel == model.id,
+                                isLoading: isReloading && preferences.selectedModel == model.id
                             ) {
                                 selectModel(model.id)
                             }
@@ -67,12 +63,11 @@ struct ModelSettingsView: View {
                     }
                 }
                 
-                // Language Selection
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Language")
                         .font(.headline)
                     
-                    Picker("", selection: $appState.language) {
+                    Picker("", selection: $preferences.language) {
                         Text("English").tag("en")
                         Text("Auto-detect").tag("")
                         Divider()
@@ -88,12 +83,11 @@ struct ModelSettingsView: View {
                     .frame(width: 200)
                 }
                 
-                // Recording Options
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Recording Options")
                         .font(.headline)
                     
-                    Toggle(isOn: $appState.muteAudioWhileRecording) {
+                    Toggle(isOn: $preferences.muteAudioWhileRecording) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Mute speakers while recording")
                             Text("Prevents the microphone from picking up audio playing from your speakers")
@@ -106,19 +100,18 @@ struct ModelSettingsView: View {
                     .background(Color(nsColor: .controlBackgroundColor))
                     .cornerRadius(12)
                     
-                    Toggle("Show on-screen indicator", isOn: $appState.showOverlayIndicator)
+                    Toggle("Show on-screen indicator", isOn: $preferences.showOverlayIndicator)
                         .toggleStyle(.switch)
                         .padding()
                         .background(Color(nsColor: .controlBackgroundColor))
                         .cornerRadius(12)
                 }
                 
-                // Text Injection
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Text Injection")
                         .font(.headline)
                     
-                    Toggle(isOn: $appState.useSimulateKeypresses) {
+                    Toggle(isOn: $preferences.useSimulateKeypresses) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Simulate keypresses")
                             Text("Types each character individually instead of pasting. Useful for apps that don't support Cmd+V (e.g., Emacs, terminals).")
@@ -139,22 +132,8 @@ struct ModelSettingsView: View {
     }
     
     private func selectModel(_ modelId: String) {
-        guard modelId != appState.selectedModel || !appState.isModelLoaded else { return }
-        
-        appState.selectedModel = modelId
-        isReloading = true
-        
-        Task {
-            await appState.transcriptionService.unloadModel()
-            await MainActor.run {
-                appState.isModelLoaded = false
-            }
-            await appState.transcriptionService.loadModel(modelName: modelId)
-            let loaded = await appState.transcriptionService.isModelLoaded
-            await MainActor.run {
-                appState.isModelLoaded = loaded
-                isReloading = false
-            }
+        if models.select(modelId, onReloaded: { isReloading = false }) != nil {
+            isReloading = true
         }
     }
 }

@@ -2,16 +2,16 @@ import Testing
 import WhisperKit
 @testable import Sottovoce
 
-struct TranscriptionServiceTests {
+struct WhisperEngineTests {
     @Test func autoDetectSetsNoLanguageAndAsksForDetection() {
-        let options = TranscriptionService.decodingOptions(language: "", promptTokens: nil)
+        let options = WhisperEngine.decodingOptions(language: "", promptTokens: nil)
         #expect(options.language == nil)
         #expect(options.detectLanguage)
     }
 
     @Test(arguments: ["it", "en", "zh", "es", "fr", "de", "ja", "ko"])
     func chosenLanguageIsFixedWithoutDetection(_ code: String) {
-        let options = TranscriptionService.decodingOptions(language: code, promptTokens: nil)
+        let options = WhisperEngine.decodingOptions(language: code, promptTokens: nil)
         #expect(options.language == code)
         #expect(!options.detectLanguage)
     }
@@ -26,7 +26,7 @@ struct TranscriptionServiceTests {
     }
 
     @Test func decodingTranscribesWithoutTimestampsOrSpecialTokens() {
-        let options = TranscriptionService.decodingOptions(language: "it", promptTokens: [11, 22])
+        let options = WhisperEngine.decodingOptions(language: "it", promptTokens: [11, 22])
         #expect(options.task == .transcribe)
         #expect(options.skipSpecialTokens)
         #expect(options.withoutTimestamps)
@@ -34,15 +34,15 @@ struct TranscriptionServiceTests {
     }
 
     @Test func nothingIsLoadedAtFirst() async {
-        let service = TranscriptionService()
+        let service = WhisperEngine()
         #expect(await !service.isModelLoaded)
-        #expect(await service.loadedModelName == nil)
+        #expect(await service.loadedModelID == nil)
     }
 
     @Test func transcribingWithoutAModelThrowsBeforeCheckingTheAudio() async {
-        let service = TranscriptionService()
+        let service = WhisperEngine()
         do {
-            _ = try await service.transcribe(AudioData(samples: []), language: "", prompt: nil)
+            _ = try await service.transcribe(TranscriptionRequest(audio: AudioData(samples: []), language: "", vocabulary: Vocabulary()))
             Issue.record("transcribe returned without a model")
         } catch {
             #expect(error.localizedDescription == "Whisper model is not loaded")

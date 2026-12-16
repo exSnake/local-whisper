@@ -2,11 +2,14 @@ import SwiftUI
 
 struct PermissionsSettingsView: View {
     @EnvironmentObject var appState: AppState
+    // Unread: their publications redraw the grant rows, which read the permission state through AppState.
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
+    let permissions: PermissionActions
     
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Permissions")
                         .font(.title2)
@@ -16,17 +19,15 @@ struct PermissionsSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Permission rows
                 VStack(spacing: 0) {
                     PermissionRow(
                         icon: "mic.fill",
                         iconColor: .red,
                         title: "Microphone",
                         description: "Required to capture your voice for transcription",
-                        isGranted: appState.permissionsService.microphoneGranted
-                    ) {
-                        appState.permissionsService.openMicrophoneSettings()
-                    }
+                        isGranted: appState.permissionsService.microphoneGranted,
+                        action: permissions.grantMicrophone
+                    )
                     
                     Divider()
                         .padding(.leading, 56)
@@ -36,18 +37,16 @@ struct PermissionsSettingsView: View {
                         iconColor: .blue,
                         title: "Accessibility",
                         description: "Required for global shortcuts and auto-paste",
-                        isGranted: appState.permissionsService.accessibilityGranted
-                    ) {
-                        appState.permissionsService.requestAccessibilityPermission()
-                    }
+                        isGranted: appState.permissionsService.accessibilityGranted,
+                        action: permissions.grantAccessibility
+                    )
                 }
                 .background(Color(nsColor: .controlBackgroundColor))
                 .cornerRadius(12)
                 
-                // Refresh button
                 Button {
                     Task {
-                        await appState.permissionsService.checkAllPermissions()
+                        await permissions.refresh()
                     }
                 } label: {
                     Label("Refresh Status", systemImage: "arrow.clockwise")

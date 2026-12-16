@@ -28,7 +28,7 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func startWithoutMutingWhenTheSettingIsOff() async {
-        harness.appState.muteAudioWhileRecording = false
+        harness.appState.preferences.muteAudioWhileRecording = false
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
 
@@ -103,8 +103,8 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func transcriptionGetsTheRecordingLanguageAndVocabulary() async {
-        harness.appState.language = "it"
-        harness.appState.customVocabulary = ["Sottovoce", "WhisperKit"]
+        harness.appState.preferences.language = "it"
+        harness.appState.preferences.vocabulary = Vocabulary(terms: ["Sottovoce", "WhisperKit"])
         await harness.recorder.record(seconds: 3)
 
         await dictate()
@@ -113,14 +113,14 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func autoDetectPassesAnEmptyLanguageAndNoPrompt() async {
-        harness.appState.language = ""
+        harness.appState.preferences.language = ""
         await dictate()
 
         #expect(await harness.transcriber.requests == [.init(seconds: 2, language: "", prompt: nil)])
     }
 
     @Test func injectionFollowsTheTypingSettings() async {
-        harness.appState.useSimulateKeypresses = true
+        harness.appState.preferences.useSimulateKeypresses = true
         await dictate()
 
         #expect(await harness.injector.injections == [
@@ -403,12 +403,12 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.transcriber.hold(at: gate)
         await harness.coordinator.startRecordingIfIdle()
-        harness.appState.language = "it"
+        harness.appState.preferences.language = "it"
         let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
         #expect(await gate.waitForArrival())
 
-        harness.appState.language = "de"
-        harness.appState.useSimulateKeypresses = true
+        harness.appState.preferences.language = "de"
+        harness.appState.preferences.useSimulateKeypresses = true
         await gate.open()
         await stop.value
 

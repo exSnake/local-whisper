@@ -3,11 +3,11 @@ import Testing
 
 struct WhisperModelOptionTests {
     @Test func defaultModelIsTheCompressedLargeV3Turbo() {
-        #expect(TranscriptionService.defaultModel == "openai_whisper-large-v3-v20240930_turbo_632MB")
+        #expect(WhisperModelOption.defaultID == "openai_whisper-large-v3-v20240930_turbo_632MB")
     }
 
     @Test func defaultModelIsListedFirst() {
-        #expect(WhisperModelOption.all.first?.id == TranscriptionService.defaultModel)
+        #expect(WhisperModelOption.all.first?.id == WhisperModelOption.defaultID)
     }
 
     @Test func offeredModelsInDisplayOrder() {

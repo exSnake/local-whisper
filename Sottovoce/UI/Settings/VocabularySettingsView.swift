@@ -1,13 +1,12 @@
 import SwiftUI
 
 struct VocabularySettingsView: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
     @State private var newWord = ""
     
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                // Header
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Custom Vocabulary")
                         .font(.title2)
@@ -17,7 +16,6 @@ struct VocabularySettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 
-                // Add new word
                 HStack(spacing: 12) {
                     TextField("Add a word or phrase...", text: $newWord)
                         .textFieldStyle(.roundedBorder)
@@ -31,11 +29,10 @@ struct VocabularySettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.accentColor)
-                    .disabled(newWord.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(Vocabulary.term(from: newWord) == nil)
                 }
                 
-                // Word list
-                if appState.customVocabulary.isEmpty {
+                if preferences.vocabulary.terms.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "text.book.closed")
                             .font(.system(size: 40))
@@ -54,7 +51,7 @@ struct VocabularySettingsView: View {
                     .cornerRadius(12)
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(appState.customVocabulary.enumerated()), id: \.offset) { index, word in
+                        ForEach(Array(preferences.vocabulary.terms.enumerated()), id: \.offset) { index, word in
                             HStack {
                                 Text(word)
                                     .font(.body)
@@ -72,7 +69,7 @@ struct VocabularySettingsView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 12)
                             
-                            if index < appState.customVocabulary.count - 1 {
+                            if index < preferences.vocabulary.terms.count - 1 {
                                 Divider()
                                     .padding(.leading, 16)
                             }
@@ -82,7 +79,6 @@ struct VocabularySettingsView: View {
                     .cornerRadius(12)
                 }
                 
-                // Tips
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Tips", systemImage: "lightbulb")
                         .font(.headline)
@@ -114,22 +110,18 @@ struct VocabularySettingsView: View {
     }
     
     private func addWord() {
-        let trimmed = newWord.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        guard !appState.customVocabulary.contains(trimmed) else {
-            newWord = ""
-            return
-        }
-        
-        withAnimation {
-            appState.customVocabulary.append(trimmed)
+        guard let term = Vocabulary.term(from: newWord) else { return }
+        if let updated = preferences.vocabulary.adding(term) {
+            withAnimation {
+                preferences.vocabulary = updated
+            }
         }
         newWord = ""
     }
     
     private func removeWord(at index: Int) {
-        _ = withAnimation {
-            appState.customVocabulary.remove(at: index)
+        withAnimation {
+            preferences.vocabulary = preferences.vocabulary.removing(at: index)
         }
     }
 }

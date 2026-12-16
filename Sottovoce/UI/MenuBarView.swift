@@ -2,18 +2,22 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
+    let permissions: PermissionActions
+    /// Opens the Settings window.
+    let openSettings: () -> Void
+    /// Quits the app.
+    let quit: () -> Void
     
     var body: some View {
         VStack(spacing: 16) {
-            // Header
             headerSection
             
             Divider()
             
-            // Status Section
             statusSection
             
-            // Permissions Section (if needed)
             if !appState.permissionsService.allPermissionsGranted {
                 Divider()
                 permissionsSection
@@ -21,18 +25,15 @@ struct MenuBarView: View {
             
             Divider()
             
-            // Last Transcription
             if !appState.lastTranscription.isEmpty {
                 lastTranscriptionSection
                 Divider()
             }
             
-            // Shortcut Info
             shortcutSection
             
             Divider()
             
-            // Actions
             actionsSection
         }
         .padding()
@@ -69,7 +70,7 @@ struct MenuBarView: View {
     private var statusColor: Color {
         switch appState.transcriptionState {
         case .idle:
-            return appState.isModelLoaded ? .green : .yellow
+            return models.isModelLoaded ? .green : .yellow
         case .recording:
             return .red
         case .transcribing:
@@ -82,19 +83,18 @@ struct MenuBarView: View {
     // MARK: - Status Section
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // Model Status
             HStack {
-                Image(systemName: appState.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle")
-                    .foregroundColor(appState.isModelLoaded ? .green : .orange)
+                Image(systemName: models.isModelLoaded ? "checkmark.circle.fill" : "arrow.down.circle")
+                    .foregroundColor(models.isModelLoaded ? .green : .orange)
                 
-                if appState.isModelLoaded {
-                    Text("Model loaded: \(appState.selectedModel)")
+                if models.isModelLoaded {
+                    Text("Model loaded: \(preferences.selectedModel)")
                         .font(.caption)
-                } else if appState.modelLoadProgress > 0 {
+                } else if models.loadProgress > 0 {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Loading model...")
                             .font(.caption)
-                        ProgressView(value: appState.modelLoadProgress)
+                        ProgressView(value: models.loadProgress)
                             .progressViewStyle(.linear)
                     }
                 } else {
@@ -106,7 +106,6 @@ struct MenuBarView: View {
                 Spacer()
             }
             
-            // Error Message
             if let error = appState.errorMessage {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -126,20 +125,18 @@ struct MenuBarView: View {
                 .font(.caption)
                 .fontWeight(.semibold)
             
-            // Microphone
             MenuPermissionRow(
                 icon: "mic.fill",
                 title: "Microphone",
                 granted: appState.permissionsService.microphoneGranted,
-                action: { appState.permissionsService.openMicrophoneSettings() }
+                action: permissions.grantMicrophone
             )
             
-            // Accessibility
             MenuPermissionRow(
                 icon: "accessibility",
                 title: "Accessibility",
                 granted: appState.permissionsService.accessibilityGranted,
-                action: { appState.permissionsService.requestAccessibilityPermission() }
+                action: permissions.grantAccessibility
             )
         }
     }
@@ -191,7 +188,6 @@ struct MenuBarView: View {
             showCopiedFeedback = true
         }
         
-        // Hide feedback after 2 seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             withAnimation {
                 showCopiedFeedback = false
@@ -226,18 +222,13 @@ struct MenuBarView: View {
     // MARK: - Actions Section
     private var actionsSection: some View {
         HStack {
-            Button("Settings...") {
-                // Post notification to open settings
-                NotificationCenter.default.post(name: NSNotification.Name("ShowSettings"), object: nil)
-            }
+            Button("Settings...", action: openSettings)
             .buttonStyle(.plain)
             .foregroundColor(.accentColor)
             
             Spacer()
             
-            Button("Quit") {
-                NSApplication.shared.terminate(nil)
-            }
+            Button("Quit", action: quit)
             .buttonStyle(.plain)
             .foregroundColor(.secondary)
         }

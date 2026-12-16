@@ -8,16 +8,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var popover: NSPopover!
     private var appState: AppState { AppState.shared }
     private let hotkeyManager = HotkeyManager.shared
+    private let diagnostics = DiagnosticLog.app
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        LegacySettingsMigration.runIfNeeded()
+        LegacySettingsMigration.runIfNeeded(
+            into: .standard,
+            legacyDomains: LegacySettingsMigration.legacyDomains(runsInBundle: Bundle.main.bundleIdentifier != nil)
+        )
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hide dock icon - menu bar only app
         NSApp.setActivationPolicy(.accessory)
         
         setupMenuBar()
@@ -35,43 +38,33 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupMenuBar() {
-        // Create status item with variable length to fit the icon
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
             button.image = MenuBarGlyph.templateImage()
-            button.contentTintColor = .systemYellow // Yellow = loading
+            button.contentTintColor = .systemYellow
             button.action = #selector(togglePopover)
             button.target = self
         }
         
-        // Create popover with SwiftUI view
         popover = NSPopover()
         popover.contentSize = NSSize(width: 320, height: 420)
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
-            rootView: MenuBarView()
-                .environmentObject(appState)
+            rootView: MenuBarView(
+                permissions: permissionActions,
+                openSettings: { [weak self] in self?.showSettings() },
+                quit: { NSApplication.shared.terminate(nil) }
+            )
+            .environmentObject(appState)
+            .environmentObject(appState.preferences)
+            .environmentObject(appState.modelController)
         )
         
         print("[AppDelegate] Menu bar setup complete")
-        
-        // Listen for settings notification
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleShowSettings),
-            name: NSNotification.Name("ShowSettings"),
-            object: nil
-        )
     }
     
-    @objc private func handleShowSettings() {
-        showSettings()
-    }
-    
-    /// Observe app state changes and update the menu bar icon
     private func setupStateObserver() {
-        // Observe transcription state
         appState.$transcriptionState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
@@ -79,8 +72,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
         
-        // Observe model loaded state
-        appState.$isModelLoaded
+        appState.modelController.$isModelLoaded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateStatusIcon()
@@ -98,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         case .transcribing:
             tint = .systemBlue
         case .idle:
-            tint = appState.isModelLoaded ? nil : .systemYellow
+            tint = appState.modelController.isModelLoaded ? nil : .systemYellow
         case .error:
             tint = .systemOrange
         }
@@ -117,46 +109,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
-    private var settingsWindow: NSWindow?
+    private lazy var permissionActions = PermissionActions(permissions: appState.permissionsService)
+    
+    private lazy var settingsWindowController = SettingsWindowController(
+        makeWindow: { [appState, permissionActions] in
+            SettingsWindowController.makeStandardWindow(
+                content: SettingsView(permissions: permissionActions)
+                    .environmentObject(appState)
+                    .environmentObject(appState.preferences)
+                    .environmentObject(appState.modelController)
+            )
+        },
+        activateApp: { NSApp.activate(ignoringOtherApps: true) }
+    )
     
     func showSettings() {
         print("[AppDelegate] showSettings called")
-        
-        // Close the popover first
         popover.performClose(nil)
-        
-        if let window = settingsWindow, window.isVisible {
-            print("[AppDelegate] Bringing existing settings window to front")
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-        
-        print("[AppDelegate] Creating new settings window")
-        let settingsView = SettingsView()
-            .environmentObject(appState)
-        
-        // Default size to comfortably show all content (model grid, vocabulary list, etc.)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 1200),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Sottovoce Settings"
-        window.minSize = NSSize(width: 600, height: 500)
-        window.contentViewController = NSHostingController(rootView: settingsView)
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        window.isReleasedWhenClosed = false
-        
-        self.settingsWindow = window
-        NSApp.activate(ignoringOtherApps: true)
-        print("[AppDelegate] Settings window should be visible now")
+        settingsWindowController.show()
     }
     
     private func setupGlobalShortcut() {
-        // Load saved hotkey or use default (Cmd+Shift+Space)
         hotkeyManager.loadSavedHotkey()
         
         let gestures = HotkeyGestureController(appState: appState)
@@ -181,49 +154,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         
-        // Start after a short delay to allow permissions to be checked
+        // Delayed so the permission check at launch runs first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.hotkeyManager.start()
         }
     }
     
     private func initializeServices() async {
-        log("[AppDelegate] initializeServices() called")
+        diagnostics.report("[AppDelegate] initializeServices() called")
         
-        // Check permissions first
         await appState.permissionsService.checkAllPermissions()
-        log("[AppDelegate] Permissions checked - Mic: \(appState.permissionsService.microphoneGranted), Accessibility: \(appState.permissionsService.accessibilityGranted)")
+        diagnostics.report("[AppDelegate] Permissions checked - Mic: \(appState.permissionsService.microphoneGranted), Accessibility: \(appState.permissionsService.accessibilityGranted)")
         
-        // Load whisper model in background (use the user's selected model)
-        if appState.permissionsService.microphoneGranted {
-            log("[AppDelegate] 🚀 Starting model load: \(appState.selectedModel)")
-            await appState.transcriptionService.loadModel(modelName: appState.selectedModel)
-            // Update model loaded state after loading completes
-            appState.isModelLoaded = await appState.transcriptionService.isModelLoaded
-            log("[AppDelegate] ✅ Model load complete - isModelLoaded: \(appState.isModelLoaded)")
-        } else {
-            log("[AppDelegate] ⚠️ Skipping model load - microphone permission not granted")
-        }
-    }
-    
-    /// Log to both console and file for debugging
-    private func log(_ message: String) {
-        print(message)
-        let logFile = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Sottovoce.log")
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-        let logMessage = "[\(timestamp)] \(message)\n"
-        if let data = logMessage.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logFile.path) {
-                if let handle = try? FileHandle(forWritingTo: logFile) {
-                    handle.seekToEndOfFile()
-                    handle.write(data)
-                    handle.closeFile()
-                }
-            } else {
-                try? data.write(to: logFile)
-            }
-        }
+        await appState.modelController.loadAtLaunch(microphoneGranted: appState.permissionsService.microphoneGranted)
     }
     
     func applicationWillTerminate(_ notification: Notification) {

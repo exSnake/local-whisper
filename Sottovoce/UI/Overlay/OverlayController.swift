@@ -28,7 +28,7 @@ final class OverlayController {
         model.onActivate = { [weak self] in self?.toggleRecording() }
         model.onCancel = { [weak self] in self?.cancel() }
         
-        appState.$showOverlayIndicator
+        appState.preferences.$showOverlayIndicator
             .removeDuplicates()
             .sink { [weak self] isEnabled in
                 if isEnabled {
@@ -184,7 +184,7 @@ final class OverlayController {
     /// `isEnabled` overrides the stored setting, for callers that run before the setting has changed.
     private func applyLayout(animated: Bool, isEnabled: Bool? = nil) {
         discardStaleDrag()
-        guard let panel, panel.isVisible || (isEnabled ?? appState.showOverlayIndicator), drag == nil,
+        guard let panel, panel.isVisible || (isEnabled ?? appState.preferences.showOverlayIndicator), drag == nil,
               let target = targetFrame() else { return }
         
         layoutGeneration += 1
