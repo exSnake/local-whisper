@@ -11,6 +11,19 @@ actor TextInjectionService: TextInjecting {
     /// Stored in `.eventSourceUserData` of every event this service posts, so the hotkey tap can tell them from the user's keys.
     static let syntheticEventTag: Int64 = 0x4C57_5350
     
+    private let pasteboard: NSPasteboard
+    private let postEvent: @Sendable (CGEvent) -> Void
+    
+    /// `pasteboard` receives the text to paste and `postEvent` delivers each synthetic key event.
+    /// The app uses the general pasteboard and the HID event tap.
+    init(
+        pasteboard: NSPasteboard = .general,
+        postEvent: @escaping @Sendable (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+    ) {
+        self.pasteboard = pasteboard
+        self.postEvent = postEvent
+    }
+    
     /// Character to keycode mapping for US keyboard layout.
     /// Maps each character to (virtual keycode, needsShift modifier).
     private let charToKeyCode: [Character: (keyCode: UInt16, shift: Bool)] = [
@@ -94,7 +107,6 @@ actor TextInjectionService: TextInjecting {
     
     /// Copy text to clipboard
     func copyToClipboard(_ text: String) {
-        let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
@@ -172,10 +184,10 @@ actor TextInjectionService: TextInjecting {
         injectionLogger.info("Simulated \(text.count) keypresses")
     }
     
-    /// Tag `event` as synthetic and post it at the HID tap.
+    /// Tag `event` as synthetic and post it.
     private func post(_ event: CGEvent) {
         event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        event.post(tap: .cghidEventTap)
+        postEvent(event)
     }
 }
 
