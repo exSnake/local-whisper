@@ -88,7 +88,7 @@ Sottovoce/
 - `hotkeyManager` (`HotkeyManager`), the one owner of the shortcut and the keyboard tap, reading and saving the shortcut in the defaults the graph was built with.
 - `clipboard` (`ClipboardWriter`) on the general pasteboard, shared by the text injection service and the menu's copy command.
 - `permissionsService`, `audioService` and the `coordinator`. The engine is an `EngineSwitch` over a `WhisperEngine` and a `ParakeetEngine`, built here and nowhere else. It goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
-- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage`, `deliveryFailure` and `lastTranscription`.
+- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `isStarting`, `errorMessage`, `deliveryFailure` and `lastTranscription`. `isBusy` and `busyChanges` tell whether a dictation relies on the model in memory, from the checks of its start until it returns to idle or ends in an error. It is built before `ModelController`, which follows it.
 - `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ParakeetEngine`, `ModelController`, `ProxyEnvironment` and `AppDelegate`.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
@@ -101,7 +101,7 @@ Views receive their dependencies explicitly. `AppDelegate` injects `DictationSes
 
 - `isModelLoaded` and `loadedModelID` describe what is in memory. After a fallback the loaded id differs from the selected one.
 - `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `ModelController` is its only consumer.
-- `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model.
+- `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model and reports no model from the moment it is called.
 - `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
 
 `WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
@@ -114,11 +114,12 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID` and `loadProgress`.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID` and `loadProgress`.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
-- `select(_:)` is called by the Model tab. When the model is already selected and loaded it does nothing; otherwise it saves the choice, unloads, publishes the model as unloaded and loads the new one. A model of the other engine goes through the same steps.
-- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback or when a selection arrives during another load; the selection stays saved.
+- `select(_:)` is called by the Model tab. It saves the choice at once. When the model is already in memory it does nothing more; otherwise it publishes the model as unloaded, unloads and loads the new one. A model of the other engine goes through the same steps.
+- While `DictationSession.isBusy` holds, a selection waits in `pendingModelID` and the model in memory stays, so the dictation transcribes with the model it started with. When the session returns to idle or ends in an error, the last selection made meanwhile loads and the earlier ones are dropped; selecting the model in memory again clears the wait.
+- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback, while a selection waits for a dictation to end, or when a selection arrives during another load; the selection stays saved.
 - `currentOption` is the catalog entry of the model in memory when one is ready, and of the selected model otherwise. The Model tab reads it to enable the language picker, and marks the card of the model in memory with the checkmark.
 
 ## Dictation

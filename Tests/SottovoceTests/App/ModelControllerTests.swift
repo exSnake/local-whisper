@@ -7,12 +7,14 @@ final class ModelControllerTests {
     private let store = IsolatedDefaults()
     private let engine = FakeTranscriptionEngine(log: CallLog())
     private let recorder = EventRecorder()
+    private let session = DictationSession()
     private let small = "openai_whisper-small_216MB"
     private let medium = "openai_whisper-medium"
     private lazy var preferences = Preferences(defaults: store.defaults)
     private lazy var controller = ModelController(
         engine: engine,
         preferences: preferences,
+        dictation: session,
         catalog: ModelOption.all,
         report: { [recorder] in recorder.record($0) }
     )
@@ -126,6 +128,83 @@ final class ModelControllerTests {
         #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "skip \(small)"])
     }
 
+    // MARK: Dictation
+
+    /// Whether the engine is asked to unload within a short bounded wait, with the unload held at `gate`.
+    private func unloadArrives(at gate: Gate) async -> Bool {
+        await gate.waitForArrival(timeout: 0.2)
+    }
+
+    @Test func selectionDuringADictationIsSavedAndLoadedWhenTheDictationEnds() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.state = .recording
+
+        let reload = controller.select(small)
+
+        #expect(preferences.selectedModel == small)
+        #expect(controller.pendingModelID == small)
+        #expect(await !unloadArrives(at: gate))
+        session.state = .transcribing
+        #expect(await !unloadArrives(at: gate))
+        #expect(controller.loadedModelID == ModelOption.defaultID)
+        session.state = .idle
+        #expect(await gate.waitForArrival())
+        await gate.open()
+        await reload?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+        #expect(controller.loadedModelID == small)
+        #expect(controller.pendingModelID == nil)
+    }
+
+    @Test func selectionWhileADictationStartsWaitsForTheStartToEnd() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.isStarting = true
+
+        let reload = controller.select(small)
+
+        #expect(await !unloadArrives(at: gate))
+        session.state = .error("Permissions needed")
+        session.isStarting = false
+        #expect(await gate.waitForArrival())
+        await gate.open()
+        await reload?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+    }
+
+    @Test func onlyTheLastSelectionDuringADictationIsLoaded() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        session.state = .recording
+
+        let first = controller.select(small)
+        let second = controller.select(medium)
+
+        #expect(controller.pendingModelID == medium)
+        session.state = .idle
+        await first?.value
+        await second?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(medium)"])
+    }
+
+    @Test func selectingTheLoadedModelAgainDuringADictationCancelsTheWaitingSelection() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.state = .recording
+        let first = controller.select(small)
+
+        #expect(controller.select(ModelOption.defaultID) == nil)
+        await first?.value
+        #expect(controller.pendingModelID == nil)
+        #expect(preferences.selectedModel == ModelOption.defaultID)
+        session.state = .idle
+        #expect(await !unloadArrives(at: gate))
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)"])
+    }
+
     // MARK: Engines
 
     /// A controller over an `EngineSwitch` that runs Whisper and Parakeet models on two unloaded fakes.
@@ -135,7 +214,7 @@ final class ModelControllerTests {
         await whisper.setModelLoaded(false)
         await parakeet.setModelLoaded(false)
         let engines = EngineSwitch(engines: [.whisper: whisper, .parakeet: parakeet], catalog: ModelOption.all)
-        let controller = ModelController(engine: engines, preferences: preferences, catalog: ModelOption.all, report: { _ in })
+        let controller = ModelController(engine: engines, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         return (controller, engines, whisper, parakeet)
     }
 

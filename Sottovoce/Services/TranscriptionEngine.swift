@@ -20,7 +20,8 @@ protocol TranscriptionEngine: Actor {
     /// whatever its outcome. Ignored while a model is loaded or another load runs.
     func loadModel(id: String) async
 
-    /// Releases the model in memory. A load already running is not interrupted.
+    /// Releases the model in memory, reporting no model from the moment it is called. A load already
+    /// running is not interrupted.
     func unloadModel() async
 
     /// The text spoken in `request`, trimmed of surrounding whitespace.

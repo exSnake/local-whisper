@@ -36,15 +36,16 @@ final class AppDependencies {
         )
         self.permissionsService = permissionsService
         self.audioService = AudioCaptureService(input: MicrophoneInput(), now: { .now })
+        self.session = DictationSession()
         self.modelController = ModelController(
             engine: transcriptionEngine,
             preferences: preferences,
+            dictation: session,
             catalog: ModelOption.all,
             report: log.report
         )
         self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
         self.clipboard = ClipboardWriter(pasteboard: { NSPasteboard.general })
-        self.session = DictationSession()
         self.coordinator = TranscriptionCoordinator(
             dictation: session,
             settings: DictationSettings(preferences: preferences),
