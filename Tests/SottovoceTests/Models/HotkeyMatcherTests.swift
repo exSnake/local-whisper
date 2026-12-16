@@ -1,0 +1,183 @@
+import Carbon.HIToolbox
+import CoreGraphics
+import Testing
+@testable import Sottovoce
+
+struct HotkeyMatcherTests {
+    private let controlShift: CGEventFlags = [.maskControl, .maskShift]
+    private let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
+    private let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
+
+    // MARK: Key shortcut
+
+    @Test func claimedPressRepeatAndReleaseNameTheirTransitions() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+
+        #expect(matcher.handle(keyDown(kVK_Space, controlShift)) == Outcome(consumed: true, transition: .keyPressed))
+        #expect(matcher.handle(keyDown(kVK_Space, controlShift, autorepeat: true)) == .consume)
+        #expect(matcher.handle(keyDown(kVK_Space, controlShift)) == .consume)
+        #expect(matcher.handle(keyUp(kVK_Space)) == Outcome(consumed: true, transition: .keyReleased))
+        #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
+    }
+
+    @Test func modifiersReleasedFirstReportUpWithoutConsumingAndTheReleaseIsStillConsumed() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+        _ = matcher.handle(keyDown(kVK_Space, controlShift))
+
+        #expect(matcher.handle(flagsChanged(kVK_Shift, .maskControl)) == Outcome(consumed: false, transition: .keyModifiersReleased))
+        #expect(matcher.handle(keyUp(kVK_Space)) == .consume)
+    }
+
+    @Test func unclaimedPressForgetsTheClaimSoItsReleasePasses() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+        _ = matcher.handle(keyDown(kVK_Space, controlShift))
+
+        #expect(matcher.handle(keyDown(kVK_Space)) == .pass)
+        #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
+    }
+
+    @Test func globeKeyPressAndReleaseAreConsumed() {
+        var matcher = HotkeyMatcher(shortcut: globe)
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn)) == Outcome(consumed: true, transition: .globePressed))
+        #expect(matcher.handle(flagsChanged(kVK_Function, [])) == Outcome(consumed: true, transition: .globeReleased))
+    }
+
+    // MARK: Modifier-only shortcut
+
+    @Test func chordTransitionsAreNeverConsumed() {
+        var matcher = HotkeyMatcher(shortcut: chord)
+
+        #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)) == Outcome(consumed: false, transition: .chordPressed))
+        #expect(matcher.handle(flagsChanged(kVK_Shift, .maskControl)) == Outcome(consumed: false, transition: .chordReleased))
+        _ = matcher.handle(flagsChanged(kVK_Control, []))
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        #expect(matcher.handle(keyDown(kVK_ANSI_A, controlShift)) == Outcome(consumed: false, transition: .chordCancelledByKey))
+        _ = matcher.handle(flagsChanged(kVK_Shift, []))
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        #expect(matcher.handle(flagsChanged(kVK_Command, [.maskControl, .maskShift, .maskCommand])) == Outcome(consumed: false, transition: .chordCancelledByModifier))
+    }
+
+    @Test func transitionsFireTheirCallbacks() {
+        let callbacks: [(HotkeyMatcher.Transition, HotkeyMatcher.Callback)] = [
+            (.keyPressed, .down), (.keyReleased, .up), (.keyModifiersReleased, .up),
+            (.globePressed, .down), (.globeReleased, .up),
+            (.chordPressed, .down), (.chordReleased, .up),
+            (.chordCancelledByKey, .cancel), (.chordCancelledByModifier, .cancel),
+        ]
+        for (transition, callback) in callbacks {
+            #expect(transition.callback == callback, "\(transition)")
+        }
+    }
+
+    // MARK: Fn monitor
+
+    @Test func fnMonitorReportsFnAloneOnceEvenAfterTheTap() {
+        var matcher = HotkeyMatcher(shortcut: globe)
+
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: true) == nil)
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == .down)
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: true) == .up)
+
+        _ = matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn))
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
+    }
+
+    // MARK: Capture, reset and rebinding
+
+    @Test func captureCancelsAHeldHotkeyAndIgnoresEverythingUntilItEnds() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+        #expect(matcher.beginCapture() == nil)
+        matcher.endCapture(heldModifiers: [])
+
+        _ = matcher.handle(keyDown(kVK_Space, controlShift))
+        #expect(matcher.beginCapture() == .cancel)
+        #expect(matcher.isCapturing)
+        #expect(matcher.beginCapture() == nil)
+        #expect(matcher.handle(keyDown(kVK_Space, controlShift)) == .pass)
+        #expect(matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false) == nil)
+
+        matcher.endCapture(heldModifiers: [])
+        #expect(!matcher.isCapturing)
+        #expect(matcher.handle(keyDown(kVK_Space, controlShift)) == Outcome(consumed: true, transition: .keyPressed))
+    }
+
+    @Test func modifiersHeldWhenCaptureEndsBlockTheChord() {
+        var matcher = HotkeyMatcher(shortcut: chord)
+        _ = matcher.beginCapture()
+        matcher.endCapture(heldModifiers: .maskControl)
+
+        #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)) == .pass)
+        _ = matcher.handle(flagsChanged(kVK_Shift, []))
+        #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)).transition == .chordPressed)
+    }
+
+    @Test func tapResetReportsUpOnlyWhenHeld() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+        #expect(matcher.resetHeldState() == nil)
+
+        _ = matcher.handle(keyDown(kVK_Space, controlShift))
+        #expect(matcher.resetHeldState() == .up)
+        #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
+    }
+
+    @Test func stopForgetsTheHoldWithoutACallback() {
+        var matcher = HotkeyMatcher(shortcut: .default)
+        _ = matcher.handle(keyDown(kVK_Space, controlShift))
+
+        matcher.stop()
+        #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
+        #expect(matcher.resetHeldState() == nil)
+    }
+
+    @Test func rebindingKeepsTheHoldAndClearsTheChordBlock() {
+        var matcher = HotkeyMatcher(shortcut: Shortcut(keyCode: UInt16(kVK_F5), modifiers: []))
+        _ = matcher.handle(keyDown(kVK_F5))
+
+        matcher.rebind(to: chord)
+        #expect(matcher.shortcut == chord)
+        #expect(matcher.handle(flagsChanged(kVK_Control, .maskControl)).transition == .chordReleased)
+
+        _ = matcher.handle(keyDown(kVK_ANSI_C, .maskControl))
+        matcher.rebind(to: chord)
+        #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)).transition == .chordPressed)
+    }
+
+    @Test func assigningTheShortcutKeepsTheChordBlock() {
+        var matcher = HotkeyMatcher(shortcut: chord)
+        _ = matcher.handle(flagsChanged(kVK_Control, .maskControl))
+        _ = matcher.handle(keyDown(kVK_ANSI_C, .maskControl))
+
+        matcher.shortcut = chord
+        #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)) == .pass)
+    }
+
+    @Test func rebindingAcrossTheGlobeKeyForgetsTheMonitorPress() {
+        var matcher = HotkeyMatcher(shortcut: globe)
+        _ = matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false)
+
+        matcher.rebind(to: globe)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == .up)
+
+        _ = matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false)
+        matcher.rebind(to: .default)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
+    }
+
+    // MARK: Helpers
+
+    private typealias Outcome = HotkeyMatcher.Outcome
+
+    private func keyDown(_ keyCode: Int, _ flags: CGEventFlags = [], autorepeat: Bool = false) -> HotkeyEvent {
+        HotkeyEvent(kind: .keyDown, keyCode: UInt16(keyCode), isAutorepeat: autorepeat, flags: flags)
+    }
+
+    private func keyUp(_ keyCode: Int, _ flags: CGEventFlags = []) -> HotkeyEvent {
+        HotkeyEvent(kind: .keyUp, keyCode: UInt16(keyCode), isAutorepeat: false, flags: flags)
+    }
+
+    private func flagsChanged(_ keyCode: Int, _ flags: CGEventFlags) -> HotkeyEvent {
+        HotkeyEvent(kind: .flagsChanged, keyCode: UInt16(keyCode), isAutorepeat: false, flags: flags)
+    }
+}

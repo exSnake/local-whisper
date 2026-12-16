@@ -17,6 +17,7 @@ Sottovoce/
 │   ├── LegacySettingsMigration.swift   # One-shot import from the previous app name
 │   ├── ModelController.swift           # The only owner of model loading
 │   ├── PermissionActions.swift         # Grant and refresh commands for the permission rows
+│   ├── ShortcutController.swift        # Current shortcut, its keycaps and the apply action
 │   ├── SettingsWindowController.swift  # Shows and reuses the Settings window
 │   └── SettingsWindow.swift            # Seam over NSWindow for the controller
 ├── Coordinators/        # Workflow orchestration
@@ -29,6 +30,10 @@ Sottovoce/
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
+│   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
+│   ├── HotkeyEvent.swift               # Tap event reduced to kind, key, repeat and modifiers
+│   ├── HotkeyMatcher.swift             # Hotkey state: consume decisions and callbacks per input
+│   ├── ShortcutCapture.swift           # Recorder decisions for each key event
 │   └── WhisperModelOption.swift        # Model catalog and default model id
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
@@ -37,12 +42,17 @@ Sottovoce/
 │   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
-│   ├── HotkeyManager.swift             # Global event tap and shortcut storage
+│   ├── HotkeyManager.swift             # Feeds tap events and Fn flags to the matcher, dispatches callbacks
+│   ├── EventTap.swift                  # HID or session keyboard tap with synchronous consume decisions
+│   ├── FnMonitor.swift                 # Global and local flagsChanged monitors for the Globe key
+│   ├── ShortcutStore.swift             # Saved shortcut and its fallback rules
+│   ├── KeyboardLayout.swift            # Character a key types on the current layout
 │   ├── PermissionsService.swift        # Microphone and Accessibility state
 │   └── DiagnosticLog.swift             # ~/Library/Logs/Sottovoce.log
 ├── UI/                  # SwiftUI and AppKit views
 │   ├── MenuBarView.swift               # Popover
 │   ├── SettingsView.swift              # Settings sidebar
+│   ├── ShortcutFormatter.swift         # Shortcut as display text
 │   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
 │   │   └── Shortcuts/                  # Shortcut tab and recorder
 │   └── Overlay/                        # Floating dictation pill
@@ -62,7 +72,7 @@ Sottovoce/
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions` and the Settings and Quit commands to the views that use them.
+Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `ShortcutController` and the Settings and Quit commands to the views that use them.
 
 ## Transcription engine
 
@@ -86,6 +96,8 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Dictation
 
+`EventTap` creates the keyboard tap at the HID level, which sees events before system shortcuts, or at the session level when that fails, and needs the Accessibility permission. Inside the tap callback it lets events tagged by `TextInjectionService` through, asks its handler whether to consume each other event, and enables itself again after the system disables it. `FnMonitor` holds a global and a local flagsChanged monitor and removes both together. `HotkeyManager` owns one of each: `start()` installs the tap and, only with a HID tap and a Globe shortcut, the Fn monitors; switching to or from a Globe shortcut restarts them; `stop()` removes both and forgets a held hotkey. It turns each tap event into a `HotkeyEvent`, and the monitors' modifier flags into whether Fn and other modifiers are held, and passes them to `HotkeyMatcher`, together with capture start and end, tap resets and new shortcuts. The matcher answers synchronously whether a tap event is consumed and which transition it caused; the manager logs the transition and runs `onKeyDown`, `onKeyUp` or `onCancel` later on the main queue. A key shortcut consumes its claimed press, repeats and release, and a release only when its press was. A modifier-only shortcut never consumes; a key or an extra modifier pressed while it is held cancels it and blocks it until every modifier is released. During a capture nothing is consumed or reported, and modifiers still held when it ends block a modifier-only shortcut. A new shortcut leaves a hold in progress as it was.
+
 `HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline and keeps the gesture in step with recordings started elsewhere.
 
 `TranscriptionCoordinator` checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. `OverlayController` routes pill clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
@@ -93,12 +105,14 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 ## Settings, permissions and logs
 
 - `SettingsWindowController` shows the Settings window and reuses it while it is visible.
+- `ShortcutController` gives the Shortcuts tab the shortcut in use from `HotkeyManager`, its keycaps from `ShortcutFormatter`, and `apply(_:)`, which the presets and the recorder both call. `HotkeyManager` rejects a modifier-only shortcut with fewer than two modifiers and keeps the current one.
+- `ShortcutRecorderNSView` draws the recorder, installs the local key monitor and puts `HotkeyManager` in capture mode while it records. It turns each event into a `ShortcutCapture.Input` and acts on the `ShortcutCapture.Decision`: pass, beep, cancel or accept a shortcut. Modifier events always reach the rest of the app; key events are consumed.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also prints them to standard output.
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would.
 
 ## Dependencies
 
@@ -133,7 +147,7 @@ open Package.swift
 
 ### Changing the Default Shortcut
 
-Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging Transcription
 

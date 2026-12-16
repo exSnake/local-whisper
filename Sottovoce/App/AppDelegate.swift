@@ -111,10 +111,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     private lazy var permissionActions = PermissionActions(permissions: appState.permissionsService)
     
+    private lazy var shortcutController = ShortcutController(hotkeys: hotkeyManager)
+
     private lazy var settingsWindowController = SettingsWindowController(
-        makeWindow: { [appState, permissionActions] in
+        makeWindow: { [appState, permissionActions, shortcutController] in
             SettingsWindowController.makeStandardWindow(
-                content: SettingsView(permissions: permissionActions)
+                content: SettingsView(permissions: permissionActions, shortcuts: shortcutController)
                     .environmentObject(appState)
                     .environmentObject(appState.preferences)
                     .environmentObject(appState.modelController)
