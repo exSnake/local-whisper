@@ -33,12 +33,8 @@ enum LegacySettingsMigration {
 
     private static let markerKey = "legacySettingsMigrated"
 
-    /// Copies the previous settings into `defaults` unless this already ran or `defaults` has settings of its own.
-    static func runIfNeeded(into defaults: UserDefaults = .standard) {
-        runIfNeeded(into: defaults, legacyDomains: legacyDomains(runsInBundle: Bundle.main.bundleIdentifier != nil))
-    }
-
-    /// Copies the previous settings from the first of `legacyDomains` that holds any of them.
+    /// Copies the previous settings into `defaults` from the first of `legacyDomains` that holds any of them,
+    /// unless this already ran or `defaults` has settings of its own.
     static func runIfNeeded(into defaults: UserDefaults, legacyDomains: [String]) {
         guard !defaults.bool(forKey: markerKey) else { return }
         defer { defaults.set(true, forKey: markerKey) }

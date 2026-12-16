@@ -14,7 +14,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkeyGestures: HotkeyGestureController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        LegacySettingsMigration.runIfNeeded()
+        LegacySettingsMigration.runIfNeeded(
+            into: .standard,
+            legacyDomains: LegacySettingsMigration.legacyDomains(runsInBundle: Bundle.main.bundleIdentifier != nil)
+        )
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
