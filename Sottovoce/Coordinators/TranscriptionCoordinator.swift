@@ -15,6 +15,7 @@ final class TranscriptionCoordinator: DictationCommands {
     private let transcriptionEngine: any TranscriptionEngine
     private let textInjectionService: any TextInjecting
     private let audioMuteService: any SystemAudioMuting
+    private let destinationProbe: any DestinationProbe
     private let sleep: (Duration) async throws -> Void
     
     private var isStarting = false
@@ -26,6 +27,7 @@ final class TranscriptionCoordinator: DictationCommands {
     private var errorResetTask: Task<Void, Never>?
     
     /// `permissions` reports whether the microphone and Accessibility permissions are granted, and
+    /// `destinationProbe` reads where text would land, once when a recording stops and again during delivery, and
     /// `sleep` waits before an error state returns to idle.
     init(
         dictation: DictationSession,
@@ -35,6 +37,7 @@ final class TranscriptionCoordinator: DictationCommands {
         transcriptionEngine: any TranscriptionEngine,
         textInjectionService: any TextInjecting,
         audioMuteService: any SystemAudioMuting,
+        destinationProbe: any DestinationProbe,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.dictation = dictation
@@ -44,6 +47,7 @@ final class TranscriptionCoordinator: DictationCommands {
         self.transcriptionEngine = transcriptionEngine
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
+        self.destinationProbe = destinationProbe
         self.sleep = sleep
     }
     
@@ -188,6 +192,7 @@ final class TranscriptionCoordinator: DictationCommands {
         }
         
         let currentSession = session
+        let destination = CapturedDestination(probe: destinationProbe)
         isStopping = true
         let audioData = await audioService.stopRecording()
         await restoreSystemAudio()
@@ -207,7 +212,7 @@ final class TranscriptionCoordinator: DictationCommands {
         
         dictation.state = .transcribing
         
-        let task = Task { await self.transcribeAndInject(audioData, session: currentSession) }
+        let task = Task { await self.transcribeAndInject(audioData, session: currentSession, destination: destination) }
         transcriptionTask = task
         await task.value
         if currentSession == session {
@@ -215,7 +220,11 @@ final class TranscriptionCoordinator: DictationCommands {
         }
     }
     
-    private func transcribeAndInject(_ audioData: AudioData, session expectedSession: Int) async {
+    private func transcribeAndInject(
+        _ audioData: AudioData,
+        session expectedSession: Int,
+        destination: CapturedDestination
+    ) async {
         do {
             let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
                 audio: audioData,
@@ -234,7 +243,8 @@ final class TranscriptionCoordinator: DictationCommands {
             if !text.isEmpty {
                 try await textInjectionService.injectText(
                     text,
-                    useSimulateKeypresses: settings.simulatesKeypresses()
+                    useSimulateKeypresses: settings.simulatesKeypresses(),
+                    isDestinationUnchanged: { await destination.isUnchanged() }
                 )
             }
             

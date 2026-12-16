@@ -16,6 +16,7 @@ final class DictationHarness {
     let transcriber: FakeTranscriptionEngine
     let injector: FakeTextInjector
     let muter: FakeAudioMuter
+    let destination = FakeDestinationProbe()
 
     var state: TranscriptionState { session.state }
 
@@ -37,6 +38,7 @@ final class DictationHarness {
             transcriptionEngine: transcriber,
             textInjectionService: injector,
             audioMuteService: muter,
+            destinationProbe: destination,
             sleep: { [sleeper] in try await sleeper.sleep(for: $0) }
         )
     }

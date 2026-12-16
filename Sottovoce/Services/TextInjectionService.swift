@@ -24,30 +24,43 @@ actor TextInjectionService: TextInjecting {
     }
 
     /// Paste mode writes the clipboard, sleeps 100 ms, then presses Command-V for 5 ms. It throws
-    /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it during the wait.
+    /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it during the wait,
+    /// and leaves the board untouched when the destination changed before the copy.
     /// Keypress mode types each character on the US layout, holding each key 2 ms and pausing 2 ms after it,
-    /// and skips characters the layout cannot type.
+    /// and skips characters the layout cannot type. It stops before the first character sent to a changed destination.
     /// Stops with `CancellationError` as soon as the calling task is cancelled: during the sleep the clipboard
     /// keeps the text and no key is sent, and while typing it stops before the next character.
     /// A key already pressed is always released.
-    func injectText(_ text: String, useSimulateKeypresses: Bool = false) async throws {
+    func injectText(
+        _ text: String,
+        useSimulateKeypresses: Bool,
+        isDestinationUnchanged: @escaping @Sendable () async -> Bool
+    ) async throws {
         try Task.checkCancellation()
         injectionLogger.info("Injecting text (\(useSimulateKeypresses ? "keypresses" : "paste")): \(text.prefix(50))...")
 
         if useSimulateKeypresses {
-            try simulateKeypresses(text)
+            try await simulateKeypresses(text, isDestinationUnchanged: isDestinationUnchanged)
         } else {
+            try await requireDestination(isDestinationUnchanged)
             guard let written = clipboard.write(text) else {
                 throw DeliveryFailure.clipboardRefused
             }
             injectionLogger.info("Text copied to clipboard")
             try await sleep(.milliseconds(100))
             try Task.checkCancellation()
+            try await requireDestination(isDestinationUnchanged)
             guard clipboard.changeCount == written else {
                 throw DeliveryFailure.clipboardChanged
             }
             simulatePaste()
             injectionLogger.info("Paste command sent")
+        }
+    }
+
+    private func requireDestination(_ isDestinationUnchanged: @Sendable () async -> Bool) async throws {
+        guard await isDestinationUnchanged() else {
+            throw DeliveryFailure.destinationChanged
         }
     }
 
@@ -64,11 +77,15 @@ actor TextInjectionService: TextInjecting {
         }
     }
 
-    private func simulateKeypresses(_ text: String) throws {
+    private func simulateKeypresses(
+        _ text: String,
+        isDestinationUnchanged: @Sendable () async -> Bool
+    ) async throws {
         let source = CGEventSource(stateID: .combinedSessionState)
 
         for char in text {
             try Task.checkCancellation()
+            try await requireDestination(isDestinationUnchanged)
             guard let (keyCode, needsShift) = USKeyMap.key(for: char) else {
                 injectionLogger.warning("Unsupported character for keypress simulation: \(char)")
                 continue

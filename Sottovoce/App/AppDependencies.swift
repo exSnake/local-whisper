@@ -52,7 +52,8 @@ final class AppDependencies {
             audioService: audioService,
             transcriptionEngine: transcriptionEngine,
             textInjectionService: TextInjectionService(clipboard: clipboard),
-            audioMuteService: AudioMuteService()
+            audioMuteService: AudioMuteService(),
+            destinationProbe: FocusedDestinationProbe()
         )
         
         preferences.proxyEdits
