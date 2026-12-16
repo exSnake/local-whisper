@@ -35,8 +35,8 @@ struct ParakeetEngineTests {
         #expect(await engine.loadedModelID == nil)
     }
 
-    @Test func successfulLoadReportsTheLoaderProgressAndTheModel() async {
-        await loader.report([0.25, 0.5])
+    @Test func successfulLoadReportsTheLoaderProgressByWholePercentsAndTheModel() async {
+        await loader.report([0.25, 0.252, 0.5])
         let engine = makeEngine()
         await engine.loadModel(id: ultra)
 

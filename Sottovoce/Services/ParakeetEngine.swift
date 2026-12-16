@@ -21,7 +21,8 @@ actor ParakeetEngine: TranscriptionEngine {
     }
 
     /// `appendToLog` records load outcomes in the diagnostic log. `loadParakeetModel` loads the model with the
-    /// given id, downloading it first when needed, and reports its progress from 0 to 1 to the closure it is given.
+    /// given id, downloading it first when needed, and reports its progress from 0 to 1 to the closure it is given;
+    /// steps under one percent are not forwarded.
     init(
         appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append,
         loadParakeetModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedParakeetModel = {
@@ -39,8 +40,13 @@ actor ParakeetEngine: TranscriptionEngine {
         defer { isLoading = false }
         progressContinuation.yield(0)
         let start = ContinuousClock.now
+        let throttle = ProgressThrottle(step: 0.01)
         do {
-            model = try await loadParakeetModel(id) { [progressContinuation] in progressContinuation.yield($0) }
+            model = try await loadParakeetModel(id) { [progressContinuation] progress in
+                if throttle.admits(progress) {
+                    progressContinuation.yield(progress)
+                }
+            }
             loadedModelID = id
             progressContinuation.yield(1)
             appendToLog("[ParakeetEngine] Model \(id) loaded in \(start.duration(to: .now))")
