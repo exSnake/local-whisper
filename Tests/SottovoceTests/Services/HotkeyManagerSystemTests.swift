@@ -105,7 +105,7 @@ struct HotkeyManagerSystemTests {
         manager.start()
 
         let typed = KeyEvents.keyDown(kVK_Space, controlShift)
-        typed.setIntegerValueField(.eventSourceUserData, value: TextInjectionService.syntheticEventTag)
+        typed.setIntegerValueField(.eventSourceUserData, value: KeyEventPoster.syntheticEventTag)
 
         #expect(system.deliver(.keyDown, typed) === typed)
         #expect(await callbacks.settled().isEmpty)

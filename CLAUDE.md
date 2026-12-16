@@ -27,22 +27,23 @@ open Package.swift
 
 `docs/architecture.md` describes the structure in full. In short:
 
-1. **AppState** (`App/AppState.swift`): builds the services once and holds the dictation state (`transcriptionState`, `errorMessage`, `lastTranscription`)
+1. **AppDependencies** (`App/AppDependencies.swift`): builds the services, the one `HotkeyManager` and the `DictationSession` once, after the legacy settings migration; `AppDelegate` owns it
+   - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `errorMessage`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
-4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver
+4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
-   - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
-   - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses
-   - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`
+   - `AudioCaptureService`: 16 kHz mono recording and the level stream; composes an injected `AudioInput` (`MicrophoneInput` with `AudioConverter` in the app) and `LevelMeter` (`Models/`)
+   - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses; composes `ClipboardWriter`, `KeyEventPoster` and `USKeyMap` (`Models/`)
+   - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
 
 ### Key Patterns
 
 - **Actor isolation**: services and engines are Swift actors
-- **@MainActor**: AppState, Preferences, controllers, coordinators and views
+- **@MainActor**: AppDependencies, DictationSession, Preferences, controllers, coordinators, views, and the hotkey input (`HotkeyManager`, `EventTap`, `FnMonitor`)
 - **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
 
 ## Key Files
@@ -53,15 +54,18 @@ open Package.swift
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
+| `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |
 | `Services/WhisperEngine.swift` | WhisperKit model loading and transcription |
 | `Services/TextInjectionService.swift` | Paste or type the text into the focused app |
+| `Services/ClipboardWriter.swift` | The one pasteboard writer, for the paste and the menu's copy |
+| `Services/KeyEventPoster.swift` | Tagged key-down and key-up pairs for paste and typing |
 
 ## Common Tasks
 
 ### Adding a new setting
 1. Add a published property to `Preferences`, read in `init(defaults:)` and stored in `didSet`
 2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`
-3. Read it where it is used through `AppState.preferences`
+3. Read it where it is used through `AppDependencies.preferences`; for dictation, add a reader to `DictationSettings`
 
 ### Changing the default shortcut
 Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.

@@ -4,6 +4,7 @@ import CoreGraphics
 
 /// Stands in for Accessibility trust, event tap creation and the flagsChanged event monitors.
 /// Taps are plain Mach ports that never receive events; monitors are numbered tokens.
+@MainActor
 final class FakeInputSystem {
     var trusted = true
     /// Locations where creating a tap fails.
@@ -21,7 +22,7 @@ final class FakeInputSystem {
     private var userInfo: UnsafeMutableRawPointer?
     private var nextToken = 0
 
-    deinit {
+    isolated deinit {
         ports.forEach(CFMachPortInvalidate)
     }
 

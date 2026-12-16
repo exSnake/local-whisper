@@ -4,13 +4,13 @@ import SwiftUI
 /// Owns the Settings window: shows it on request and brings it back to the front while it is open.
 @MainActor
 final class SettingsWindowController {
-    private let makeWindow: () -> any SettingsWindow
+    private let makeWindow: @MainActor () -> any SettingsWindow
     private let activateApp: () -> Void
     private var window: (any SettingsWindow)?
 
     /// `makeWindow` builds a new window each time Settings opens while no window is visible.
     /// `activateApp` brings the app to the front after the window is shown.
-    init(makeWindow: @escaping () -> any SettingsWindow, activateApp: @escaping () -> Void) {
+    init(makeWindow: @escaping @MainActor () -> any SettingsWindow, activateApp: @escaping () -> Void) {
         self.makeWindow = makeWindow
         self.activateApp = activateApp
     }

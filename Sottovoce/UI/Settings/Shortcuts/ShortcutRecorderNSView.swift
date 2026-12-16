@@ -1,15 +1,28 @@
 import AppKit
 
-/// Records a shortcut: a key with modifiers, or two or more modifiers pressed and released
-/// together without a key. A `nil` key code in `onShortcutRecorded` means modifier-only.
-/// While monitoring, `HotkeyManager` is in capture mode; closing the window cancels the recording.
-class ShortcutRecorderNSView: NSView {
+/// Records a shortcut through a `ShortcutRecordingSession`: a key with modifiers, or two or more
+/// modifiers pressed and released together without a key. A `nil` key code in `onShortcutRecorded`
+/// means modifier-only. Closing the window cancels the recording.
+///
+/// Removing the view from its window ends the recording. Call `tearDown()` before releasing the
+/// view; `ShortcutRecorderField` does so when SwiftUI dismantles it.
+final class ShortcutRecorderNSView: NSView {
     var onShortcutRecorded: ((UInt16?, CGEventFlags) -> Void)?
     var onCancel: (() -> Void)?
-    nonisolated(unsafe) private var eventMonitor: Any?
-    nonisolated(unsafe) private var windowCloseObserver: NSObjectProtocol?
-    private var capture = ShortcutCapture()
-    
+    private let session: ShortcutRecordingSession
+    private var isTornDown = false
+
+    /// `session` records the shortcut and is owned by the view from here on.
+    init(session: ShortcutRecordingSession) {
+        self.session = session
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
     
@@ -41,19 +54,23 @@ class ShortcutRecorderNSView: NSView {
         NSSize(width: 180, height: 32)
     }
     
+    /// Starts recording, unless the view was torn down.
     func startMonitoring() {
-        guard eventMonitor == nil else { return }
-        
-        capture = ShortcutCapture()
-        HotkeyManager.shared.beginShortcutCapture()
-        
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
-            guard let self else { return event }
-            self.act(on: self.capture.handle(Self.captureInput(of: event)))
-            return event.type == .flagsChanged ? event : nil
-        }
+        guard !isTornDown else { return }
+        session.start { [weak self] decision in self?.act(on: decision) }
     }
-    
+
+    /// Ends the recording in progress, if any.
+    func stopMonitoring() {
+        session.stop()
+    }
+
+    /// Ends the recording for good: later `startMonitoring()` calls do nothing.
+    func tearDown() {
+        stopMonitoring()
+        isTornDown = true
+    }
+
     private func act(on decision: ShortcutCapture.Decision) {
         switch decision {
         case .pass:
@@ -66,74 +83,33 @@ class ShortcutRecorderNSView: NSView {
             onShortcutRecorded?(shortcut.keyCode, shortcut.modifiers)
         }
     }
-    
-    private static func captureInput(of event: NSEvent) -> ShortcutCapture.Input {
-        let modifiers = chordModifiers(of: event)
-        if event.type == .flagsChanged {
-            return .modifiersChanged(modifiers)
-        }
-        return .keyDown(keyCode: event.keyCode, modifiers: modifiers)
-    }
-    
-    private static func chordModifiers(of event: NSEvent) -> CGEventFlags {
-        var modifiers: CGEventFlags = []
-        if event.modifierFlags.contains(.control) {
-            modifiers.insert(.maskControl)
-        }
-        if event.modifierFlags.contains(.option) {
-            modifiers.insert(.maskAlternate)
-        }
-        if event.modifierFlags.contains(.shift) {
-            modifiers.insert(.maskShift)
-        }
-        if event.modifierFlags.contains(.command) {
-            modifiers.insert(.maskCommand)
-        }
-        return modifiers
-    }
-    
-    nonisolated func stopMonitoring() {
-        if let monitor = eventMonitor {
-            NSEvent.removeMonitor(monitor)
-            eventMonitor = nil
-            HotkeyManager.shared.endShortcutCapture()
-        }
-    }
-    
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         super.viewWillMove(toWindow: newWindow)
-        if let observer = windowCloseObserver {
-            NotificationCenter.default.removeObserver(observer)
-            windowCloseObserver = nil
-        }
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: nil)
         if newWindow == nil {
             stopMonitoring()
         }
     }
-    
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let window else { return }
-        windowCloseObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification,
-            object: window,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.eventMonitor != nil else { return }
-                self.stopMonitoring()
-                self.onCancel?()
-            }
-        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowWillClose(_:)),
+            name: NSWindow.willCloseNotification,
+            object: window
+        )
     }
-    
-    deinit {
+
+    /// Closing the window cancels a recording in progress.
+    @objc func windowWillClose(_ notification: Notification) {
+        guard session.isActive else { return }
         stopMonitoring()
-        if let observer = windowCloseObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
+        onCancel?()
     }
-    
+
     override func keyDown(with event: NSEvent) {
         // The local monitor records keys; overriding keeps unhandled ones from beeping.
     }

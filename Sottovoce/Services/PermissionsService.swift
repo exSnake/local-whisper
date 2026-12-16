@@ -1,6 +1,6 @@
 import Foundation
 import AVFoundation
-@preconcurrency import ApplicationServices
+import ApplicationServices
 
 /// Publishes whether the app holds the microphone and Accessibility permissions, as of the last check.
 @MainActor

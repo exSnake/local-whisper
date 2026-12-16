@@ -1,0 +1,60 @@
+import AppKit
+import Combine
+import Foundation
+
+/// The object graph of the app, built once at launch after the legacy settings are migrated.
+/// It applies the proxy once at creation and again after every stored proxy edit.
+@MainActor
+final class AppDependencies {
+    let log: DiagnosticLog
+    let session: DictationSession
+    let preferences: Preferences
+    let permissionsService: PermissionsService
+    let audioService: AudioCaptureService
+    let modelController: ModelController
+    let coordinator: TranscriptionCoordinator
+    /// The one hotkey manager, reading and saving the shortcut in `defaults`. `AppDelegate` starts it
+    /// and stops it when the app terminates.
+    let hotkeyManager: HotkeyManager
+    /// Writes the general pasteboard for the dictation paste and the menu's copy command.
+    let clipboard: ClipboardWriter
+    
+    private let proxyEnvironment: ProxyEnvironment
+    private var cancellables = Set<AnyCancellable>()
+    
+    /// `defaults` holds the settings, `environment` receives the proxy variables and `log` records
+    /// load outcomes; the app passes the standard domain, the process environment and `DiagnosticLog.app`.
+    init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog) {
+        self.log = log
+        self.preferences = Preferences(defaults: defaults)
+        self.proxyEnvironment = ProxyEnvironment(environment: environment)
+        
+        let permissionsService = PermissionsService()
+        let transcriptionEngine = WhisperEngine(appendToLog: log.append)
+        self.permissionsService = permissionsService
+        self.audioService = AudioCaptureService(input: MicrophoneInput(), now: { .now })
+        self.modelController = ModelController(
+            engine: transcriptionEngine,
+            preferences: preferences,
+            catalog: WhisperModelOption.all,
+            report: log.report
+        )
+        self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
+        self.clipboard = ClipboardWriter(pasteboard: { NSPasteboard.general })
+        self.session = DictationSession()
+        self.coordinator = TranscriptionCoordinator(
+            dictation: session,
+            settings: DictationSettings(preferences: preferences),
+            permissions: { (permissionsService.microphoneGranted, permissionsService.accessibilityGranted) },
+            audioService: audioService,
+            transcriptionEngine: transcriptionEngine,
+            textInjectionService: TextInjectionService(clipboard: clipboard),
+            audioMuteService: AudioMuteService()
+        )
+        
+        preferences.proxyEdits
+            .sink { [proxyEnvironment] proxy in proxyEnvironment.apply(proxy) }
+            .store(in: &cancellables)
+        proxyEnvironment.apply(preferences.proxy)
+    }
+}

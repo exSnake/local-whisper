@@ -5,7 +5,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
     let shortcuts: ShortcutController
 
     func makeNSView(context: Context) -> ShortcutRecorderNSView {
-        let view = ShortcutRecorderNSView()
+        let view = ShortcutRecorderNSView(session: ShortcutRecordingSession(capture: shortcuts.capture))
         view.onShortcutRecorded = { keyCode, modifiers in
             shortcuts.apply(Shortcut(keyCode: keyCode, modifiers: modifiers))
             isRecording = false
@@ -17,7 +17,7 @@ struct ShortcutRecorderField: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ nsView: ShortcutRecorderNSView, coordinator: ()) {
-        nsView.stopMonitoring()
+        nsView.tearDown()
     }
 
     func updateNSView(_ nsView: ShortcutRecorderNSView, context: Context) {

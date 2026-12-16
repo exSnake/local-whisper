@@ -4,9 +4,10 @@ import AppKit
 /// a local one for while this app is, and passes the modifiers of each event to a handler. Local
 /// events continue to the app.
 ///
-/// AppKit runs the handlers on the main thread. `stop()` removes both monitors: call it before
-/// releasing the monitor. Starting again without `stop()` leaves the earlier monitors installed
-/// and forgets their tokens.
+/// Main actor only, and AppKit runs the handlers on the main thread. `stop()` removes both monitors:
+/// call it before releasing the monitor. Starting again without `stop()` leaves the earlier monitors
+/// installed and forgets their tokens.
+@MainActor
 final class FnMonitor {
     /// Adds a global flagsChanged monitor and returns its token.
     typealias AddGlobal = (@escaping (NSEvent) -> Void) -> Any?

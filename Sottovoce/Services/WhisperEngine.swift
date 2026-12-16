@@ -1,5 +1,5 @@
 import Foundation
-@preconcurrency import WhisperKit
+import WhisperKit
 
 /// Transcribes with a Whisper model from `argmaxinc/whisperkit-coreml`, run on device by WhisperKit.
 ///
@@ -23,7 +23,7 @@ actor WhisperEngine: TranscriptionEngine {
     /// diagnostic log. `loadWhisperModel` loads the model with the given id, downloading it first when needed.
     init(
         fallbackModelID: String = WhisperModelOption.defaultID,
-        appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append,
+        appendToLog: @escaping @Sendable (String) -> Void,
         loadWhisperModel: @escaping @Sendable (String) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
     ) {
         self.fallbackModelID = fallbackModelID

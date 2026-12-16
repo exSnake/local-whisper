@@ -332,6 +332,29 @@ struct HotkeyManagerTests {
         #expect(await callbacks.settled() == [.down])
     }
 
+    // MARK: Callback delivery
+
+    @Test func callbacksRunOnTheMainQueueAfterTheConsumeDecision() async {
+        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        manager.beginShortcutCapture()
+        #expect(callbacks.received.isEmpty)
+        #expect(await callbacks.settled() == [.down, .cancel])
+    }
+
+    @Test func callbacksQueuedBeforeTheManagerIsReleasedNeverRun() async {
+        var manager: HotkeyManager? = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let callbacks = HotkeyCallbacks(observing: manager!)
+
+        _ = manager?.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        manager?.resetHeldState()
+        manager = nil
+
+        #expect(await callbacks.settled().isEmpty)
+    }
+
     // MARK: Modifier-only shortcut events
 
     @Test func modifierChordIsReportedButNeverConsumed() async {

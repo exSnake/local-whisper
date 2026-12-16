@@ -11,7 +11,7 @@ struct HotkeyGestureControllerTests {
 
     init() {
         let clock = self.clock
-        controller = HotkeyGestureController(appState: harness.appState, now: { clock.now })
+        controller = HotkeyGestureController(session: harness.session, commands: harness.coordinator, now: { clock.now })
         controller.start()
     }
 
