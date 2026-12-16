@@ -45,12 +45,12 @@ struct WhisperEngineTests {
             _ = try await service.transcribe(TranscriptionRequest(audio: AudioData(samples: []), language: "", vocabulary: Vocabulary()))
             Issue.record("transcribe returned without a model")
         } catch {
-            #expect(error.localizedDescription == "Whisper model is not loaded")
+            #expect(error.localizedDescription == "The transcription model is not loaded")
         }
     }
 
     @Test func errorDescriptions() {
-        #expect(TranscriptionError.modelNotLoaded.errorDescription == "Whisper model is not loaded")
+        #expect(TranscriptionError.modelNotLoaded.errorDescription == "The transcription model is not loaded")
         #expect(TranscriptionError.audioTooShort.errorDescription == "Audio is too short to transcribe")
     }
 }
