@@ -1,0 +1,248 @@
+import Foundation
+import Testing
+@testable import Sottovoce
+
+struct HotkeyGestureTests {
+    // MARK: Hold to talk
+
+    @Test func pressStartsRecordingAtOnce() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.press(at: 0) == [.start])
+        #expect(gesture.deadline == nil)
+    }
+
+    @Test func releaseAfterALongHoldStopsAndTranscribes() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        #expect(gesture.release(at: 1.0) == .stopAndTranscribe)
+        #expect(gesture.press(at: 2.0) == [.start])
+    }
+
+    @Test func releaseAtExactlyTheTapLimitIsStillATap() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        #expect(gesture.release(at: HotkeyGesture.tapMaxDuration) == nil)
+        #expect(gesture.deadline == HotkeyGesture.tapMaxDuration + HotkeyGesture.doubleTapWindow)
+    }
+
+    @Test func releaseJustAfterTheTapLimitIsAHold() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 10)
+        #expect(gesture.release(at: 10 + HotkeyGesture.tapMaxDuration + 0.01) == .stopAndTranscribe)
+    }
+
+    @Test func timingConstants() {
+        #expect(HotkeyGesture.tapMaxDuration == 0.3)
+        #expect(HotkeyGesture.doubleTapWindow == 0.4)
+    }
+
+    @Test func repeatedPressWhileHoldingDoesNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        #expect(gesture.press(at: 0.05) == [])
+        #expect(gesture.release(at: 1.0) == .stopAndTranscribe)
+    }
+
+    @Test func releaseWithoutAPressDoesNothing() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.release(at: 0) == nil)
+        #expect(gesture.press(at: 1) == [.start])
+    }
+
+    // MARK: Single tap
+
+    @Test func singleTapCancelsOnceTheWindowHasPassed() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.deadline == 0.5)
+        #expect(gesture.tick(at: 0.49) == nil)
+        #expect(gesture.tick(at: 0.5) == .cancel)
+        #expect(gesture.deadline == nil)
+        #expect(gesture.tick(at: 1.0) == nil)
+    }
+
+    @Test func pressAfterAnExpiredTapCancelsThenStartsAgain() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.press(at: 0.6) == [.cancel, .start])
+        #expect(gesture.release(at: 2.0) == .stopAndTranscribe)
+    }
+
+    @Test func tickWithNothingPendingDoesNothing() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.tick(at: 100) == nil)
+        _ = gesture.press(at: 0)
+        #expect(gesture.tick(at: 100) == nil)
+        #expect(gesture.release(at: 100) == .stopAndTranscribe)
+    }
+
+    // MARK: Double tap hands-free
+
+    @Test func doubleTapKeepsRecordingAfterRelease() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.press(at: 0) == [.start])
+        #expect(gesture.release(at: 0.1) == nil)
+        #expect(gesture.press(at: 0.3) == [])
+        #expect(gesture.deadline == nil)
+        #expect(gesture.release(at: 0.35) == nil)
+        #expect(gesture.tick(at: 60) == nil)
+    }
+
+    @Test func secondPressHeldLongStillLatches() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        _ = gesture.press(at: 0.2)
+        #expect(gesture.release(at: 5.0) == nil)
+        #expect(gesture.press(at: 6.0) == [.stopAndTranscribe])
+    }
+
+    @Test func pressWhileLatchedStopsAndItsReleaseIsSilent() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        #expect(gesture.press(at: 10) == [.stopAndTranscribe])
+        #expect(gesture.release(at: 10.1) == nil)
+        #expect(gesture.press(at: 11) == [.start])
+    }
+
+    @Test func pressBeforeTheStopPressIsReleasedStartsANewHold() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        _ = gesture.press(at: 10)
+        #expect(gesture.press(at: 10.2) == [.start])
+        #expect(gesture.release(at: 12) == .stopAndTranscribe)
+    }
+
+    @Test func secondPressAtTheWindowEdgeIsLate() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.press(at: 0.5) == [.cancel, .start])
+    }
+
+    // MARK: Modifier-only shortcuts
+
+    @Test func modifierOnlyPressWhileLatchedArmsTheStop() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        #expect(gesture.press(at: 10, modifierOnly: true) == [])
+        #expect(gesture.release(at: 10.1) == .stopAndTranscribe)
+        #expect(gesture.press(at: 11, modifierOnly: true) == [.start])
+    }
+
+    @Test func modifierOnlyArmedStopIsCancelledByAnotherKey() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        _ = gesture.press(at: 10, modifierOnly: true)
+        #expect(gesture.interrupt() == .cancel)
+        #expect(gesture.release(at: 10.1) == nil)
+    }
+
+    @Test func modifierOnlyRepeatedPressWhileArmedDoesNothing() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        _ = gesture.press(at: 10, modifierOnly: true)
+        #expect(gesture.press(at: 10.05, modifierOnly: true) == [])
+        #expect(gesture.release(at: 10.1) == .stopAndTranscribe)
+    }
+
+    @Test func modifierOnlyHoldBehavesLikeAKeyHold() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.press(at: 0, modifierOnly: true) == [.start])
+        #expect(gesture.release(at: 2) == .stopAndTranscribe)
+    }
+
+    // MARK: Interrupt
+
+    @Test func interruptWhileHoldingCancels() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        #expect(gesture.interrupt() == .cancel)
+        #expect(gesture.release(at: 1) == nil)
+    }
+
+    @Test func interruptWhileWaitingForTheSecondTapCancels() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.interrupt() == .cancel)
+        #expect(gesture.deadline == nil)
+    }
+
+    @Test func interruptDuringTheSecondPressCancels() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        _ = gesture.press(at: 0.2)
+        #expect(gesture.interrupt() == .cancel)
+        #expect(gesture.press(at: 1) == [.start])
+    }
+
+    @Test func interruptWhileLatchedKeepsRecording() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        #expect(gesture.interrupt() == nil)
+        #expect(gesture.press(at: 10) == [.stopAndTranscribe])
+    }
+
+    @Test func interruptAfterTheStopPressOnlyForgetsTheRelease() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        _ = gesture.press(at: 10)
+        #expect(gesture.interrupt() == nil)
+        #expect(gesture.press(at: 11) == [.start])
+    }
+
+    @Test func interruptWhenIdleDoesNothing() {
+        var gesture = HotkeyGesture()
+        #expect(gesture.interrupt() == nil)
+    }
+
+    // MARK: Recordings driven from elsewhere
+
+    @Test func adoptedRecordingStopsOnTheNextPress() {
+        var gesture = HotkeyGesture()
+        gesture.adoptRunningRecording()
+        #expect(gesture.press(at: 0) == [.stopAndTranscribe])
+    }
+
+    @Test func adoptingDuringAHoldChangesNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        gesture.adoptRunningRecording()
+        #expect(gesture.release(at: 2) == .stopAndTranscribe)
+    }
+
+    @Test func adoptingWhileWaitingForTheSecondTapChangesNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        gesture.adoptRunningRecording()
+        #expect(gesture.deadline == 0.5)
+    }
+
+    @Test func resetForgetsALatchedRecording() {
+        var gesture = HotkeyGesture()
+        latch(&gesture)
+        gesture.reset()
+        #expect(gesture.press(at: 10) == [.start])
+    }
+
+    @Test func resetForgetsAPendingTap() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        gesture.reset()
+        #expect(gesture.deadline == nil)
+        #expect(gesture.tick(at: 1) == nil)
+    }
+
+    private func latch(_ gesture: inout HotkeyGesture) {
+        _ = gesture.press(at: 0)
+        _ = gesture.release(at: 0.1)
+        _ = gesture.press(at: 0.2)
+        _ = gesture.release(at: 0.3)
+    }
+}
