@@ -43,7 +43,12 @@ final class HotkeyManager: @unchecked Sendable {
     /// Set while a new shortcut is being recorded.
     private var isCapturing = false
     
-    private init() {}
+    private let defaults: UserDefaults
+    
+    /// `defaults` holds the saved shortcut; the app uses the standard domain.
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
     
     /// Start monitoring for global hotkey
     func start() {
@@ -234,8 +239,8 @@ final class HotkeyManager: @unchecked Sendable {
         }
     }
     
-    /// Handle keyboard event
-    fileprivate func handleEvent(_ event: CGEvent) -> Bool {
+    /// Handle keyboard event. Returns whether the event must be consumed.
+    func handleEvent(_ event: CGEvent) -> Bool {
         guard !isCapturing else { return false }
         let type = event.type
         let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
@@ -453,8 +458,8 @@ final class HotkeyManager: @unchecked Sendable {
         modifierChordBlocked = false
         
         // Save to UserDefaults
-        UserDefaults.standard.set(keyCode.map(Int.init) ?? Self.modifierOnlyStorageValue, forKey: "hotkeyKeyCode")
-        UserDefaults.standard.set(modifiers.rawValue, forKey: "hotkeyModifiers")
+        defaults.set(keyCode.map(Int.init) ?? Self.modifierOnlyStorageValue, forKey: "hotkeyKeyCode")
+        defaults.set(modifiers.rawValue, forKey: "hotkeyModifiers")
         
         // Restart Fn key monitor if switching to/from Globe key
         let isGlobeKey = keyCode == 179 || keyCode == 63
@@ -481,10 +486,10 @@ final class HotkeyManager: @unchecked Sendable {
     
     /// Load saved hotkey from UserDefaults
     func loadSavedHotkey() {
-        if let savedKeyCode = UserDefaults.standard.object(forKey: "hotkeyKeyCode") as? Int {
+        if let savedKeyCode = defaults.object(forKey: "hotkeyKeyCode") as? Int {
             keyCode = savedKeyCode == Self.modifierOnlyStorageValue ? nil : UInt16(exactly: savedKeyCode) ?? keyCode
         }
-        if let savedModifiers = UserDefaults.standard.object(forKey: "hotkeyModifiers") as? UInt64 {
+        if let savedModifiers = defaults.object(forKey: "hotkeyModifiers") as? UInt64 {
             modifiers = CGEventFlags(rawValue: savedModifiers)
         }
         if keyCode == nil && !Self.isValidModifierOnlyShortcut(modifiers) {

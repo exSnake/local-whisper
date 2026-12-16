@@ -2,7 +2,7 @@ import Foundation
 import AVFoundation
 
 /// Captures audio from the microphone in Whisper-compatible format (16kHz mono Float32)
-actor AudioCaptureService {
+actor AudioCaptureService: AudioRecording {
     private var audioEngine: AVAudioEngine?
     private var audioBuffers: [Float] = []
     private var isCurrentlyRecording = false

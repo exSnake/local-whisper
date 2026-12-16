@@ -35,11 +35,16 @@ enum LegacySettingsMigration {
 
     /// Copies the previous settings into `defaults` unless this already ran or `defaults` has settings of its own.
     static func runIfNeeded(into defaults: UserDefaults = .standard) {
+        runIfNeeded(into: defaults, legacyDomains: legacyDomains(runsInBundle: Bundle.main.bundleIdentifier != nil))
+    }
+
+    /// Copies the previous settings from the first of `legacyDomains` that holds any of them.
+    static func runIfNeeded(into defaults: UserDefaults, legacyDomains: [String]) {
         guard !defaults.bool(forKey: markerKey) else { return }
         defer { defaults.set(true, forKey: markerKey) }
 
         guard !keys.contains(where: { defaults.object(forKey: $0) != nil }),
-              let legacy = legacySettings(in: defaults) else { return }
+              let legacy = legacySettings(in: defaults, domains: legacyDomains) else { return }
 
         for key in keys {
             if let value = legacy[key] {
@@ -48,13 +53,16 @@ enum LegacySettingsMigration {
         }
     }
 
-    /// The first previous domain holding any of the app's settings, starting with the one that matches how this copy runs.
-    private static func legacySettings(in defaults: UserDefaults) -> [String: Any]? {
-        let runsInBundle = Bundle.main.bundleIdentifier != nil
-        let domains = runsInBundle
+    /// The previous domains in the order they are searched, starting with the one that matches how this copy runs.
+    static func legacyDomains(runsInBundle: Bool) -> [String] {
+        runsInBundle
             ? [legacyBundleDomain, legacyExecutableDomain]
             : [legacyExecutableDomain, legacyBundleDomain]
-        return domains.lazy
+    }
+
+    /// The first of `domains` holding any of the app's settings.
+    private static func legacySettings(in defaults: UserDefaults, domains: [String]) -> [String: Any]? {
+        domains.lazy
             .compactMap { defaults.persistentDomain(forName: $0) }
             .first { domain in keys.contains { domain[$0] != nil } }
     }

@@ -15,49 +15,49 @@ final class AppState: ObservableObject {
     
     // MARK: - Settings (stored in UserDefaults)
     @Published var selectedModel: String {
-        didSet { UserDefaults.standard.set(selectedModel, forKey: "selectedModel") }
+        didSet { defaults.set(selectedModel, forKey: "selectedModel") }
     }
     @Published var language: String {
-        didSet { UserDefaults.standard.set(language, forKey: "language") }
+        didSet { defaults.set(language, forKey: "language") }
     }
     @Published var useClipboardFallback: Bool {
-        didSet { UserDefaults.standard.set(useClipboardFallback, forKey: "useClipboardFallback") }
+        didSet { defaults.set(useClipboardFallback, forKey: "useClipboardFallback") }
     }
     @Published var useSimulateKeypresses: Bool {
-        didSet { UserDefaults.standard.set(useSimulateKeypresses, forKey: "useSimulateKeypresses") }
+        didSet { defaults.set(useSimulateKeypresses, forKey: "useSimulateKeypresses") }
     }
     @Published var customVocabulary: [String] {
-        didSet { UserDefaults.standard.set(customVocabulary, forKey: "customVocabulary") }
+        didSet { defaults.set(customVocabulary, forKey: "customVocabulary") }
     }
     @Published var muteAudioWhileRecording: Bool {
-        didSet { UserDefaults.standard.set(muteAudioWhileRecording, forKey: "muteAudioWhileRecording") }
+        didSet { defaults.set(muteAudioWhileRecording, forKey: "muteAudioWhileRecording") }
     }
     @Published var showOverlayIndicator: Bool {
-        didSet { UserDefaults.standard.set(showOverlayIndicator, forKey: "showOverlayIndicator") }
+        didSet { defaults.set(showOverlayIndicator, forKey: "showOverlayIndicator") }
     }
     
     // MARK: - Proxy Settings
     @Published var proxyEnabled: Bool {
         didSet { 
-            UserDefaults.standard.set(proxyEnabled, forKey: "proxyEnabled")
+            defaults.set(proxyEnabled, forKey: "proxyEnabled")
             applyProxySettings()
         }
     }
     @Published var proxyHost: String {
         didSet { 
-            UserDefaults.standard.set(proxyHost, forKey: "proxyHost")
+            defaults.set(proxyHost, forKey: "proxyHost")
             applyProxySettings()
         }
     }
     @Published var proxyPort: String {
         didSet { 
-            UserDefaults.standard.set(proxyPort, forKey: "proxyPort")
+            defaults.set(proxyPort, forKey: "proxyPort")
             applyProxySettings()
         }
     }
     @Published var proxyType: ProxyType {
         didSet { 
-            UserDefaults.standard.set(proxyType.rawValue, forKey: "proxyType")
+            defaults.set(proxyType.rawValue, forKey: "proxyType")
             applyProxySettings()
         }
     }
@@ -75,28 +75,28 @@ final class AppState: ObservableObject {
             switch proxyType {
             case .http:
                 proxyURL = "http://\(proxyHost):\(proxyPort)"
-                setenv("HTTP_PROXY", proxyURL, 1)
-                setenv("http_proxy", proxyURL, 1)
+                environment.set("HTTP_PROXY", to: proxyURL)
+                environment.set("http_proxy", to: proxyURL)
             case .https:
                 proxyURL = "http://\(proxyHost):\(proxyPort)"
-                setenv("HTTPS_PROXY", proxyURL, 1)
-                setenv("https_proxy", proxyURL, 1)
-                setenv("HTTP_PROXY", proxyURL, 1)
-                setenv("http_proxy", proxyURL, 1)
+                environment.set("HTTPS_PROXY", to: proxyURL)
+                environment.set("https_proxy", to: proxyURL)
+                environment.set("HTTP_PROXY", to: proxyURL)
+                environment.set("http_proxy", to: proxyURL)
             case .socks5:
                 proxyURL = "socks5://\(proxyHost):\(proxyPort)"
-                setenv("ALL_PROXY", proxyURL, 1)
-                setenv("all_proxy", proxyURL, 1)
+                environment.set("ALL_PROXY", to: proxyURL)
+                environment.set("all_proxy", to: proxyURL)
             }
             print("[AppState] Proxy configured: \(proxyType.rawValue) \(proxyHost):\(proxyPort)")
         } else {
             // Clear proxy environment variables
-            unsetenv("HTTP_PROXY")
-            unsetenv("http_proxy")
-            unsetenv("HTTPS_PROXY")
-            unsetenv("https_proxy")
-            unsetenv("ALL_PROXY")
-            unsetenv("all_proxy")
+            environment.unset("HTTP_PROXY")
+            environment.unset("http_proxy")
+            environment.unset("HTTPS_PROXY")
+            environment.unset("https_proxy")
+            environment.unset("ALL_PROXY")
+            environment.unset("all_proxy")
             print("[AppState] Proxy disabled")
         }
     }
@@ -115,21 +115,29 @@ final class AppState: ObservableObject {
     let audioMuteService: AudioMuteService
     let coordinator: TranscriptionCoordinator
     
-    private init() {
+    private let defaults: UserDefaults
+    private let environment: any EnvironmentWriting
+    
+    /// `defaults` holds the settings and `environment` receives the proxy variables;
+    /// the app uses the standard domain and the process environment.
+    init(defaults: UserDefaults = .standard, environment: any EnvironmentWriting = ProcessEnvironment()) {
+        self.defaults = defaults
+        self.environment = environment
+        
         // Load settings from UserDefaults
-        self.selectedModel = Self.savedModel()
-        self.language = UserDefaults.standard.string(forKey: "language") ?? "en"
-        self.useClipboardFallback = UserDefaults.standard.object(forKey: "useClipboardFallback") as? Bool ?? true
-        self.useSimulateKeypresses = UserDefaults.standard.object(forKey: "useSimulateKeypresses") as? Bool ?? false
-        self.customVocabulary = UserDefaults.standard.stringArray(forKey: "customVocabulary") ?? []
-        self.muteAudioWhileRecording = UserDefaults.standard.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
-        self.showOverlayIndicator = UserDefaults.standard.object(forKey: "showOverlayIndicator") as? Bool ?? true
+        self.selectedModel = Self.savedModel(in: defaults)
+        self.language = defaults.string(forKey: "language") ?? "en"
+        self.useClipboardFallback = defaults.object(forKey: "useClipboardFallback") as? Bool ?? true
+        self.useSimulateKeypresses = defaults.object(forKey: "useSimulateKeypresses") as? Bool ?? false
+        self.customVocabulary = defaults.stringArray(forKey: "customVocabulary") ?? []
+        self.muteAudioWhileRecording = defaults.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
+        self.showOverlayIndicator = defaults.object(forKey: "showOverlayIndicator") as? Bool ?? true
         
         // Load proxy settings
-        self.proxyEnabled = UserDefaults.standard.bool(forKey: "proxyEnabled")
-        self.proxyHost = UserDefaults.standard.string(forKey: "proxyHost") ?? "127.0.0.1"
-        self.proxyPort = UserDefaults.standard.string(forKey: "proxyPort") ?? "1087"
-        if let proxyTypeRaw = UserDefaults.standard.string(forKey: "proxyType"),
+        self.proxyEnabled = defaults.bool(forKey: "proxyEnabled")
+        self.proxyHost = defaults.string(forKey: "proxyHost") ?? "127.0.0.1"
+        self.proxyPort = defaults.string(forKey: "proxyPort") ?? "1087"
+        if let proxyTypeRaw = defaults.string(forKey: "proxyType"),
            let type = ProxyType(rawValue: proxyTypeRaw) {
             self.proxyType = type
         } else {
@@ -164,8 +172,8 @@ final class AppState: ObservableObject {
     }
     
     /// The saved model, or the default when none is saved or the saved one is no longer offered.
-    private static func savedModel() -> String {
-        guard let saved = UserDefaults.standard.string(forKey: "selectedModel"),
+    private static func savedModel(in defaults: UserDefaults) -> String {
+        guard let saved = defaults.string(forKey: "selectedModel"),
               WhisperModelOption.isOffered(saved) else {
             return TranscriptionService.defaultModel
         }

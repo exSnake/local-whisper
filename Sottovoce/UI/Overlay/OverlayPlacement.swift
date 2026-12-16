@@ -60,7 +60,11 @@ struct OverlayPlacement: Equatable {
     
     /// Frame of a pill of `size` on `screen`, kept inside the visible frame so it avoids the Dock and menu bar.
     func pillFrame(size: CGSize, on screen: NSScreen) -> CGRect {
-        let area = screen.visibleFrame
+        pillFrame(size: size, in: screen.visibleFrame)
+    }
+    
+    /// Frame of a pill of `size` kept inside `area`, a screen's visible frame.
+    func pillFrame(size: CGSize, in area: CGRect) -> CGRect {
         let inset = OverlayMetrics.edgeInset
         
         switch edge {
@@ -88,8 +92,11 @@ struct OverlayPlacement: Equatable {
         let screen = screens.first(where: { $0.frame.contains(pillCenter) })
             ?? screens.min(by: { distance(from: pillCenter, to: $0.frame) < distance(from: pillCenter, to: $1.frame) })
         guard let screen else { return .standard }
-        
-        let area = screen.visibleFrame
+        return nearest(to: pillCenter, in: screen.visibleFrame, screenID: screen.stableID)
+    }
+    
+    /// The placement on the edge of `area`, a screen's visible frame, closest to `pillCenter`.
+    static func nearest(to pillCenter: CGPoint, in area: CGRect, screenID: String?) -> OverlayPlacement {
         let distances: [(edge: OverlayEdge, distance: CGFloat)] = [
             (.left, abs(pillCenter.x - area.minX)),
             (.bottom, abs(pillCenter.y - area.minY)),
@@ -104,7 +111,7 @@ struct OverlayPlacement: Equatable {
             fraction = area.height > 0 ? (pillCenter.y - area.minY) / area.height : 0.5
         }
         
-        return OverlayPlacement(edge: edge, fraction: clamp(fraction, lower: 0, upper: 1), screenID: screen.stableID)
+        return OverlayPlacement(edge: edge, fraction: clamp(fraction, lower: 0, upper: 1), screenID: screenID)
     }
     
     private static func clamp(_ value: CGFloat, lower: CGFloat, upper: CGFloat) -> CGFloat {

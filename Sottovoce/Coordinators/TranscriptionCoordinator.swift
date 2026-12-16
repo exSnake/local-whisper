@@ -8,10 +8,10 @@ private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Coord
 @MainActor
 final class TranscriptionCoordinator: ObservableObject {
     private weak var appState: AppState?
-    private var audioService: AudioCaptureService?
-    private var transcriptionService: TranscriptionService?
-    private var textInjectionService: TextInjectionService?
-    private var audioMuteService: AudioMuteService?
+    private var audioService: (any AudioRecording)?
+    private var transcriptionService: (any Transcribing)?
+    private var textInjectionService: (any TextInjecting)?
+    private var audioMuteService: (any SystemAudioMuting)?
     
     /// Work requested while a recording was still starting, carried out once it has started.
     private enum PendingAction {
@@ -29,10 +29,10 @@ final class TranscriptionCoordinator: ObservableObject {
     
     func configure(
         appState: AppState,
-        audioService: AudioCaptureService,
-        transcriptionService: TranscriptionService,
-        textInjectionService: TextInjectionService,
-        audioMuteService: AudioMuteService
+        audioService: any AudioRecording,
+        transcriptionService: any Transcribing,
+        textInjectionService: any TextInjecting,
+        audioMuteService: any SystemAudioMuting
     ) {
         self.appState = appState
         self.audioService = audioService

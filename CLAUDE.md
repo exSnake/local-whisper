@@ -10,6 +10,9 @@ Sottovoce is a macOS menu bar application for local voice-to-text transcription 
 # Build the project
 swift build
 
+# Run the tests
+swift test
+
 # Run the app
 swift run
 

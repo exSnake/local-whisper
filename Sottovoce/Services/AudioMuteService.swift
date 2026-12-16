@@ -3,7 +3,7 @@ import CoreAudio
 
 /// Service to mute/unmute system audio output during recording
 /// This prevents the microphone from picking up speaker audio during transcription
-actor AudioMuteService {
+actor AudioMuteService: SystemAudioMuting {
     private var previousMuteState: Bool = false
     private var isMutedByUs: Bool = false
     

@@ -6,10 +6,27 @@ import os.log
 private let injectionLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "TextInjection")
 
 /// Injects transcribed text into the currently focused application
-actor TextInjectionService {
+actor TextInjectionService: TextInjecting {
     
     /// Stored in `.eventSourceUserData` of every event this service posts, so the hotkey tap can tell them from the user's keys.
     static let syntheticEventTag: Int64 = 0x4C57_5350
+    
+    private let pasteboard: NSPasteboard
+    private let postEvent: @Sendable (CGEvent) -> Void
+    private let waitBeforePaste: @Sendable () async throws -> Void
+    
+    /// `pasteboard` receives the text to paste, `postEvent` delivers each synthetic key event and
+    /// `waitBeforePaste` runs between copying and pasting, throwing when the task is cancelled.
+    /// The app uses the general pasteboard, the HID event tap and a 100 ms sleep.
+    init(
+        pasteboard: NSPasteboard = .general,
+        postEvent: @escaping @Sendable (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) },
+        waitBeforePaste: @escaping @Sendable () async throws -> Void = { try await Task.sleep(nanoseconds: 100_000_000) }
+    ) {
+        self.pasteboard = pasteboard
+        self.postEvent = postEvent
+        self.waitBeforePaste = waitBeforePaste
+    }
     
     /// Character to keycode mapping for US keyboard layout.
     /// Maps each character to (virtual keycode, needsShift modifier).
@@ -83,7 +100,7 @@ actor TextInjectionService {
             injectionLogger.info("Text copied to clipboard")
             
             // Step 2: Small delay to ensure clipboard is ready
-            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
+            try await waitBeforePaste()
             
             // Step 3: Simulate Cmd+V to paste
             try Task.checkCancellation()
@@ -94,7 +111,6 @@ actor TextInjectionService {
     
     /// Copy text to clipboard
     func copyToClipboard(_ text: String) {
-        let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
@@ -172,10 +188,10 @@ actor TextInjectionService {
         injectionLogger.info("Simulated \(text.count) keypresses")
     }
     
-    /// Tag `event` as synthetic and post it at the HID tap.
+    /// Tag `event` as synthetic and post it.
     private func post(_ event: CGEvent) {
         event.setIntegerValueField(.eventSourceUserData, value: Self.syntheticEventTag)
-        event.post(tap: .cghidEventTap)
+        postEvent(event)
     }
 }
 

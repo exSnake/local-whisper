@@ -67,6 +67,9 @@ Global state container that holds all services and application state. Uses `@Mai
 # Debug build
 swift build
 
+# Tests
+swift test
+
 # Release build
 swift build -c release
 
