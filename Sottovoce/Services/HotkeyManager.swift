@@ -39,11 +39,18 @@ final class HotkeyManager: @unchecked Sendable {
     
     private let store: ShortcutStore
     private let formatter: ShortcutFormatter
+    private let modifierFlags: () -> CGEventFlags
 
-    /// `store` holds the saved shortcut and `formatter` writes `shortcutString`.
-    init(store: ShortcutStore = ShortcutStore(), formatter: ShortcutFormatter = ShortcutFormatter()) {
+    /// `store` holds the saved shortcut, `formatter` writes `shortcutString` and `modifierFlags`
+    /// reads the modifiers held on the keyboard when a shortcut capture ends.
+    init(
+        store: ShortcutStore = ShortcutStore(),
+        formatter: ShortcutFormatter = ShortcutFormatter(),
+        modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
+    ) {
         self.store = store
         self.formatter = formatter
+        self.modifierFlags = modifierFlags
     }
     
     /// Start monitoring for global hotkey
@@ -115,12 +122,12 @@ final class HotkeyManager: @unchecked Sendable {
         // Use BOTH global and local monitors to catch the Fn key
         // Global monitor catches events when app is not focused
         fnKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            self?.handleFnKeyEvent(event)
+            self?.handleFnKeyFlags(event.modifierFlags)
         }
         
         // Also add local monitor for when our app has focus
         let localMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            self?.handleFnKeyEvent(event)
+            self?.handleFnKeyFlags(event.modifierFlags)
             return event
         }
         
@@ -130,14 +137,15 @@ final class HotkeyManager: @unchecked Sendable {
         print("[HotkeyManager] Started NSEvent monitors for Globe/Fn key")
     }
     
-    private func handleFnKeyEvent(_ event: NSEvent) {
+    /// Handle the modifiers of a flagsChanged event seen by the Fn/Globe key monitors.
+    func handleFnKeyFlags(_ modifierFlags: NSEvent.ModifierFlags) {
         guard !isCapturing else { return }
-        let fnPressed = event.modifierFlags.contains(.function)
+        let fnPressed = modifierFlags.contains(.function)
         
         // Only check Fn flag - the Globe key sets the .function modifier
         // Also check that NO other modifiers are pressed (pure Globe key press)
         let otherModifiers: NSEvent.ModifierFlags = [.shift, .control, .option, .command]
-        let hasOtherModifiers = !event.modifierFlags.intersection(otherModifiers).isEmpty
+        let hasOtherModifiers = !modifierFlags.intersection(otherModifiers).isEmpty
         
         // Detect Globe/Fn key press and release (only when no other modifiers)
         if fnPressed && !hasOtherModifiers && !fnKeyWasPressed {
@@ -218,11 +226,11 @@ final class HotkeyManager: @unchecked Sendable {
         fnKeyHeld = false
         fnKeyWasPressed = false
         // Modifiers still down belong to the shortcut just recorded, so they must not start one.
-        modifierChordBlocked = !CGEventSource.flagsState(.combinedSessionState).intersection(Shortcut.chordModifiers).isEmpty
+        modifierChordBlocked = !modifierFlags().intersection(Shortcut.chordModifiers).isEmpty
     }
     
     /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
-    fileprivate func resetHeldState() {
+    func resetHeldState() {
         hotkeyKeyHeld = false
         modifierChordBlocked = false
         fnKeyHeld = false
