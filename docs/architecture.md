@@ -106,7 +106,7 @@ Sottovoce/
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `PermissionRecovery`, `ShortcutController` and the copy, Settings and Quit commands to the views that use them. `MenuBarView` reads the shortcut's keycaps through `ShortcutFormatter.keycaps(of:)`, and `OverlayController` the shortcut label through `HotkeyManager.shortcutString`. The popover's dictation strip shows the `OverlayModel` of `OverlayController`, so it follows the same levels, timer and cancel command as the pill.
+Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `PermissionRecovery`, `ShortcutController` and the copy, Settings and Quit commands to the views that use them. `MenuBarView` observes the `ShortcutController` that Settings changes and shows its keycaps, and `OverlayController` the shortcut label through `HotkeyManager.shortcutString`. The popover's dictation strip shows the `OverlayModel` of `OverlayController`, so it follows the same levels, timer and cancel command as the pill.
 
 ## Interface
 

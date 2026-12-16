@@ -32,8 +32,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             shortcutKeycaps: { [hotkeyManager = dependencies.hotkeyManager] in formatter.keycaps(of: hotkeyManager.shortcut) }
         )
         self.overlayController = overlayController
-        
-        setupMenuBar(indicator: overlayController.model, formatter: formatter)
+
+        setupMenuBar(indicator: overlayController.model)
         setupGlobalShortcut()
         setupStateObserver()
         overlayController.start()
@@ -48,7 +48,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         print("[AppDelegate] App launched")
     }
     
-    private func setupMenuBar(indicator: OverlayModel, formatter: ShortcutFormatter) {
+    private func setupMenuBar(indicator: OverlayModel) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
@@ -63,7 +63,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 recovery: dependencies.permissionRecovery,
                 permissions: permissionActions,
                 indicator: indicator,
-                keycaps: { [hotkeyManager = dependencies.hotkeyManager] in formatter.keycaps(of: hotkeyManager.shortcut) },
+                shortcuts: shortcutController,
                 copyToClipboard: { [clipboard = dependencies.clipboard] in clipboard.write($0) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }

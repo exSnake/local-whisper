@@ -2,7 +2,8 @@ import SwiftUI
 import Testing
 @testable import Sottovoce
 
-/// The permission views redraw on the permission state itself, so a grant shows as soon as it is read.
+/// The permission views and the popover redraw on the state itself, so a grant or a new shortcut shows as
+/// soon as it is read.
 @MainActor
 struct PermissionsSettingsViewTests {
     private let permissions = PermissionsService(
@@ -19,6 +20,12 @@ struct PermissionsSettingsViewTests {
             isShortcutActive: { false },
             startShortcut: { false }
         )
+    }
+
+    private let store = IsolatedDefaults()
+
+    private var shortcuts: ShortcutController {
+        ShortcutController(hotkeys: HotkeyManager(store: ShortcutStore(defaults: store.defaults)))
     }
 
     private var actions: PermissionActions {
@@ -41,7 +48,7 @@ struct PermissionsSettingsViewTests {
             recovery: recovery,
             permissions: actions,
             indicator: OverlayModel(),
-            keycaps: { [] },
+            shortcuts: shortcuts,
             copyToClipboard: { _ in },
             openSettings: {},
             quit: {}
@@ -50,5 +57,20 @@ struct PermissionsSettingsViewTests {
         let observed = observedTypes(of: view)
         #expect(observed.contains("ObservedObject<PermissionsService>"))
         #expect(observed.contains("ObservedObject<PermissionRecovery>"))
+    }
+
+    @Test func thePopoverObservesTheShortcutTheSettingsChange() {
+        let view = MenuBarView(
+            permissionStatus: permissions,
+            recovery: recovery,
+            permissions: actions,
+            indicator: OverlayModel(),
+            shortcuts: shortcuts,
+            copyToClipboard: { _ in },
+            openSettings: {},
+            quit: {}
+        )
+
+        #expect(observedTypes(of: view).contains("ObservedObject<ShortcutController>"))
     }
 }

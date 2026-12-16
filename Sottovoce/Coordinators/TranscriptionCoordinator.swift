@@ -183,13 +183,13 @@ final class TranscriptionCoordinator: DictationCommands {
             }
             return
         }
-        
+
         logger.info("Current state: \(String(describing: self.dictation.state))")
         guard dictation.state == .recording, !isStopping else {
             logger.warning("Not in recording state, skipping")
             return
         }
-        
+
         let currentSession = session
         let destination = CapturedDestination(probe: destinationProbe)
         isStopping = true

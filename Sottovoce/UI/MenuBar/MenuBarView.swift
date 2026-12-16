@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The content of the menu bar popover, following the app's dictation, model and permission state.
+/// The content of the menu bar popover, following the app's dictation, model, permission and shortcut state.
 struct MenuBarView: View {
     @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
@@ -10,8 +10,8 @@ struct MenuBarView: View {
     let permissions: PermissionActions
     /// The indicator model shared with the on-screen pill.
     let indicator: OverlayModel
-    /// The shortcut's keycaps, read on each redraw.
-    let keycaps: () -> [Keycap]
+    /// The shortcut in use, shared with Settings.
+    @ObservedObject var shortcuts: ShortcutController
     /// Puts the given text on the clipboard.
     let copyToClipboard: (String) -> Void
     /// Opens the Settings window.
@@ -22,7 +22,7 @@ struct MenuBarView: View {
     var body: some View {
         PopoverContent(
             status: MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissionStatus, recovery: recovery),
-            keycaps: keycaps(),
+            keycaps: shortcuts.keycaps,
             indicator: indicator,
             permissions: permissions,
             copyToClipboard: copyToClipboard,
