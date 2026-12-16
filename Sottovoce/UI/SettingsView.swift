@@ -51,7 +51,6 @@ struct SettingsView: View {
 struct ModelSettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var isReloading = false
-    @State private var selectedModelIndex = 0
     
     private let models = WhisperModelOption.all
     
@@ -260,7 +259,6 @@ struct ModelCard: View {
 struct VocabularySettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var newWord = ""
-    @State private var editingIndex: Int?
     
     var body: some View {
         ScrollView {
@@ -394,7 +392,6 @@ struct VocabularySettingsView: View {
 
 // MARK: - Shortcut Settings
 struct ShortcutSettingsView: View {
-    @EnvironmentObject var appState: AppState
     @State private var isRecording = false
     @State private var currentShortcut = HotkeyManager.shared.shortcutString
     

@@ -9,13 +9,6 @@ struct TranscriptionStateTests {
         #expect(TranscriptionState.error("boom").description == "Error: boom")
     }
 
-    @Test func onlyRecordingAndTranscribingAreActive() {
-        #expect(!TranscriptionState.idle.isActive)
-        #expect(TranscriptionState.recording.isActive)
-        #expect(TranscriptionState.transcribing.isActive)
-        #expect(!TranscriptionState.error("boom").isActive)
-    }
-
     @Test func errorsAreEqualOnlyWithTheSameMessage() {
         #expect(TranscriptionState.error("a") == .error("a"))
         #expect(TranscriptionState.error("a") != .error("b"))

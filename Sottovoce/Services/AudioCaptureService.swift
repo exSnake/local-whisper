@@ -29,10 +29,6 @@ actor AudioCaptureService: AudioRecording {
         self.levelContinuation = continuation
     }
     
-    var isRecording: Bool {
-        isCurrentlyRecording
-    }
-    
     func startRecording() async throws {
         guard !isCurrentlyRecording else {
             throw AudioCaptureError.alreadyRecording
@@ -184,7 +180,6 @@ actor AudioCaptureService: AudioRecording {
 enum AudioCaptureError: LocalizedError {
     case alreadyRecording
     case formatError
-    case permissionDenied
     
     var errorDescription: String? {
         switch self {
@@ -192,8 +187,6 @@ enum AudioCaptureError: LocalizedError {
             return "Recording is already in progress"
         case .formatError:
             return "Failed to configure audio format"
-        case .permissionDenied:
-            return "Microphone permission denied"
         }
     }
 }

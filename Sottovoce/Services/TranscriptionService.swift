@@ -231,7 +231,6 @@ actor TranscriptionService: Transcribing {
 enum TranscriptionError: LocalizedError {
     case modelNotLoaded
     case audioTooShort
-    case transcriptionFailed(String)
     
     var errorDescription: String? {
         switch self {
@@ -239,8 +238,6 @@ enum TranscriptionError: LocalizedError {
             return "Whisper model is not loaded"
         case .audioTooShort:
             return "Audio is too short to transcribe"
-        case .transcriptionFailed(let message):
-            return "Transcription failed: \(message)"
         }
     }
 }

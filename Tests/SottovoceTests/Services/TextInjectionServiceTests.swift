@@ -76,9 +76,4 @@ final class TextInjectionServiceTests {
         await service.copyToClipboard("new")
         #expect(pasteboard.string(forType: .string) == "new")
     }
-
-    @Test func errorDescriptions() {
-        #expect(TextInjectionError.injectionFailed.errorDescription == "Failed to inject text into the focused application")
-        #expect(TextInjectionError.accessibilityNotAvailable.errorDescription == "Accessibility permission is required for text injection")
-    }
 }

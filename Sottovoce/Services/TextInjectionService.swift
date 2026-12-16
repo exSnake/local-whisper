@@ -190,18 +190,3 @@ actor TextInjectionService: TextInjecting {
         postEvent(event)
     }
 }
-
-// MARK: - Errors
-enum TextInjectionError: LocalizedError {
-    case injectionFailed
-    case accessibilityNotAvailable
-    
-    var errorDescription: String? {
-        switch self {
-        case .injectionFailed:
-            return "Failed to inject text into the focused application"
-        case .accessibilityNotAvailable:
-            return "Accessibility permission is required for text injection"
-        }
-    }
-}
