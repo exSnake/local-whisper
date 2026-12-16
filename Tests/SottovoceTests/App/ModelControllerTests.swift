@@ -126,6 +126,50 @@ final class ModelControllerTests {
         #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "skip \(small)"])
     }
 
+    // MARK: Engines
+
+    /// A controller over an `EngineSwitch` that runs Whisper and Parakeet models on two unloaded fakes.
+    private func switchingController() async -> (ModelController, EngineSwitch, whisper: FakeTranscriptionEngine, parakeet: FakeTranscriptionEngine) {
+        let whisper = FakeTranscriptionEngine(log: CallLog())
+        let parakeet = FakeTranscriptionEngine(log: CallLog())
+        await whisper.setModelLoaded(false)
+        await parakeet.setModelLoaded(false)
+        let engines = EngineSwitch(engines: [.whisper: whisper, .parakeet: parakeet], catalog: ModelOption.all)
+        let controller = ModelController(engine: engines, preferences: preferences, catalog: ModelOption.all, report: { _ in })
+        return (controller, engines, whisper, parakeet)
+    }
+
+    @Test func selectingAModelOfAnotherEngineReplacesTheEngineWithTheSameSequence() async {
+        let (controller, engines, whisper, parakeet) = await switchingController()
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await parakeet.holdLoads(at: gate)
+        var loadedWhenReloaded: Bool?
+
+        let reload = controller.select(ModelOption.parakeetUltraID, onReloaded: { loadedWhenReloaded = controller.isModelLoaded })
+
+        #expect(store.defaults.string(forKey: "selectedModel") == ModelOption.parakeetUltraID)
+        #expect(await gate.waitForArrival())
+        #expect(!controller.isModelLoaded)
+        #expect(await whisper.modelCalls == ["load \(ModelOption.defaultID)", "unload"])
+        await gate.open()
+        await reload?.value
+        #expect(loadedWhenReloaded == true)
+        #expect(await parakeet.modelCalls == ["load \(ModelOption.parakeetUltraID)"])
+        #expect(await engines.loadedModelID == ModelOption.parakeetUltraID)
+    }
+
+    @Test func failedParakeetSelectionStaysSavedAndRunsOnTheDefaultModel() async {
+        let (controller, engines, _, parakeet) = await switchingController()
+        await parakeet.failLoads(of: ModelOption.parakeetUltraID)
+
+        await controller.select(ModelOption.parakeetUltraID)?.value
+
+        #expect(preferences.selectedModel == ModelOption.parakeetUltraID)
+        #expect(controller.isModelLoaded)
+        #expect(await engines.loadedModelID == ModelOption.defaultID)
+    }
+
     // MARK: Progress
 
     @Test func publishesTheEngineProgress() async {

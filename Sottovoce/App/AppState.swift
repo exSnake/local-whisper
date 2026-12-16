@@ -32,7 +32,10 @@ final class AppState: ObservableObject {
         
         self.permissionsService = PermissionsService()
         self.audioService = AudioCaptureService()
-        self.transcriptionEngine = WhisperEngine()
+        self.transcriptionEngine = EngineSwitch(
+            engines: [.whisper: WhisperEngine(), .parakeet: ParakeetEngine()],
+            catalog: ModelOption.all
+        )
         self.modelController = ModelController(
             engine: transcriptionEngine,
             preferences: preferences,
