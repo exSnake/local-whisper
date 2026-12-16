@@ -41,7 +41,8 @@ Sottovoce/
 │   ├── ShortcutCapture.swift           # Recorder decisions for each key event
 │   ├── USKeyMap.swift                  # US key code and Shift for each typeable character
 │   ├── ModelOption.swift               # Model catalog, its engines and the default model id
-│   └── ModelEngine.swift               # Whisper or Parakeet
+│   ├── ModelEngine.swift               # Whisper or Parakeet
+│   └── ModelLoadFailure.swift          # The models a failed load could not bring into memory
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
 │   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
@@ -114,12 +115,13 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID` and `loadProgress`.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure` and `loadProgress`, and runs one load at a time.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
 - `select(_:)` is called by the Model tab. It saves the choice at once. When the model is already in memory it does nothing more; otherwise it publishes the model as unloaded, unloads and loads the new one. A model of the other engine goes through the same steps.
-- While `DictationSession.isBusy` holds, a selection waits in `pendingModelID` and the model in memory stays, so the dictation transcribes with the model it started with. When the session returns to idle or ends in an error, the last selection made meanwhile loads and the earlier ones are dropped; selecting the model in memory again clears the wait.
-- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback, while a selection waits for a dictation to end, or when a selection arrives during another load; the selection stays saved.
+- While a load runs or `DictationSession.isBusy` holds, a selection waits in `pendingModelID` and the model in memory stays, so a dictation transcribes with the model it started with. Once the load has ended and the session is idle or in an error, the last selection made meanwhile loads and the earlier ones are dropped; selecting the model in memory again clears the wait.
+- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback and while a selection waits; the selection stays saved.
+- `loadFailure` is set when a load ends with no model in memory, which means the requested model and the default model both failed (`ModelLoadFailure`, with the model names and a `message` for the user). The next load that ends with a model clears it.
 - `currentOption` is the catalog entry of the model in memory when one is ready, and of the selected model otherwise. The Model tab reads it to enable the language picker, and marks the card of the model in memory with the checkmark.
 
 ## Dictation
