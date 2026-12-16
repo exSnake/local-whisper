@@ -112,6 +112,38 @@ struct HotkeyManagerTests {
         #expect(manager.shortcutString == "🌐⌘Esc")
     }
 
+    @Test func settingsPresetsSurviveSaveAndReload() {
+        let presets: [(keyCode: UInt16?, modifiers: CGEventFlags, shown: String)] = [
+            (UInt16(kVK_Space), [.maskControl, .maskShift], "⌃⇧Space"),
+            (UInt16(kVK_Space), [.maskAlternate], "⌥Space"),
+            (UInt16(kVK_F5), [], "F5"),
+            (nil, [.maskAlternate, .maskCommand], "⌥⌘"),
+            (nil, [.maskControl, .maskAlternate, .maskShift, .maskCommand], "⌃⌥⇧⌘"),
+        ]
+        for preset in presets {
+            let store = IsolatedDefaults()
+            HotkeyManager(defaults: store.defaults).setHotkey(keyCode: preset.keyCode, modifiers: preset.modifiers)
+
+            let reloaded = HotkeyManager(defaults: store.defaults)
+            reloaded.loadSavedHotkey()
+            #expect(reloaded.keyCode == preset.keyCode)
+            #expect(reloaded.modifiers == preset.modifiers)
+            #expect(reloaded.shortcutString == preset.shown)
+        }
+    }
+
+    @Test(arguments: [kVK_Function, 179])
+    func bothGlobeKeyCodesReloadAndShowAsAGlobe(_ keyCode: Int) {
+        store.defaults.set(keyCode, forKey: "hotkeyKeyCode")
+        store.defaults.set(UInt64(0), forKey: "hotkeyModifiers")
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(keyCode))
+        #expect(manager.modifiers.isEmpty)
+        #expect(manager.shortcutString == "🌐")
+    }
+
     @Test func globeKeyIsShownAsAGlobe() {
         let manager = globeManager()
         #expect(manager.shortcutString == "🌐")
