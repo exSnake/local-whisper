@@ -19,6 +19,7 @@ Sottovoce/
 │   ├── LegacySettingsMigration.swift   # One-shot import from the previous app name
 │   ├── ModelController.swift           # The only owner of model loading
 │   ├── PermissionActions.swift         # Grant and refresh commands for the permission rows
+│   ├── LaunchPermissionRequest.swift   # Microphone then Accessibility prompt, once per launch
 │   ├── PermissionRecovery.swift        # Model load and shortcut start after a late grant
 │   ├── PermissionRechecks.swift        # Reads the permissions again on activation and key windows
 │   ├── ShortcutController.swift        # Current shortcut, its keycaps and the apply action
@@ -182,7 +183,7 @@ The model catalog lives in `ModelOption`, listed with the default first. Each op
 
 ## Permissions
 
-`PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes them. `checkAllPermissions()` runs at launch and from Check Again, and asks for the microphone while its status is undecided. `recheck()` reads both without asking and publishes only a change. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
+`PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes them. `checkAllPermissions()` runs at launch and from Check Again, and asks for the microphone while its status is undecided. `recheck()` reads both without asking and publishes only a change. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt), the refresh and `askAtLaunch`, which `AppDelegate` awaits once at launch: through `LaunchPermissionRequest` it runs `checkAllPermissions()`, so the Microphone prompt is answered first, then shows the Accessibility prompt when the app is not trusted. Later calls ask nothing, and `recheck()` never prompts. The popover stays closed at launch; the menu bar glyph shows a missing permission.
 
 `recheck()` runs when the popover opens (`AppDelegate.togglePopover`) and, through `PermissionRechecks`, whenever the app becomes active or any of its windows becomes key, which covers the return from System Settings and the Settings window. Nothing polls. The popover and the Permissions pane observe `PermissionsService`, so a grant shows as soon as it is read.
 
