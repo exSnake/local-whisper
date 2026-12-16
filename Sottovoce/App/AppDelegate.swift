@@ -60,6 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions: permissionActions,
                 permissionStatus: dependencies.permissionsService,
                 shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString },
+                copyToClipboard: { [clipboard = dependencies.clipboard] in clipboard.write($0) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )

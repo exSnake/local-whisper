@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -15,6 +16,8 @@ final class AppDependencies {
     /// The one hotkey manager, reading and saving the shortcut in `defaults`. `AppDelegate` starts it
     /// and stops it when the app terminates.
     let hotkeyManager: HotkeyManager
+    /// Writes the general pasteboard for the dictation paste and the menu's copy command.
+    let clipboard: ClipboardWriter
     
     private let proxyEnvironment: ProxyEnvironment
     private var cancellables = Set<AnyCancellable>()
@@ -37,6 +40,7 @@ final class AppDependencies {
             report: log.report
         )
         self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
+        self.clipboard = ClipboardWriter(pasteboard: { NSPasteboard.general })
         self.session = DictationSession()
         self.coordinator = TranscriptionCoordinator(
             dictation: session,
@@ -44,7 +48,7 @@ final class AppDependencies {
             permissions: { (permissionsService.microphoneGranted, permissionsService.accessibilityGranted) },
             audioService: audioService,
             transcriptionEngine: transcriptionEngine,
-            textInjectionService: TextInjectionService(),
+            textInjectionService: TextInjectionService(clipboard: clipboard),
             audioMuteService: AudioMuteService()
         )
         

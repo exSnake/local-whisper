@@ -9,6 +9,8 @@ struct MenuBarView: View {
     let permissionStatus: PermissionsService
     /// The shortcut as shown to the user, read on each redraw.
     let shortcutLabel: () -> String
+    /// Puts the given text on the clipboard.
+    let copyToClipboard: (String) -> Void
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -184,9 +186,7 @@ struct MenuBarView: View {
     }
     
     private func copyTranscriptionToClipboard() {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(session.lastTranscription, forType: .string)
+        copyToClipboard(session.lastTranscription)
         
         withAnimation {
             showCopiedFeedback = true

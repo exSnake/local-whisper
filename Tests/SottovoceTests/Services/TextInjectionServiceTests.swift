@@ -10,20 +10,33 @@ final class TextInjectionServiceTests {
     private let service: TextInjectionService
 
     init() {
-        let posted = self.posted
-        let name = pasteboardName
-        pasteboard = NSPasteboard(name: name)
-        service = TextInjectionService(pasteboard: NSPasteboard(name: name), postEvent: { event in
-            posted.record(event, clipboard: NSPasteboard(name: name).string(forType: .string))
-        })
+        pasteboard = NSPasteboard(name: pasteboardName)
+        service = Self.makeService(posted: posted, pasteboardName: pasteboardName)
     }
 
     deinit {
         pasteboard.releaseGlobally()
     }
 
-    @Test func syntheticEventTag() {
-        #expect(TextInjectionService.syntheticEventTag == 0x4C57_5350)
+    /// A service writing the named pasteboard, recording its key events, pauses and waits in `posted`.
+    private static func makeService(
+        posted: PostedKeyEvents,
+        pasteboardName: NSPasteboard.Name,
+        clipboard: ClipboardWriter? = nil,
+        makeEvent: @escaping @Sendable (CGEventSource?, CGKeyCode, Bool) -> CGEvent? = {
+            CGEvent(keyboardEventSource: $0, virtualKey: $1, keyDown: $2)
+        },
+        sleep: (@Sendable (Duration) async throws -> Void)? = nil
+    ) -> TextInjectionService {
+        TextInjectionService(
+            clipboard: clipboard ?? ClipboardWriter(pasteboard: { NSPasteboard(name: pasteboardName) }),
+            keys: KeyEventPoster(
+                makeEvent: makeEvent,
+                post: { posted.record($0, clipboard: NSPasteboard(name: pasteboardName).string(forType: .string)) },
+                pause: { posted.recordPause($0) }
+            ),
+            sleep: sleep ?? { posted.recordWait($0) }
+        )
     }
 
     @Test func pasteModeCopiesTheTextThenSendsCommandV() async throws {
@@ -34,8 +47,8 @@ final class TextInjectionServiceTests {
 
         #expect(pasteboard.string(forType: .string) == "Ciao, mondo è bello")
         #expect(posted.all == [
-            .init(keyCode: 9, isDown: true, shift: false, command: true, tag: TextInjectionService.syntheticEventTag),
-            .init(keyCode: 9, isDown: false, shift: false, command: true, tag: TextInjectionService.syntheticEventTag),
+            .init(keyCode: 9, isDown: true, shift: false, command: true, tag: KeyEventPoster.syntheticEventTag),
+            .init(keyCode: 9, isDown: false, shift: false, command: true, tag: KeyEventPoster.syntheticEventTag),
         ])
         #expect(posted.clipboardAtEachKeyDown == ["Ciao, mondo è bello"])
     }
@@ -50,7 +63,7 @@ final class TextInjectionServiceTests {
         #expect(posted.all.map(\.keyCode) == [4, 4, 34, 34, 18, 18])
         #expect(posted.all.map(\.isDown) == [true, false, true, false, true, false])
         #expect(posted.all.map(\.shift) == [true, true, false, false, true, true])
-        #expect(posted.all.allSatisfy { $0.tag == TextInjectionService.syntheticEventTag && !$0.command })
+        #expect(posted.all.allSatisfy { $0.tag == KeyEventPoster.syntheticEventTag && !$0.command })
     }
 
     @Test func keypressModeMapsWhitespaceToTheirKeys() async throws {
@@ -77,23 +90,11 @@ final class TextInjectionServiceTests {
         #expect(pasteboard.string(forType: .string) == nil)
     }
 
-    @Test func copyToClipboardReplacesThePasteboardContents() async {
-        pasteboard.clearContents()
-        pasteboard.setString("old", forType: .string)
-        await service.copyToClipboard("new")
-        #expect(pasteboard.string(forType: .string) == "new")
-    }
-
     @Test func cancellingDuringThePasteDelayKeepsTheCopiedTextAndSendsNoKeys() async {
         pasteboard.clearContents()
         pasteboard.setString("previous clipboard", forType: .string)
         let gate = Gate()
-        let posted = self.posted
-        let service = TextInjectionService(
-            pasteboard: NSPasteboard(name: pasteboardName),
-            postEvent: { posted.record($0, clipboard: nil) },
-            waitBeforePaste: { await gate.pass() }
-        )
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, sleep: { _ in await gate.pass() })
         let task = Task {
             try await service.injectText("dictated", useSimulateKeypresses: false)
         }
@@ -157,13 +158,7 @@ final class TextInjectionServiceTests {
 
     @Test func pasteModeSendsCommandVEvenWhenTheBoardChangesDuringTheWait() async throws {
         let gate = Gate()
-        let posted = self.posted
-        let name = pasteboardName
-        let service = TextInjectionService(
-            pasteboard: NSPasteboard(name: name),
-            postEvent: { posted.record($0, clipboard: NSPasteboard(name: name).string(forType: .string)) },
-            waitBeforePaste: { await gate.pass() }
-        )
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, sleep: { _ in await gate.pass() })
         let task = Task {
             try await service.injectText("dictated", useSimulateKeypresses: false)
         }
@@ -191,5 +186,92 @@ final class TextInjectionServiceTests {
     @Test func keypressModeWithNoMappedCharacterSendsNothingAndReturns() async throws {
         try await service.injectText("日本語", useSimulateKeypresses: true)
         #expect(posted.all.isEmpty)
+    }
+
+    @Test func pasteModeWritesTheClipboardWaits100msThenHoldsCommandVFor5ms() async throws {
+        try await service.injectText("dictated", useSimulateKeypresses: false)
+
+        let tag = KeyEventPoster.syntheticEventTag
+        #expect(posted.timeline == [
+            .wait(.milliseconds(100)),
+            .key(.init(keyCode: 9, isDown: true, shift: false, command: true, tag: tag)),
+            .pause(.milliseconds(5)),
+            .key(.init(keyCode: 9, isDown: false, shift: false, command: true, tag: tag)),
+        ])
+    }
+
+    @Test func pasteModeWritesTheClipboardBeforeTheWait() async throws {
+        let board = FakePasteboard()
+        let posted = self.posted
+        let service = Self.makeService(
+            posted: posted,
+            pasteboardName: pasteboardName,
+            clipboard: ClipboardWriter(pasteboard: { board }),
+            sleep: { duration in
+                #expect(board.calls == ["clear", "set dictated"])
+                posted.recordWait(duration)
+            }
+        )
+
+        try await service.injectText("dictated", useSimulateKeypresses: false)
+
+        #expect(posted.timeline.first == .wait(.milliseconds(100)))
+    }
+
+    @Test func keypressModeHoldsEachKey2msAndPauses2msAfterIt() async throws {
+        try await service.injectText("aB", useSimulateKeypresses: true)
+
+        let tag = KeyEventPoster.syntheticEventTag
+        #expect(posted.timeline == [
+            .key(.init(keyCode: 0, isDown: true, shift: false, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 0, isDown: false, shift: false, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 11, isDown: true, shift: true, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 11, isDown: false, shift: true, command: false, tag: tag)),
+            .pause(.milliseconds(2)),
+        ])
+    }
+
+    @Test func keypressModeSkipsUnmappedCharactersWithoutPausing() async throws {
+        try await service.injectText("è\n\t", useSimulateKeypresses: true)
+
+        #expect(posted.timeline.count == 8)
+        #expect(posted.all.map(\.keyCode) == [36, 36, 48, 48])
+    }
+
+    @Test func pasteModeStillSendsCommandVWhenTheBoardRefusesTheWrite() async throws {
+        let board = FakePasteboard(acceptsWrites: false)
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, clipboard: ClipboardWriter(pasteboard: { board }))
+
+        try await service.injectText("dictated", useSimulateKeypresses: false)
+
+        #expect(board.calls == ["clear", "set dictated"])
+        #expect(posted.all.map(\.keyCode) == [9, 9])
+    }
+
+    @Test(arguments: [true, false])
+    func pasteModeSendsNoKeyWhenAnEventCannotBeBuilt(failingKeyDown: Bool) async throws {
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
+            isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+        })
+
+        try await service.injectText("dictated", useSimulateKeypresses: false)
+
+        #expect(pasteboard.string(forType: .string) == "dictated")
+        #expect(posted.timeline == [.wait(.milliseconds(100))])
+    }
+
+    @Test(arguments: [true, false])
+    func keypressModeSkipsACharacterWhoseEventCannotBeBuilt(failingKeyDown: Bool) async throws {
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
+            keyCode == 11 && isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+        })
+
+        try await service.injectText("abc", useSimulateKeypresses: true)
+
+        #expect(posted.all.map(\.keyCode) == [0, 0, 8, 8])
+        #expect(posted.timeline.filter { if case .pause = $0 { true } else { false } }.count == 4)
     }
 }

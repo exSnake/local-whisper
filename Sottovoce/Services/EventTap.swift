@@ -5,7 +5,7 @@ import CoreGraphics
 /// which sees events before system shortcuts, or at the session level when that fails.
 ///
 /// Each event reaches the handler synchronously inside the tap callback, and the handler's answer
-/// decides whether the event is consumed. Events tagged with `TextInjectionService.syntheticEventTag`
+/// decides whether the event is consumed. Events tagged with `KeyEventPoster.syntheticEventTag`
 /// pass without reaching it. When the system disables the tap, the tap is enabled again and
 /// `onReset` runs, since events may have been missed.
 ///
@@ -111,7 +111,7 @@ final class EventTap {
             onReset?()
             return false
         }
-        if event.getIntegerValueField(.eventSourceUserData) == TextInjectionService.syntheticEventTag {
+        if event.getIntegerValueField(.eventSourceUserData) == KeyEventPoster.syntheticEventTag {
             return false
         }
         return handler?(event) ?? false
