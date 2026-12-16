@@ -38,7 +38,7 @@ actor TextInjectionService: TextInjecting {
         isDestinationUnchanged: @escaping @Sendable () async -> Bool
     ) async throws {
         try Task.checkCancellation()
-        injectionLogger.info("Injecting text (\(useSimulateKeypresses ? "keypresses" : "paste")): \(text.prefix(50))...")
+        injectionLogger.info("Injecting \(text.count) characters by \(useSimulateKeypresses ? "keypresses" : "paste")")
 
         if useSimulateKeypresses {
             try await simulateKeypresses(text, isDestinationUnchanged: isDestinationUnchanged)
@@ -91,8 +91,8 @@ actor TextInjectionService: TextInjecting {
                 try type(char, source: source)
             } catch {
                 switch error {
-                case .keyDown: injectionLogger.error("Failed to create keyDown for char: \(char)")
-                case .keyUp: injectionLogger.error("Failed to create keyUp for char: \(char)")
+                case .keyDown: injectionLogger.error("Failed to create keyDown for a character")
+                case .keyUp: injectionLogger.error("Failed to create keyUp for a character")
                 }
             }
         }
