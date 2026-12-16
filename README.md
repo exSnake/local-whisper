@@ -52,7 +52,7 @@ swift build
 .build/debug/Sottovoce
 ```
 
-`scripts/release.sh` builds `dist/Sottovoce.app` and a DMG with an ad hoc signature, which opens only on the Mac that built it. A copy sent to another Mac is blocked by Gatekeeper: install the notarized release there.
+`scripts/release.sh` builds `dist/Sottovoce.app` with an ad hoc signature and an unsigned DMG around it. The app opens only on the Mac that built it. A copy sent to another Mac is blocked by Gatekeeper: install the notarized release there.
 
 ### Permissions and first launch
 
@@ -86,7 +86,11 @@ See the [architecture guide](docs/architecture.md) for the recording and transcr
 
 ## Releasing
 
-A release DMG is built, notarized and uploaded from a Mac that holds the Developer ID Application certificate (team `2JLZYP3FKD`) and a notarytool keychain profile. Create the profile once:
+A release gets its DMG from one of two flows. Pick one per release.
+
+### From a Mac
+
+The Mac needs the Developer ID Application certificate (team `2JLZYP3FKD`) and a notarytool keychain profile. Create the profile once:
 
 ```sh
 xcrun notarytool store-credentials notary --apple-id <apple-id> --team-id 2JLZYP3FKD
@@ -101,7 +105,11 @@ gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg --generate-notes
 
 The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.entitlements`, notarizes and staples the app, builds the DMG, notarizes and staples the DMG, and runs the Gatekeeper checks. It stops at the first step that fails and prints the notary log of a rejected submission. Without `SIGN_IDENTITY` it signs ad hoc and skips notarization.
 
-`gh release create` pushes the tag, which starts the Release workflow. Without signing secrets the workflow builds an ad hoc DMG as a workflow artifact and leaves the release untouched. With the secrets listed at the top of `.github/workflows/release.yml`, it notarizes in CI and publishes the DMG itself, so pushing the tag is the whole release.
+### From CI
+
+With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG.
+
+The workflow publishes only when every secret is set and the release for the tag has no DMG yet. The tag that `gh release create` pushes in the Mac flow arrives with the DMG already attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. It never replaces or deletes a release asset.
 
 ## License
 
