@@ -449,12 +449,12 @@ struct HotkeyManagerTests {
         #expect(await callbacks.settled() == [.down, .up])
     }
 
-    @Test func fnFlagFromAnotherModifierStillTriggersTheGlobeShortcut() async {
+    @Test func fnWithAnotherModifierPassesAndStartsNothing() async {
         let manager = globeManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
-        #expect(manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn])))
-        #expect(await callbacks.settled() == [.down])
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn])))
+        #expect(await callbacks.settled() == [])
     }
 
     // MARK: Helpers
