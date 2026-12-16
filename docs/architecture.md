@@ -32,6 +32,7 @@ Sottovoce/
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
+│   ├── ProxyType.swift                 # Proxy scheme saved by raw value
 │   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
 │   ├── HotkeyEvent.swift               # Tap event reduced to kind, key, repeat and modifiers
 │   ├── HotkeyMatcher.swift             # Hotkey state: consume decisions and callbacks per input

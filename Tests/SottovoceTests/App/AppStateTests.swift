@@ -52,11 +52,11 @@ struct AppStateTests {
     }
 
     @Test(arguments: [
-        (AppState.ProxyType.http, ["HTTP_PROXY", "http_proxy"], "http://proxy.test:8080"),
+        (ProxyType.http, ["HTTP_PROXY", "http_proxy"], "http://proxy.test:8080"),
         (.https, ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"], "http://proxy.test:8080"),
         (.socks5, ["ALL_PROXY", "all_proxy"], "socks5://proxy.test:8080"),
     ])
-    func eachProxyTypeSetsItsVariables(type: AppState.ProxyType, names: [String], url: String) {
+    func eachProxyTypeSetsItsVariables(type: ProxyType, names: [String], url: String) {
         let store = IsolatedDefaults()
         let environment = EnvironmentSpy()
         let state = AppState(defaults: store.defaults, environment: environment)

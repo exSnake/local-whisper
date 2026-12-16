@@ -42,7 +42,7 @@ final class Preferences: ObservableObject {
             proxyChanges.send(proxy)
         }
     }
-    @Published var proxyType: AppState.ProxyType {
+    @Published var proxyType: ProxyType {
         didSet {
             defaults.set(proxyType.rawValue, forKey: "proxyType")
             proxyChanges.send(proxy)
@@ -74,7 +74,7 @@ final class Preferences: ObservableObject {
         proxyEnabled = defaults.bool(forKey: "proxyEnabled")
         proxyHost = defaults.string(forKey: "proxyHost") ?? "127.0.0.1"
         proxyPort = defaults.string(forKey: "proxyPort") ?? "1087"
-        proxyType = defaults.string(forKey: "proxyType").flatMap(AppState.ProxyType.init(rawValue:)) ?? .http
+        proxyType = defaults.string(forKey: "proxyType").flatMap(ProxyType.init(rawValue:)) ?? .http
     }
 
     /// The saved model, or the default when none is saved or the saved one is no longer offered.

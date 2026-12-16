@@ -3,5 +3,5 @@ struct ProxySettings: Equatable {
     var isEnabled: Bool
     var host: String
     var port: String
-    var type: AppState.ProxyType
+    var type: ProxyType
 }
