@@ -1,0 +1,353 @@
+import Carbon.HIToolbox
+import CoreGraphics
+import Testing
+@testable import Sottovoce
+
+@MainActor
+struct HotkeyManagerTests {
+    private let store = IsolatedDefaults()
+    private let controlShift: CGEventFlags = [.maskControl, .maskShift]
+
+    // MARK: Saved shortcut
+
+    @Test func defaultShortcutIsControlShiftSpace() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+        #expect(manager.keyCode == UInt16(kVK_Space))
+        #expect(manager.modifiers == controlShift)
+        #expect(manager.shortcutString == "⌃⇧Space")
+    }
+
+    @Test func setHotkeyPersistsKeyAndModifiers() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: .maskCommand)
+
+        #expect(store.defaults.integer(forKey: "hotkeyKeyCode") == kVK_F5)
+        #expect(store.defaults.object(forKey: "hotkeyModifiers") as? UInt64 == CGEventFlags.maskCommand.rawValue)
+
+        let reloaded = HotkeyManager(defaults: store.defaults)
+        reloaded.loadSavedHotkey()
+        #expect(reloaded.keyCode == UInt16(kVK_F5))
+        #expect(reloaded.modifiers == .maskCommand)
+    }
+
+    @Test func modifierOnlyShortcutIsSavedWithTheReservedKeyCode() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: nil, modifiers: controlShift)
+
+        #expect(HotkeyManager.modifierOnlyStorageValue == 65_535)
+        #expect(store.defaults.integer(forKey: "hotkeyKeyCode") == 65_535)
+
+        let reloaded = HotkeyManager(defaults: store.defaults)
+        reloaded.loadSavedHotkey()
+        #expect(reloaded.keyCode == nil)
+        #expect(reloaded.modifiers == controlShift)
+        #expect(reloaded.shortcutString == "⌃⇧")
+    }
+
+    @Test func modifierOnlyShortcutWithOneModifierIsRejected() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: nil, modifiers: .maskCommand)
+
+        #expect(manager.keyCode == UInt16(kVK_Space))
+        #expect(manager.modifiers == controlShift)
+        #expect(store.defaults.object(forKey: "hotkeyKeyCode") == nil)
+    }
+
+    @Test func savedInvalidModifierOnlyShortcutFallsBackToTheDefault() {
+        store.defaults.set(HotkeyManager.modifierOnlyStorageValue, forKey: "hotkeyKeyCode")
+        store.defaults.set(CGEventFlags.maskShift.rawValue, forKey: "hotkeyModifiers")
+
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(kVK_Space))
+        #expect(manager.modifiers == controlShift)
+    }
+
+    @Test func savedKeyCodeOutOfRangeKeepsTheCurrentKey() {
+        store.defaults.set(70_000, forKey: "hotkeyKeyCode")
+        store.defaults.set(CGEventFlags.maskCommand.rawValue, forKey: "hotkeyModifiers")
+
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(kVK_Space))
+        #expect(manager.modifiers == .maskCommand)
+    }
+
+    @Test func savedKeyWithoutModifiersKeepsTheDefaultModifiers() {
+        store.defaults.set(kVK_F6, forKey: "hotkeyKeyCode")
+
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+
+        #expect(manager.keyCode == UInt16(kVK_F6))
+        #expect(manager.modifiers == controlShift)
+    }
+
+    // MARK: Shortcut rules
+
+    @Test func modifierOnlyShortcutNeedsTwoChordModifiersAndNothingElse() {
+        #expect(HotkeyManager.isValidModifierOnlyShortcut([.maskControl, .maskShift]))
+        #expect(HotkeyManager.isValidModifierOnlyShortcut([.maskCommand, .maskAlternate]))
+        #expect(HotkeyManager.isValidModifierOnlyShortcut([.maskControl, .maskAlternate, .maskShift, .maskCommand]))
+        #expect(!HotkeyManager.isValidModifierOnlyShortcut([.maskCommand]))
+        #expect(!HotkeyManager.isValidModifierOnlyShortcut([]))
+        #expect(!HotkeyManager.isValidModifierOnlyShortcut([.maskControl, .maskSecondaryFn]))
+        #expect(!HotkeyManager.isValidModifierOnlyShortcut([.maskControl, .maskShift, .maskSecondaryFn]))
+    }
+
+    @Test func chordModifiers() {
+        #expect(HotkeyManager.chordModifiers == [.maskControl, .maskAlternate, .maskShift, .maskCommand])
+    }
+
+    @Test func shortcutStringListsModifiersInMenuOrder() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: UInt16(kVK_Return), modifiers: [.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        #expect(manager.shortcutString == "⌃⌥⇧⌘Return")
+        manager.setHotkey(keyCode: UInt16(kVK_F12), modifiers: [])
+        #expect(manager.shortcutString == "F12")
+        manager.setHotkey(keyCode: UInt16(kVK_Escape), modifiers: [.maskSecondaryFn, .maskCommand])
+        #expect(manager.shortcutString == "🌐⌘Esc")
+    }
+
+    @Test func globeKeyIsShownAsAGlobe() {
+        let manager = globeManager()
+        #expect(manager.shortcutString == "🌐")
+    }
+
+    // MARK: Key shortcut events
+
+    @Test func pressWithTheShortcutModifiersIsConsumedAndReported() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space, controlShift)))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func pressWithoutTheModifiersPassesThroughAndSoDoesItsRelease() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space)))
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_Space, controlShift)))
+        #expect(await callbacks.settled() == [])
+    }
+
+    @Test func pressWithAnExtraModifierPassesThrough() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, [.maskControl, .maskShift, .maskCommand])))
+        #expect(await callbacks.settled() == [])
+    }
+
+    @Test func fnFlagDoesNotSpoilAMatch() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, [.maskControl, .maskShift, .maskSecondaryFn])))
+    }
+
+    @Test func otherKeysWithTheSameModifiersPassThrough() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_ANSI_A, controlShift)))
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_ANSI_A, controlShift)))
+    }
+
+    @Test func releaseIsConsumedWhenItsPressWasEvenWithoutModifiers() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space)))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func autorepeatIsConsumedOnlyWhenTheFreshPressWas() {
+        let manager = HotkeyManager(defaults: store.defaults)
+
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift, autorepeat: true)))
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, [], autorepeat: true)))
+        _ = manager.handleEvent(KeyEvents.keyUp(kVK_Space))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift, autorepeat: true)))
+    }
+
+    @Test func secondFreshPressWhileDownIsConsumedButNotReportedAgain() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    @Test func releasingTheModifiersFirstReportsTheReleaseOnce() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, .maskControl)))
+        #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space, .maskControl)))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func unclaimedPressOfTheKeyForgetsTheHeldState() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space)))
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_Space)))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    @Test func shortcutWithoutModifiersMatchesWhateverIsHeld() {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskCommand)))
+    }
+
+    // MARK: Shortcut capture
+
+    @Test func captureLetsEveryEventThroughAndCancelsAHeldHotkey() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
+        manager.beginShortcutCapture()
+        #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_Space, controlShift)))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        #expect(await callbacks.settled() == [.down, .cancel])
+    }
+
+    @Test func hotkeyWorksAgainAfterCapture() async {
+        let manager = HotkeyManager(defaults: store.defaults)
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        manager.beginShortcutCapture()
+        manager.endShortcutCapture()
+        #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    // MARK: Modifier-only shortcut events
+
+    @Test func modifierChordIsReportedButNeverConsumed() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Control, .maskControl)))
+        #expect(await callbacks.settled() == [])
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift)))
+        #expect(await callbacks.settled() == [.down])
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, .maskControl)))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func extraModifierCancelsAndBlocksUntilEverythingIsReleased() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Command, [.maskControl, .maskShift, .maskCommand]))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Command, controlShift))
+        #expect(await callbacks.settled() == [.down, .cancel])
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, []))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        #expect(await callbacks.settled() == [.down, .cancel, .down])
+    }
+
+    @Test func keyPressedWhileTheChordIsHeldCancels() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_ANSI_A, controlShift)))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, .maskControl))
+        #expect(await callbacks.settled() == [.down, .cancel])
+    }
+
+    @Test func chordReachedAfterAnotherShortcutDoesNotFire() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Control, .maskControl))
+        _ = manager.handleEvent(KeyEvents.keyDown(kVK_ANSI_C, .maskControl))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        #expect(await callbacks.settled() == [])
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Control, []))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    @Test func heldFnKeyCountsAsAnExtraModifier() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Function, .maskSecondaryFn))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]))
+        #expect(await callbacks.settled() == [])
+    }
+
+    @Test func fnFlagWithoutTheFnKeyDoesNotCount() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    @Test func captureEndedWhileChordModifiersAreUpAllowsTheChord() async {
+        let manager = modifierOnlyManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        manager.beginShortcutCapture()
+        #expect(!manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift)))
+        #expect(await callbacks.settled() == [])
+        manager.endShortcutCapture()
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, []))
+        _ = manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, controlShift))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    // MARK: Globe key
+
+    @Test func globeKeyPressAndReleaseAreConsumed() async {
+        let manager = globeManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(manager.handleEvent(KeyEvents.flagsChanged(kVK_Function, .maskSecondaryFn)))
+        #expect(manager.handleEvent(KeyEvents.flagsChanged(kVK_Function, [])))
+        #expect(await callbacks.settled() == [.down, .up])
+    }
+
+    @Test func fnFlagFromAnotherModifierStillTriggersTheGlobeShortcut() async {
+        let manager = globeManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+
+        #expect(manager.handleEvent(KeyEvents.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn])))
+        #expect(await callbacks.settled() == [.down])
+    }
+
+    // MARK: Helpers
+
+    private func modifierOnlyManager() -> HotkeyManager {
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.setHotkey(keyCode: nil, modifiers: controlShift)
+        return manager
+    }
+
+    /// Loaded from defaults so that no system Fn key monitor is installed.
+    private func globeManager() -> HotkeyManager {
+        store.defaults.set(kVK_Function, forKey: "hotkeyKeyCode")
+        store.defaults.set(UInt64(0), forKey: "hotkeyModifiers")
+        let manager = HotkeyManager(defaults: store.defaults)
+        manager.loadSavedHotkey()
+        return manager
+    }
+}
