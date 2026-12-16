@@ -12,6 +12,9 @@ final class AppDependencies {
     let audioService: AudioCaptureService
     let modelController: ModelController
     let coordinator: TranscriptionCoordinator
+    /// The one hotkey manager, reading and saving the shortcut in `defaults`. `AppDelegate` starts it
+    /// and stops it when the app terminates.
+    let hotkeyManager: HotkeyManager
     
     private let proxyEnvironment: ProxyEnvironment
     private var cancellables = Set<AnyCancellable>()
@@ -33,6 +36,7 @@ final class AppDependencies {
             catalog: WhisperModelOption.all,
             report: log.report
         )
+        self.hotkeyManager = HotkeyManager(store: ShortcutStore(defaults: defaults))
         self.session = DictationSession()
         self.coordinator = TranscriptionCoordinator(
             dictation: session,

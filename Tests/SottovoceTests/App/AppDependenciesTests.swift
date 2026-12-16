@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Foundation
 import Testing
 @testable import Sottovoce
@@ -138,6 +139,19 @@ struct AppDependenciesTests {
         #expect(!dependencies.permissionsService.microphoneGranted)
         #expect(!dependencies.permissionsService.accessibilityGranted)
         #expect(!dependencies.permissionsService.allPermissionsGranted)
+    }
+
+    @Test func hotkeyManagerReadsAndSavesTheShortcutInTheGivenDefaults() {
+        let store = IsolatedDefaults()
+        let f5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])
+        ShortcutStore(defaults: store.defaults).save(f5)
+
+        let dependencies = makeDependencies(store)
+        dependencies.hotkeyManager.loadSavedHotkey()
+        #expect(dependencies.hotkeyManager.shortcut == f5)
+
+        dependencies.hotkeyManager.setHotkey(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])
+        #expect(ShortcutStore(defaults: store.defaults).load(over: f5) == Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand]))
     }
 
     private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy()) -> AppDependencies {

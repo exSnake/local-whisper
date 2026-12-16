@@ -11,8 +11,6 @@ private let hotkeyLogger = Logger(subsystem: "com.exsnake.sottovoce", category: 
 /// `start()` and `stop()` install and remove the tap on the current run loop, so both belong on the
 /// same thread. Call `stop()` before releasing a started manager.
 final class HotkeyManager: @unchecked Sendable {
-    static let shared = HotkeyManager()
-
     /// The shortcut in use, `Shortcut.default` until one is set or loaded.
     var shortcut: Shortcut { matcher.shortcut }
 

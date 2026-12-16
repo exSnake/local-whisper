@@ -7,6 +7,8 @@ struct MenuBarView: View {
     let permissions: PermissionActions
     /// Read on each redraw for the permission rows.
     let permissionStatus: PermissionsService
+    /// The shortcut as shown to the user, read on each redraw.
+    let shortcutLabel: () -> String
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -205,7 +207,7 @@ struct MenuBarView: View {
                 .foregroundColor(.secondary)
             
             HStack {
-                Text(HotkeyManager.shared.shortcutString)
+                Text(shortcutLabel())
                     .font(.system(.body, design: .monospaced))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

@@ -7,7 +7,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var dependencies: AppDependencies!
-    private let hotkeyManager = HotkeyManager.shared
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
@@ -31,7 +30,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             session: dependencies.session,
             commands: dependencies.coordinator,
             levels: dependencies.audioService.levelStream,
-            preferences: dependencies.preferences
+            preferences: dependencies.preferences,
+            shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString }
         )
         overlayController?.start()
         
@@ -59,6 +59,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             rootView: MenuBarView(
                 permissions: permissionActions,
                 permissionStatus: dependencies.permissionsService,
+                shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -117,7 +118,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     
     private lazy var permissionActions = PermissionActions(permissions: dependencies.permissionsService)
     
-    private lazy var shortcutController = ShortcutController(hotkeys: hotkeyManager)
+    private lazy var shortcutController = ShortcutController(hotkeys: dependencies.hotkeyManager)
 
     private lazy var settingsWindowController = SettingsWindowController(
         makeWindow: { [dependencies, permissionActions, shortcutController] in
@@ -142,15 +143,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func setupGlobalShortcut() {
+        let hotkeyManager = dependencies.hotkeyManager
         hotkeyManager.loadSavedHotkey()
         
         let gestures = HotkeyGestureController(session: dependencies.session, commands: dependencies.coordinator)
         gestures.start()
         hotkeyGestures = gestures
         
-        hotkeyManager.onKeyDown = { [weak gestures, hotkeyManager] in
+        hotkeyManager.onKeyDown = { [weak gestures, weak hotkeyManager] in
             Task { @MainActor in
-                gestures?.hotkeyPressed(modifierOnly: hotkeyManager.keyCode == nil)
+                guard let gestures, let hotkeyManager else { return }
+                gestures.hotkeyPressed(modifierOnly: hotkeyManager.keyCode == nil)
             }
         }
         
@@ -167,8 +170,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         
         // Delayed so the permission check at launch runs first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.hotkeyManager.start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak hotkeyManager] in
+            hotkeyManager?.start()
         }
     }
     
@@ -182,6 +185,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func applicationWillTerminate(_ notification: Notification) {
-        hotkeyManager.stop()
+        dependencies.hotkeyManager.stop()
     }
 }
