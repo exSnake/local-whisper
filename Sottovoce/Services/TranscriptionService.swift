@@ -3,12 +3,13 @@ import Foundation
 
 /// Handles local transcription using WhisperKit
 actor TranscriptionService: Transcribing {
-    private var whisperKit: WhisperKit?
+    private var whisperKit: (any LoadedWhisperModel)?
     private var isLoading = false
     private var currentModelName: String?
     
     private let progressContinuation: AsyncStream<Double>.Continuation
     private let appendToLog: @Sendable (String) -> Void
+    private let loadWhisperModel: @Sendable (String) async throws -> any LoadedWhisperModel
     let loadProgressStream: AsyncStream<Double>
     
     var isModelLoaded: Bool {
@@ -19,9 +20,14 @@ actor TranscriptionService: Transcribing {
         currentModelName
     }
     
-    /// `appendToLog` records load outcomes in the diagnostic log.
-    init(appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append) {
+    /// `appendToLog` records load outcomes in the diagnostic log. `loadWhisperModel` loads the model with
+    /// the given id, downloading it first when needed.
+    init(
+        appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append,
+        loadWhisperModel: @escaping @Sendable (String) async throws -> any LoadedWhisperModel = TranscriptionService.downloadAndLoad
+    ) {
         self.appendToLog = appendToLog
+        self.loadWhisperModel = loadWhisperModel
         var continuation: AsyncStream<Double>.Continuation!
         self.loadProgressStream = AsyncStream { continuation = $0 }
         self.progressContinuation = continuation
@@ -56,22 +62,14 @@ actor TranscriptionService: Transcribing {
             // Use verbose mode to see download progress
             // Note: useBackgroundDownloadSession=false ensures we use the default URLSession
             // which respects system proxy settings
-            whisperKit = try await WhisperKit(
-                model: modelName,
-                verbose: true,
-                logLevel: .debug,
-                prewarm: true,
-                load: true,
-                download: true,
-                useBackgroundDownloadSession: false  // Use foreground session for proxy compatibility
-            )
+            whisperKit = try await loadWhisperModel(modelName)
             
             let loadTime = CFAbsoluteTimeGetCurrent() - startTime
             currentModelName = modelName
             
             // Log actual model info from WhisperKit
             if let wk = whisperKit {
-                let modelPath = wk.modelFolder?.path ?? "unknown"
+                let modelPath = wk.folderPath ?? "unknown"
                 print("[TranscriptionService] 📁 Model folder: \(modelPath)")
                 appendToLog("[TranscriptionService] 📁 Model folder: \(modelPath)")
             }
@@ -122,20 +120,16 @@ actor TranscriptionService: Transcribing {
         // Build prompt tokens from custom vocabulary if provided
         // The prompt tokens guide the model's spelling and style without being an instruction
         var promptTokens: [Int]? = nil
-        if let prompt = prompt, !prompt.isEmpty, let tokenizer = whisper.tokenizer {
+        if let prompt = prompt, !prompt.isEmpty, let encoded = whisper.encode(" " + prompt) {
             // Encode the prompt text and filter out special tokens
             // Special tokens (>= specialTokenBegin) should not be included in the prompt
-            let encoded = tokenizer.encode(text: " " + prompt)
-            promptTokens = encoded.filter { $0 < tokenizer.specialTokens.specialTokenBegin }
+            promptTokens = encoded.tokens.filter { $0 < encoded.specialTokenBegin }
             print("[TranscriptionService] 📝 Custom vocabulary prompt: \"\(prompt)\" (\(promptTokens?.count ?? 0) tokens)")
         }
         
         let options = Self.decodingOptions(language: language, promptTokens: promptTokens)
 
-        let results = try await whisper.transcribe(
-            audioArray: audio.samples,
-            decodeOptions: options
-        )
+        let results = try await whisper.transcribe(audio.samples, options: options)
         
         let transcriptionTime = CFAbsoluteTimeGetCurrent() - startTime
         let speedFactor = audioDuration / transcriptionTime
@@ -143,7 +137,7 @@ actor TranscriptionService: Transcribing {
         print("[TranscriptionService] ⚡ Transcription completed in \(String(format: "%.2f", transcriptionTime))s (speed factor: \(String(format: "%.1f", speedFactor))x)")
         
         // Combine all segments into final text
-        let text = results.compactMap { $0.text }.joined(separator: " ")
+        let text = results.joined(separator: " ")
         
         // Clean up the text
         return text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
@@ -162,6 +156,21 @@ actor TranscriptionService: Transcribing {
         )
     }
 
+    private static func downloadAndLoad(_ modelName: String) async throws -> any LoadedWhisperModel {
+        // Use verbose mode to see download progress
+        // Note: useBackgroundDownloadSession=false ensures we use the default URLSession
+        // which respects system proxy settings
+        try await WhisperKit(
+            model: modelName,
+            verbose: true,
+            logLevel: .debug,
+            prewarm: true,
+            load: true,
+            download: true,
+            useBackgroundDownloadSession: false  // Use foreground session for proxy compatibility
+        )
+    }
+    
     /// Unload the model to free memory
     func unloadModel() {
         if let modelName = currentModelName {
