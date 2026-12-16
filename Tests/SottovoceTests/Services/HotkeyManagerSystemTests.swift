@@ -249,7 +249,7 @@ struct HotkeyManagerSystemTests {
         let restarted = try #require(system.globalMonitors[token])
         restarted(released)
 
-        #expect(await callbacks.settled() == [.down])
+        #expect(await callbacks.settled() == [.down, .cancel])
         manager.stop()
     }
 

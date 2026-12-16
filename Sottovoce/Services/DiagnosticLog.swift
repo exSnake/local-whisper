@@ -1,13 +1,20 @@
 import Foundation
 
-/// A plain text file of timestamped diagnostic lines, kept for troubleshooting.
+/// A plain text file of timestamped diagnostic lines, kept for troubleshooting, and the console that
+/// receives the lines meant for a developer watching the app run.
+///
+/// Callers write counts, durations, identifiers and error types. Dictated text, vocabulary terms and proxy
+/// addresses never reach either sink.
 struct DiagnosticLog: Sendable {
     let fileURL: URL
+    /// Receives each console line; the app prints it to standard output.
+    let console: @Sendable (String) -> Void
 
-    /// The app's log, `~/Library/Logs/Sottovoce.log`.
+    /// The app's log, `~/Library/Logs/Sottovoce.log`, with standard output as its console.
     static let app = DiagnosticLog(
         fileURL: FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Sottovoce.log")
+            .appendingPathComponent("Library/Logs/Sottovoce.log"),
+        console: { print($0) }
     )
 
     /// Appends `message` as one line prefixed by an ISO 8601 timestamp, creating the file when it is missing.
@@ -26,9 +33,9 @@ struct DiagnosticLog: Sendable {
         }
     }
 
-    /// Prints `message` to standard output and appends it to the file.
+    /// Writes `message` to the console and appends it to the file.
     func report(_ message: String) {
-        print(message)
+        console(message)
         append(message)
     }
 }

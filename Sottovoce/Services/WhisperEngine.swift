@@ -3,7 +3,9 @@ import WhisperKit
 
 /// Transcribes with a Whisper model from `argmaxinc/whisperkit-coreml`, run on device by WhisperKit.
 ///
-/// When a model fails to load, the engine tries its fallback model once.
+/// When a model fails to load, the engine tries its fallback model once. Load progress gives the download the
+/// bar up to `downloadShare` and reaches 1 when the downloaded model is loaded, since WhisperKit reports no
+/// progress while it loads.
 actor WhisperEngine: TranscriptionEngine {
     private var model: (any LoadedWhisperModel)?
     private var isLoading = false
@@ -12,21 +14,29 @@ actor WhisperEngine: TranscriptionEngine {
     nonisolated let loadProgress: AsyncStream<Double>
     private let progressContinuation: AsyncStream<Double>.Continuation
     private let fallbackModelID: String
+    private let console: @Sendable (String) -> Void
     private let appendToLog: @Sendable (String) -> Void
-    private let loadWhisperModel: @Sendable (String) async throws -> any LoadedWhisperModel
+    private let loadWhisperModel: @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel
+
+    /// The part of the load progress the download fills.
+    static let downloadShare = 0.8
     
     var isModelLoaded: Bool {
         model != nil
     }
     
-    /// `fallbackModelID` is loaded when another model fails to. `appendToLog` records load outcomes in the
-    /// diagnostic log. `loadWhisperModel` loads the model with the given id, downloading it first when needed.
+    /// `fallbackModelID` is loaded when another model fails to. `console` receives progress lines and
+    /// `appendToLog` records load outcomes in the diagnostic log. `loadWhisperModel` loads the model with
+    /// the given id, downloading it first when needed, and reports the download progress from 0 to 1 to the
+    /// closure it is given.
     init(
         fallbackModelID: String = ModelOption.defaultID,
+        console: @escaping @Sendable (String) -> Void,
         appendToLog: @escaping @Sendable (String) -> Void,
-        loadWhisperModel: @escaping @Sendable (String) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
+        loadWhisperModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
     ) {
         self.fallbackModelID = fallbackModelID
+        self.console = console
         self.appendToLog = appendToLog
         self.loadWhisperModel = loadWhisperModel
         (loadProgress, progressContinuation) = AsyncStream.makeStream()
@@ -34,7 +44,7 @@ actor WhisperEngine: TranscriptionEngine {
     
     func loadModel(id modelName: String) async {
         guard !isLoading && model == nil else {
-            print("[TranscriptionService] Skipping load - isLoading: \(isLoading), whisperKit exists: \(model != nil)")
+            console("[WhisperEngine] Skipping load - isLoading: \(isLoading), whisperKit exists: \(model != nil)")
             return
         }
         
@@ -42,32 +52,32 @@ actor WhisperEngine: TranscriptionEngine {
         progressContinuation.yield(0.0)
         
         let startTime = CFAbsoluteTimeGetCurrent()
-        logProxySettings()
+        ProxyDiagnostics.lines(
+            environment: ProcessInfo.processInfo.environment,
+            system: CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] ?? [:]
+        ).forEach(console)
         
+        let progress = RisingProgress(step: 0.01, ceiling: Self.downloadShare)
         do {
-            progressContinuation.yield(0.1)
-            print("[TranscriptionService] ⏳ Loading model: \(modelName)...")
-            let loaded = try await loadWhisperModel(modelName)
+            console("[WhisperEngine] ⏳ Loading model: \(modelName)...")
+            let loaded = try await loadWhisperModel(modelName) { [progressContinuation] downloaded in
+                progress.report(downloaded * Self.downloadShare) { progressContinuation.yield($0) }
+            }
             model = loaded
             
             let loadTime = CFAbsoluteTimeGetCurrent() - startTime
             loadedModelID = modelName
             
             let modelPath = loaded.folderPath ?? "unknown"
-            print("[TranscriptionService] 📁 Model folder: \(modelPath)")
-            appendToLog("[TranscriptionService] 📁 Model folder: \(modelPath)")
+            report("[WhisperEngine] 📁 Model folder: \(modelPath)")
             
             progressContinuation.yield(1.0)
-            print("[TranscriptionService] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
-            appendToLog("[TranscriptionService] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
+            report("[WhisperEngine] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
         } catch {
-            let errorMessage = "[TranscriptionService] ❌ Failed to load model \(modelName): \(error)"
-            print(errorMessage)
-            appendToLog(errorMessage)
+            report("[WhisperEngine] ❌ Failed to load model \(modelName): \(error)")
             
             if modelName != fallbackModelID {
-                print("[TranscriptionService] 🔄 Retrying with default model...")
-                appendToLog("[TranscriptionService] 🔄 Retrying with default model...")
+                report("[WhisperEngine] 🔄 Retrying with default model...")
                 isLoading = false
                 await loadModel(id: fallbackModelID)
                 return
@@ -88,7 +98,7 @@ actor WhisperEngine: TranscriptionEngine {
             throw TranscriptionError.audioTooShort
         }
         
-        print("[TranscriptionService] 🎤 Transcribing \(String(format: "%.1f", audio.duration))s of audio with model: \(loadedModelID ?? "unknown")")
+        console("[WhisperEngine] 🎤 Transcribing \(String(format: "%.1f", audio.duration))s of audio with model: \(loadedModelID ?? "unknown")")
         
         let startTime = CFAbsoluteTimeGetCurrent()
         let options = Self.decodingOptions(
@@ -99,7 +109,7 @@ actor WhisperEngine: TranscriptionEngine {
         
         let transcriptionTime = CFAbsoluteTimeGetCurrent() - startTime
         let speedFactor = audio.duration / transcriptionTime
-        print("[TranscriptionService] ⚡ Transcription completed in \(String(format: "%.2f", transcriptionTime))s (speed factor: \(String(format: "%.1f", speedFactor))x)")
+        console("[WhisperEngine] ⚡ Transcription completed in \(String(format: "%.2f", transcriptionTime))s (speed factor: \(String(format: "%.1f", speedFactor))x)")
         
         return segments.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -109,7 +119,7 @@ actor WhisperEngine: TranscriptionEngine {
     private func promptTokens(for prompt: String?, in model: any LoadedWhisperModel) -> [Int]? {
         guard let prompt, !prompt.isEmpty, let encoded = model.encode(" " + prompt) else { return nil }
         let tokens = encoded.tokens.filter { $0 < encoded.specialTokenBegin }
-        print("[TranscriptionService] 📝 Custom vocabulary prompt: \"\(prompt)\" (\(tokens.count) tokens)")
+        console("[WhisperEngine] 📝 Custom vocabulary prompt: \(tokens.count) tokens")
         return tokens
     }
     
@@ -128,59 +138,35 @@ actor WhisperEngine: TranscriptionEngine {
     
     func unloadModel() {
         if let loadedModelID {
-            print("[TranscriptionService] 🗑️ Unloading model: \(loadedModelID)")
+            console("[WhisperEngine] 🗑️ Unloading model: \(loadedModelID)")
         }
         model = nil
         loadedModelID = nil
     }
     
-    /// Loads `modelName` through WhisperKit on the foreground URL session, which honours the system proxy.
-    private static func downloadAndLoad(_ modelName: String) async throws -> any LoadedWhisperModel {
-        try await WhisperKit(
-            model: modelName,
+    /// Downloads `modelName` through WhisperKit on the foreground URL session, which honours the system proxy,
+    /// reporting the download to `progress`, then loads it.
+    private static func downloadAndLoad(
+        _ modelName: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> any LoadedWhisperModel {
+        let folder = try await WhisperKit.download(
+            variant: modelName,
+            useBackgroundSession: false,
+            progressCallback: { progress($0.fractionCompleted) }
+        )
+        return try await WhisperKit(
+            modelFolder: folder.path,
             verbose: true,
             logLevel: .debug,
             prewarm: true,
             load: true,
-            download: true,
-            useBackgroundDownloadSession: false
+            download: false
         )
     }
-    
-    /// Prints the proxy settings found in the environment and in the system configuration.
-    private func logProxySettings() {
-        let envVars = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "NO_PROXY"]
-        var foundProxy = false
-        
-        for envVar in envVars {
-            if let value = ProcessInfo.processInfo.environment[envVar] {
-                print("[TranscriptionService] 🌐 Environment \(envVar): \(value)")
-                foundProxy = true
-            }
-        }
-        
-        if let proxySettings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] {
-            if let httpProxy = proxySettings["HTTPProxy"] as? String,
-               let httpPort = proxySettings["HTTPPort"] as? Int,
-               proxySettings["HTTPEnable"] as? Int == 1 {
-                print("[TranscriptionService] 🌐 System HTTP Proxy: \(httpProxy):\(httpPort)")
-                foundProxy = true
-            }
-            if let httpsProxy = proxySettings["HTTPSProxy"] as? String,
-               let httpsPort = proxySettings["HTTPSPort"] as? Int,
-               proxySettings["HTTPSEnable"] as? Int == 1 {
-                print("[TranscriptionService] 🌐 System HTTPS Proxy: \(httpsProxy):\(httpsPort)")
-                foundProxy = true
-            }
-            if let pacURL = proxySettings["ProxyAutoConfigURLString"] as? String,
-               proxySettings["ProxyAutoConfigEnable"] as? Int == 1 {
-                print("[TranscriptionService] 🌐 System PAC URL: \(pacURL)")
-                foundProxy = true
-            }
-        }
-        
-        if !foundProxy {
-            print("[TranscriptionService] 🌐 No proxy configured (direct connection)")
-        }
+
+    private func report(_ message: String) {
+        console(message)
+        appendToLog(message)
     }
 }

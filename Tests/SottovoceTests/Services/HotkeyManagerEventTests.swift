@@ -37,8 +37,7 @@ struct HotkeyManagerEventTests {
     }
 
     /// Every combination of Control, Option, Shift, Command and Fn on a Space press, against each
-    /// required set: an empty or Fn-only set accepts anything, otherwise the four modifiers must be
-    /// exactly the required ones and Fn is ignored.
+    /// required set: the four modifiers must be exactly the required ones and Fn is ignored.
     @Test(arguments: [
         [], .maskSecondaryFn, .maskCommand, [.maskControl, .maskShift], [.maskAlternate, .maskCommand],
         [.maskSecondaryFn, .maskCommand], [.maskControl, .maskAlternate, .maskShift, .maskCommand],
@@ -56,7 +55,7 @@ struct HotkeyManagerEventTests {
             let flags = candidates.enumerated().reduce(into: CGEventFlags()) { flags, candidate in
                 if combination & (1 << candidate.offset) != 0 { flags.insert(candidate.element) }
             }
-            let matches = required.isSubset(of: .maskSecondaryFn) || flags.intersection(four) == required.intersection(four)
+            let matches = flags.intersection(four) == required.intersection(four)
 
             #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, flags)) == matches, "flags \(flags.rawValue)")
             #expect(manager.handleEvent(KeyEvents.keyUp(kVK_Space, flags)) == matches, "flags \(flags.rawValue)")

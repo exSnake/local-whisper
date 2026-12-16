@@ -6,6 +6,7 @@ import Testing
 @MainActor
 struct AppDependenciesTests {
     private let logDirectory = TemporaryDirectory()
+    private let console = LineSink()
 
     @Test func startsIdleWithNoModelLoaded() {
         let store = IsolatedDefaults()
@@ -154,7 +155,28 @@ struct AppDependenciesTests {
         #expect(ShortcutStore(defaults: store.defaults).load(over: f5) == Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand]))
     }
 
+    @Test func proxyAddressReachesTheEnvironmentAndNoDiagnostic() throws {
+        let secret = "SENTINEL-7f3a"
+        let store = IsolatedDefaults()
+        let environment = EnvironmentSpy()
+        let dependencies = makeDependencies(store, environment: environment)
+        dependencies.preferences.proxyHost = secret
+        dependencies.preferences.proxyPort = secret
+        dependencies.preferences.proxyType = .https
+        dependencies.preferences.proxyEnabled = true
+
+        #expect(environment.variables["HTTPS_PROXY"] == "http://\(secret):\(secret)")
+        #expect(!console.all.isEmpty)
+        #expect(console.all.allSatisfy { !$0.contains(secret) })
+        let file = (try? String(contentsOf: logFile, encoding: .utf8)) ?? ""
+        #expect(!file.contains(secret))
+    }
+
+    private var logFile: URL {
+        logDirectory.url.appendingPathComponent("Sottovoce.log")
+    }
+
     private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy()) -> AppDependencies {
-        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logDirectory.url.appendingPathComponent("Sottovoce.log")))
+        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logFile, console: console.write))
     }
 }

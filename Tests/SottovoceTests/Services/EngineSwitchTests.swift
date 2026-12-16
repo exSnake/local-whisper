@@ -116,6 +116,21 @@ struct EngineSwitchTests {
         #expect(await engines.loadedModelID == turbo)
     }
 
+    @Test func unloadingReportsNoModelFromItsStart() async {
+        let engines = makeSwitch()
+        await engines.loadModel(id: turbo)
+        let gate = Gate()
+        await whisper.holdUnloads(at: gate)
+
+        let unload = Task { await engines.unloadModel() }
+        #expect(await gate.waitForArrival())
+
+        #expect(await !engines.isModelLoaded)
+        #expect(await engines.loadedModelID == nil)
+        await gate.open()
+        await unload.value
+    }
+
     @Test func forwardsTheProgressOfEveryEngine() async {
         let engines = makeSwitch()
         await whisper.reportProgress(0.5)

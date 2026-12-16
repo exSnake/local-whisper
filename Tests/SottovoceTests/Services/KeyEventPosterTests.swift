@@ -7,7 +7,7 @@ struct KeyEventPosterTests {
 
     private func makePoster(
         makeEvent: @escaping @Sendable (CGEventSource?, CGKeyCode, Bool) -> CGEvent? = {
-            CGEvent(keyboardEventSource: $0, virtualKey: $1, keyDown: $2)
+            PostedKeyEvents.layoutFreeEvent(source: $0, keyCode: $1, isDown: $2)
         }
     ) -> KeyEventPoster {
         let posted = self.posted
@@ -44,7 +44,7 @@ struct KeyEventPosterTests {
 
     @Test func pressWithoutFlagsKeepsTheFlagsTheEventsWereBuiltWith() throws {
         let poster = makePoster { source, keyCode, isDown in
-            let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+            let event = PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
             event?.flags = .maskShift
             return event
         }
@@ -54,10 +54,34 @@ struct KeyEventPosterTests {
         #expect(posted.all.map(\.shift) == [true, true])
     }
 
+    @Test func typePostsATaggedPairCarryingTheWholeCharacter() throws {
+        try makePoster().type("👍🏽", source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
+
+        let tag = KeyEventPoster.syntheticEventTag
+        #expect(posted.timeline == [
+            .key(.init(keyCode: 0, isDown: true, shift: false, command: false, tag: tag, text: "👍🏽")),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 0, isDown: false, shift: false, command: false, tag: tag, text: "👍🏽")),
+            .pause(.milliseconds(2)),
+        ])
+    }
+
+    @Test(arguments: [(true, KeyEventPoster.ConstructionFailure.keyDown), (false, .keyUp)])
+    func typePostsNothingWhenAnEventCannotBeBuilt(failingKeyDown: Bool, failure: KeyEventPoster.ConstructionFailure) {
+        let poster = makePoster { source, keyCode, isDown in
+            isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
+        }
+
+        #expect(throws: failure) {
+            try poster.type("è", source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
+        }
+        #expect(posted.timeline.isEmpty)
+    }
+
     @Test(arguments: [(true, KeyEventPoster.ConstructionFailure.keyDown), (false, .keyUp)])
     func pressPostsNothingWhenAnEventCannotBeBuilt(failingKeyDown: Bool, failure: KeyEventPoster.ConstructionFailure) {
         let poster = makePoster { source, keyCode, isDown in
-            isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+            isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
         }
 
         #expect(throws: failure) {

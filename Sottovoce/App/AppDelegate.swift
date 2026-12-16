@@ -184,6 +184,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         await dependencies.modelController.loadAtLaunch(microphoneGranted: dependencies.permissionsService.microphoneGranted)
     }
     
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task { [dependencies] in
+            await dependencies?.coordinator.restoreSystemAudio()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+    
     func applicationWillTerminate(_ notification: Notification) {
         dependencies.hotkeyManager.stop()
     }

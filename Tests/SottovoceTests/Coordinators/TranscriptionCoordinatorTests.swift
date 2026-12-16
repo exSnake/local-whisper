@@ -32,7 +32,22 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
 
-        #expect(await harness.calls() == ["start", "stop", "transcribe", "inject"])
+        #expect(await harness.calls() == ["start", "stop", "restore", "transcribe", "inject"])
+    }
+
+    @Test func stopRestoresTheSpeakersWhenTheSettingIsTurnedOffWhileRecording() async {
+        await harness.coordinator.startRecordingIfIdle()
+        harness.preferences.muteAudioWhileRecording = false
+        await harness.coordinator.stopRecordingAndTranscribe()
+
+        #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
+    }
+
+    @Test func quittingWhileRecordingRestoresTheSpeakers() async {
+        await harness.coordinator.startRecordingIfIdle()
+        await harness.coordinator.restoreSystemAudio()
+
+        #expect(await harness.calls() == ["mute", "start", "restore"])
     }
 
     @Test func startIsIgnoredWhileRecording() async {
@@ -171,6 +186,51 @@ struct TranscriptionCoordinatorTests {
 
         #expect(harness.state == .error("Paste failed"))
         #expect(harness.session.lastTranscription == "hello world")
+    }
+
+    @Test func failedDeliveryIsPublishedAndKeepsTheText() async {
+        await harness.injector.fail(with: DeliveryFailure.clipboardChanged)
+        await dictate()
+
+        #expect(harness.session.deliveryFailure == .clipboardChanged)
+        #expect(harness.session.errorMessage == DeliveryFailure.clipboardChanged.localizedDescription)
+        #expect(harness.state == .error(DeliveryFailure.clipboardChanged.localizedDescription))
+        #expect(harness.session.lastTranscription == "hello world")
+    }
+
+    @Test func nextRecordingClearsTheDeliveryFailure() async {
+        await harness.injector.fail(with: DeliveryFailure.clipboardRefused)
+        await dictate()
+
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(harness.session.deliveryFailure == nil)
+    }
+
+    @Test func focusMovedAfterTheRecordingStoppedKeepsTheTextBack() async {
+        let gate = Gate()
+        await harness.transcriber.hold(at: gate)
+        await harness.coordinator.startRecordingIfIdle()
+        let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
+        #expect(await gate.waitForArrival())
+
+        harness.destination.destination = .fixture(app: 200, element: 3)
+        await gate.open()
+        await stop.value
+
+        #expect(harness.session.deliveryFailure == .destinationChanged)
+        #expect(harness.state == .error(DeliveryFailure.destinationChanged.localizedDescription))
+        #expect(harness.session.lastTranscription == "hello world")
+        #expect(await harness.injector.injections.isEmpty)
+    }
+
+    @Test func destinationIsReadWhenTheRecordingStops() async {
+        await harness.coordinator.startRecordingIfIdle()
+        harness.destination.destination = .fixture(app: 200, element: 3)
+        await harness.coordinator.stopRecordingAndTranscribe()
+
+        #expect(harness.session.deliveryFailure == nil)
+        #expect(await harness.injector.injections.map(\.text) == ["hello world"])
     }
 
     @Test func stopIsIgnoredWhenNotRecording() async {

@@ -1,6 +1,6 @@
 @testable import Sottovoce
 
-/// An engine that answers with scripted text, loads instantly unless held at a gate,
+/// An engine that answers with scripted text, loads and unloads instantly unless held at a gate,
 /// and follows the busy rules of `TranscriptionEngine`.
 actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
     struct Request: Equatable {
@@ -14,6 +14,7 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
     private let log: CallLog
     private var gate: Gate?
     private var loadGate: Gate?
+    private var unloadGate: Gate?
     private var failingIDs: Set<String> = []
     private var isLoading = false
     private var result: Result<String, Error> = .success("hello world")
@@ -48,6 +49,10 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
         loadGate = gate
     }
 
+    func holdUnloads(at gate: Gate) {
+        unloadGate = gate
+    }
+
     func failLoads(of id: String) {
         failingIDs.insert(id)
     }
@@ -73,14 +78,20 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
         isLoading = false
     }
 
-    func unloadModel() {
+    func unloadModel() async {
         modelCalls.append("unload")
+        if let unloadGate {
+            await unloadGate.pass()
+        }
         isModelLoaded = false
         loadedModelID = nil
     }
 
     func transcribe(_ request: TranscriptionRequest) async throws -> String {
         await log.record("transcribe")
+        guard isModelLoaded else {
+            throw TranscriptionError.modelNotLoaded
+        }
         requests.append(Request(seconds: request.audio.duration, language: request.language, prompt: request.vocabulary.prompt))
         if let gate {
             await gate.pass()

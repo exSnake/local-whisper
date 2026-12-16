@@ -2,12 +2,13 @@ import Foundation
 
 /// Records one dictation at a time from an `AudioInput` in Whisper's format (16 kHz mono Float32)
 /// and publishes the microphone level while recording.
-/// Each delivered chunk reaches the actor in its own task; chunks arriving while not recording are dropped.
+/// Each recording reads its chunks, in delivery order, from a stream of its own: `stopRecording()`
+/// returns every chunk delivered before the input stopped, and a chunk delivered later is discarded.
 actor AudioCaptureService: AudioRecording {
     private let input: any AudioInput
     private let now: @Sendable () -> ContinuousClock.Instant
-    private var audioBuffers: [Float] = []
-    private var isCurrentlyRecording = false
+    private var chunkContinuation: AsyncStream<[Float]>.Continuation?
+    private var collection: Task<[Float], Never>?
     private var levelMeter = LevelMeter()
     private let levelContinuation: AsyncStream<Float>.Continuation
 
@@ -26,35 +27,39 @@ actor AudioCaptureService: AudioRecording {
     }
 
     func startRecording() async throws {
-        guard !isCurrentlyRecording else {
+        guard collection == nil else {
             throw AudioCaptureError.alreadyRecording
         }
-        audioBuffers.removeAll()
         levelMeter.reset()
-        try input.start { [weak self] samples in
-            guard let self else { return }
-            Task {
-                await self.appendSamples(samples)
-            }
+        let (chunks, continuation) = AsyncStream.makeStream(of: [Float].self)
+        try input.start { samples in
+            continuation.yield(samples)
         }
-        isCurrentlyRecording = true
+        chunkContinuation = continuation
+        collection = Task { await self.collect(chunks) }
     }
 
+    /// Stops the input and waits until every chunk it delivered before stopping is recorded.
     func stopRecording() async -> AudioData {
-        isCurrentlyRecording = false
+        let collection = self.collection
+        self.collection = nil
         input.stop()
-        let samples = audioBuffers
-        audioBuffers.removeAll()
+        chunkContinuation?.finish()
+        chunkContinuation = nil
+        let samples = await collection?.value ?? []
         levelMeter.reset()
         levelContinuation.yield(0)
         return AudioData(samples: samples)
     }
 
-    private func appendSamples(_ samples: [Float]) {
-        guard isCurrentlyRecording else { return }
-        audioBuffers.append(contentsOf: samples)
-        if let level = levelMeter.level(of: samples, at: now()) {
-            levelContinuation.yield(level)
+    private func collect(_ chunks: AsyncStream<[Float]>) async -> [Float] {
+        var samples: [Float] = []
+        for await chunk in chunks {
+            samples.append(contentsOf: chunk)
+            if let level = levelMeter.level(of: chunk, at: now()) {
+                levelContinuation.yield(level)
+            }
         }
+        return samples
     }
 }

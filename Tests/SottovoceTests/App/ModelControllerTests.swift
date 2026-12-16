@@ -7,12 +7,14 @@ final class ModelControllerTests {
     private let store = IsolatedDefaults()
     private let engine = FakeTranscriptionEngine(log: CallLog())
     private let recorder = EventRecorder()
+    private let session = DictationSession()
     private let small = "openai_whisper-small_216MB"
     private let medium = "openai_whisper-medium"
     private lazy var preferences = Preferences(defaults: store.defaults)
     private lazy var controller = ModelController(
         engine: engine,
         preferences: preferences,
+        dictation: session,
         catalog: ModelOption.all,
         report: { [recorder] in recorder.record($0) }
     )
@@ -28,7 +30,7 @@ final class ModelControllerTests {
 
         #expect(await engine.modelCalls.isEmpty)
         #expect(!controller.isModelLoaded)
-        #expect(recorder.events == ["[AppDelegate] ⚠️ Skipping model load - microphone permission not granted"])
+        #expect(recorder.events == ["[ModelController] ⚠️ Skipping model load - microphone permission not granted"])
     }
 
     @Test func launchLoadsTheSelectedModel() async {
@@ -38,8 +40,8 @@ final class ModelControllerTests {
         #expect(await engine.modelCalls == ["load \(small)"])
         #expect(controller.isModelLoaded)
         #expect(recorder.events == [
-            "[AppDelegate] 🚀 Starting model load: \(small)",
-            "[AppDelegate] ✅ Model load complete - isModelLoaded: true",
+            "[ModelController] 🚀 Starting model load: \(small)",
+            "[ModelController] ✅ Model load complete - isModelLoaded: true",
         ])
     }
 
@@ -48,7 +50,7 @@ final class ModelControllerTests {
         await controller.loadAtLaunch(microphoneGranted: true)
 
         #expect(!controller.isModelLoaded)
-        #expect(recorder.events.last == "[AppDelegate] ✅ Model load complete - isModelLoaded: false")
+        #expect(recorder.events.last == "[ModelController] ✅ Model load complete - isModelLoaded: false")
     }
 
     // MARK: Selection
@@ -145,21 +147,160 @@ final class ModelControllerTests {
         #expect(!controller.isModelLoaded)
     }
 
-    @Test func selectionDuringTheLaunchLoadIsDroppedAndTheLaunchModelWins() async {
+    @Test func selectionDuringTheLaunchLoadLoadsOnceTheLaunchLoadEnds() async {
         let gate = Gate()
         await engine.holdLoads(at: gate)
         let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
         #expect(await gate.waitForArrival())
 
-        await controller.select(small)?.value
+        let reload = controller.select(small)
+        #expect(preferences.selectedModel == small)
+        #expect(controller.pendingModelID == small)
         #expect(!controller.isModelLoaded)
 
         await gate.open()
         await launch.value
-        #expect(preferences.selectedModel == small)
-        #expect(await engine.loadedModelID == ModelOption.defaultID)
+        await reload?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+        #expect(controller.loadedModelID == small)
+        #expect(controller.pendingModelID == nil)
         #expect(controller.isModelLoaded)
-        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "skip \(small)"])
+    }
+
+    @Test func onlyTheLastSelectionDuringTheLaunchLoadIsLoaded() async {
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        let first = controller.select(small)
+        let second = controller.select(medium)
+
+        await gate.open()
+        await launch.value
+        await first?.value
+        await second?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(medium)"])
+        #expect(controller.loadedModelID == medium)
+    }
+
+    @Test func selectionDuringAReplacementLoadsOnceTheReplacementEnds() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let first = controller.select(small)
+        #expect(await gate.waitForArrival())
+
+        let second = controller.select(medium)
+        await gate.open()
+        await first?.value
+        await second?.value
+
+        #expect(await engine.modelCalls == [
+            "load \(ModelOption.defaultID)", "unload", "load \(small)", "unload", "load \(medium)",
+        ])
+        #expect(controller.loadedModelID == medium)
+    }
+
+    // MARK: Failure
+
+    @Test func failedLaunchLoadPublishesTheFailure() async {
+        await engine.failLoads(of: ModelOption.defaultID)
+        await controller.loadAtLaunch(microphoneGranted: true)
+
+        #expect(controller.loadFailure == ModelLoadFailure(modelName: "Whisper Large v3 Turbo", fallbackName: nil))
+        #expect(controller.loadFailure?.message == "Could not load Whisper Large v3 Turbo.")
+    }
+
+    @Test func failureOfTheModelAndItsFallbackIsPublishedUntilTheNextSuccessfulLoad() async {
+        let (controller, _, whisper, parakeet) = await switchingController()
+        await parakeet.failLoads(of: ModelOption.parakeetUltraID)
+        await whisper.failLoads(of: ModelOption.defaultID)
+
+        await controller.select(ModelOption.parakeetUltraID)?.value
+
+        #expect(!controller.isModelLoaded)
+        #expect(controller.loadFailure?.message == "Could not load Parakeet Ultra or Whisper Large v3 Turbo.")
+        await controller.select(small)?.value
+        #expect(controller.isModelLoaded)
+        #expect(controller.loadFailure == nil)
+    }
+
+    // MARK: Dictation
+
+    /// Whether the engine is asked to unload within a short bounded wait, with the unload held at `gate`.
+    private func unloadArrives(at gate: Gate) async -> Bool {
+        await gate.waitForArrival(timeout: 0.2)
+    }
+
+    @Test func selectionDuringADictationIsSavedAndLoadedWhenTheDictationEnds() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.state = .recording
+
+        let reload = controller.select(small)
+
+        #expect(preferences.selectedModel == small)
+        #expect(controller.pendingModelID == small)
+        #expect(await !unloadArrives(at: gate))
+        session.state = .transcribing
+        #expect(await !unloadArrives(at: gate))
+        #expect(controller.loadedModelID == ModelOption.defaultID)
+        session.state = .idle
+        #expect(await gate.waitForArrival())
+        await gate.open()
+        await reload?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+        #expect(controller.loadedModelID == small)
+        #expect(controller.pendingModelID == nil)
+    }
+
+    @Test func selectionWhileADictationStartsWaitsForTheStartToEnd() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.isStarting = true
+
+        let reload = controller.select(small)
+
+        #expect(await !unloadArrives(at: gate))
+        session.state = .error("Permissions needed")
+        session.isStarting = false
+        #expect(await gate.waitForArrival())
+        await gate.open()
+        await reload?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+    }
+
+    @Test func onlyTheLastSelectionDuringADictationIsLoaded() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        session.state = .recording
+
+        let first = controller.select(small)
+        let second = controller.select(medium)
+
+        #expect(controller.pendingModelID == medium)
+        session.state = .idle
+        await first?.value
+        await second?.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(medium)"])
+    }
+
+    @Test func selectingTheLoadedModelAgainDuringADictationCancelsTheWaitingSelection() async {
+        await controller.loadAtLaunch(microphoneGranted: true)
+        let gate = Gate()
+        await engine.holdUnloads(at: gate)
+        session.state = .recording
+        let first = controller.select(small)
+
+        #expect(controller.select(ModelOption.defaultID) == nil)
+        await first?.value
+        #expect(controller.pendingModelID == nil)
+        #expect(preferences.selectedModel == ModelOption.defaultID)
+        session.state = .idle
+        #expect(await !unloadArrives(at: gate))
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)"])
     }
 
     // MARK: Engines
@@ -171,7 +312,7 @@ final class ModelControllerTests {
         await whisper.setModelLoaded(false)
         await parakeet.setModelLoaded(false)
         let engines = EngineSwitch(engines: [.whisper: whisper, .parakeet: parakeet], catalog: ModelOption.all)
-        let controller = ModelController(engine: engines, preferences: preferences, catalog: ModelOption.all, report: { _ in })
+        let controller = ModelController(engine: engines, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         return (controller, engines, whisper, parakeet)
     }
 
@@ -203,6 +344,7 @@ final class ModelControllerTests {
 
         #expect(preferences.selectedModel == ModelOption.parakeetUltraID)
         #expect(controller.isModelLoaded)
+        #expect(controller.loadFailure == nil)
         #expect(await engines.loadedModelID == ModelOption.defaultID)
     }
 
@@ -252,24 +394,25 @@ final class ModelControllerTests {
         #expect(await engines.loadedModelID == ModelOption.defaultID)
     }
 
-    @Test func selectionOfAnotherEngineDuringTheLaunchLoadLeavesTheLaunchModelCurrent() async {
+    @Test func selectionOfAnotherEngineDuringTheLaunchLoadLoadsOnceTheLaunchLoadEnds() async {
         let (controller, engines, whisper, parakeet) = await switchingController()
         let gate = Gate()
         await whisper.holdLoads(at: gate)
         let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
         #expect(await gate.waitForArrival())
 
-        await controller.select(ModelOption.parakeetUltraID)?.value
+        let reload = controller.select(ModelOption.parakeetUltraID)
         #expect(controller.currentOption?.engine == .parakeet)
 
         await gate.open()
         await launch.value
+        await reload?.value
         #expect(preferences.selectedModel == ModelOption.parakeetUltraID)
-        #expect(await parakeet.modelCalls.isEmpty)
-        #expect(controller.loadedModelID == ModelOption.defaultID)
-        #expect(controller.currentOption?.engine == .whisper)
-        #expect(controller.currentOption?.acceptsLanguageChoice == true)
-        #expect(await engines.loadedModelID == ModelOption.defaultID)
+        #expect(await whisper.modelCalls == ["load \(ModelOption.defaultID)", "unload"])
+        #expect(await parakeet.modelCalls == ["load \(ModelOption.parakeetUltraID)"])
+        #expect(controller.loadedModelID == ModelOption.parakeetUltraID)
+        #expect(controller.currentOption?.acceptsLanguageChoice == false)
+        #expect(await engines.loadedModelID == ModelOption.parakeetUltraID)
     }
 
     // MARK: Progress

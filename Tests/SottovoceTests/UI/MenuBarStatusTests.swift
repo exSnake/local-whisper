@@ -77,8 +77,8 @@ struct MenuBarStatusTests {
         let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
         permissions.recheck()
         let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
-        let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, catalog: ModelOption.all, report: { _ in })
         let session = DictationSession()
+        let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         session.errorMessage = "Too short to transcribe"
         session.state = .error("Too short to transcribe")
         #expect(MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery).block == .error("Too short to transcribe"))

@@ -61,18 +61,21 @@ enum HotkeyScenarios {
             (.keyDown(kVK_Space, cs), true, []),
             (.keyUp(kVK_Space, cs), true, [.up]),
         ]),
-        HotkeyScenario("a shortcut without modifiers matches whatever is held", bareF5, [
-            (.keyDown(kVK_F5, .maskCommand), true, [.down]),
-            (.flagsChanged(kVK_Command, []), false, []),
-            (.keyUp(kVK_F5), true, [.up]),
-            (.keyDown(kVK_F5, [.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]), true, [.down]),
-            (.keyUp(kVK_F5), true, [.up]),
+        HotkeyScenario("a shortcut without modifiers lets Command and the others through", bareF5, [
+            (.keyDown(kVK_F5, .maskCommand), false, []),
+            (.keyUp(kVK_F5, .maskCommand), false, []),
+            (.keyDown(kVK_F5, [.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]), false, []),
+            (.keyUp(kVK_F5), false, []),
         ]),
-        HotkeyScenario("a shortcut with only Fn matches whatever is held", fnF5, [
+        HotkeyScenario("a shortcut without modifiers matches with Fn held", bareF5, [
+            (.keyDown(kVK_F5, .maskSecondaryFn), true, [.down]),
+            (.keyUp(kVK_F5, .maskSecondaryFn), true, [.up]),
+        ]),
+        HotkeyScenario("a shortcut with only Fn matches with or without Fn and nothing else", fnF5, [
             (.keyDown(kVK_F5), true, [.down]),
             (.keyUp(kVK_F5, .maskControl), true, [.up]),
-            (.keyDown(kVK_F5, [.maskCommand, .maskControl]), true, [.down]),
-            (.keyUp(kVK_F5), true, [.up]),
+            (.keyDown(kVK_F5, [.maskCommand, .maskControl]), false, []),
+            (.keyUp(kVK_F5), false, []),
         ]),
     ]
 
@@ -287,20 +290,19 @@ enum HotkeyScenarios {
         ]),
     ]
 
-    /// A new shortcut leaves a hold in progress as it was.
+    /// A new shortcut cancels a hold in progress.
     static let rebinding: [HotkeyScenario] = [
-        HotkeyScenario("rebinding while held keeps the hold and the claim", bareF5, [
+        HotkeyScenario("rebinding while held cancels the hold and the new key starts a fresh one", bareF5, [
             (.keyDown(kVK_F5), true, [.down]),
-            (.setHotkey(keyCode: kVK_F6, []), false, []),
+            (.setHotkey(keyCode: kVK_F6, []), false, [.cancel]),
             (.keyUp(kVK_F5), false, []),
-            (.keyDown(kVK_F6, autorepeat: true), true, []),
-            (.keyDown(kVK_F6), true, []),
+            (.keyDown(kVK_F6), true, [.down]),
             (.keyUp(kVK_F6), true, [.up]),
         ]),
-        HotkeyScenario("rebinding a held key shortcut to a chord ends it on the next modifier event", bareF5, [
+        HotkeyScenario("rebinding a held key shortcut to a chord cancels it at once", bareF5, [
             (.keyDown(kVK_F5), true, [.down]),
-            (.setHotkey(keyCode: nil, cs), false, []),
-            (.flagsChanged(kVK_Control, .maskControl), false, [.up]),
+            (.setHotkey(keyCode: nil, cs), false, [.cancel]),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
         ]),
         HotkeyScenario("rebinding unblocks the chord", chord, [
             (.flagsChanged(kVK_Control, .maskControl), false, []),
@@ -314,12 +316,12 @@ enum HotkeyScenarios {
             (.setHotkey(keyCode: nil, .maskCommand), false, []),
             (.flagsChanged(kVK_Shift, cs), false, []),
         ]),
-        HotkeyScenario("rebinding away from Globe forgets the monitor Fn press and keeps the hold", globe, [
+        HotkeyScenario("rebinding away from Globe cancels the hold and forgets the monitor Fn press", globe, [
             (.fnMonitor(.function), false, [.down]),
-            (.setHotkey(keyCode: kVK_F5, []), false, []),
+            (.setHotkey(keyCode: kVK_F5, []), false, [.cancel]),
             (.fnMonitor([]), false, []),
             (.keyUp(kVK_F5), false, []),
-            (.keyDown(kVK_F5), true, []),
+            (.keyDown(kVK_F5), true, [.down]),
             (.keyUp(kVK_F5), true, [.up]),
         ]),
     ]

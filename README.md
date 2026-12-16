@@ -19,7 +19,9 @@ Click in a text field and wait for the model to load. The default shortcut is **
 | Double-tap | Tap the shortcut twice to record hands-free. Press it again to finish. |
 | Single quick tap | Recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. |
 
-To change the shortcut, open **Settings > Dictation** from the menu bar. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
+To change the shortcut, open **Settings > Dictation** from the menu bar. A function key such as **F5** works alone. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
+
+The text goes to the app and text field that had focus when the recording stopped. If focus moves, or something else changes the clipboard before the paste, the text is kept back and you can copy it from **Last transcription** in the menu bar.
 
 ### On-screen indicator
 
