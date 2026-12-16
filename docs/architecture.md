@@ -29,6 +29,7 @@ Sottovoce/
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
+│   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
 │   └── WhisperModelOption.swift        # Model catalog and default model id
 ├── Services/            # System and engine adapters
 │   ├── TranscriptionEngine.swift       # Contract every speech engine implements
@@ -37,12 +38,15 @@ Sottovoce/
 │   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
-│   ├── HotkeyManager.swift             # Global event tap and shortcut storage
+│   ├── HotkeyManager.swift             # Global event tap and the shortcut in use
+│   ├── ShortcutStore.swift             # Saved shortcut and its fallback rules
+│   ├── KeyboardLayout.swift            # Character a key types on the current layout
 │   ├── PermissionsService.swift        # Microphone and Accessibility state
 │   └── DiagnosticLog.swift             # ~/Library/Logs/Sottovoce.log
 ├── UI/                  # SwiftUI and AppKit views
 │   ├── MenuBarView.swift               # Popover
 │   ├── SettingsView.swift              # Settings sidebar
+│   ├── ShortcutFormatter.swift         # Shortcut as display text
 │   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
 │   │   └── Shortcuts/                  # Shortcut tab and recorder
 │   └── Overlay/                        # Floating dictation pill
@@ -133,7 +137,7 @@ open Package.swift
 
 ### Changing the Default Shortcut
 
-Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging Transcription
 

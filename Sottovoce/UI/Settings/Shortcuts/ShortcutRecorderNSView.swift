@@ -100,7 +100,7 @@ class ShortcutRecorderNSView: NSView {
         let keyPressed = keyPressedDuringChord
         heldChord = []
         keyPressedDuringChord = false
-        if !keyPressed && HotkeyManager.isValidModifierOnlyShortcut(chord) {
+        if !keyPressed && Shortcut.isValidModifierOnlyShortcut(chord) {
             onShortcutRecorded?(nil, chord)
         }
     }

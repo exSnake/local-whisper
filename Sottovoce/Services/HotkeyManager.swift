@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import Carbon.HIToolbox
 import ObjectiveC
 import os.log
 
@@ -9,19 +8,14 @@ private let hotkeyLogger = Logger(subsystem: "com.exsnake.sottovoce", category: 
 /// Manages global keyboard shortcuts using CGEvent API
 final class HotkeyManager: @unchecked Sendable {
     static let shared = HotkeyManager()
-    
-    /// The modifiers that can form a modifier-only shortcut.
-    static let chordModifiers: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
-    
-    /// Value saved under `hotkeyKeyCode` for a modifier-only shortcut. It fits in a `UInt16`,
-    /// so builds that predate modifier-only shortcuts still load it, and no real key uses it.
-    static let modifierOnlyStorageValue = Int(UInt16.max)
-    
-    // Default shortcut: Ctrl+Shift+Space
+
+    /// The shortcut in use, `Shortcut.default` until one is set or loaded.
+    private(set) var shortcut: Shortcut = .default
+
     /// The key of the shortcut, or `nil` for a shortcut made only of modifiers.
-    private(set) var keyCode: UInt16? = UInt16(kVK_Space)
-    private(set) var modifiers: CGEventFlags = [.maskControl, .maskShift]
-    
+    var keyCode: UInt16? { shortcut.keyCode }
+    var modifiers: CGEventFlags { shortcut.modifiers }
+
     fileprivate var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var fnKeyMonitor: Any?
@@ -43,11 +37,13 @@ final class HotkeyManager: @unchecked Sendable {
     /// Set while a new shortcut is being recorded.
     private var isCapturing = false
     
-    private let defaults: UserDefaults
-    
-    /// `defaults` holds the saved shortcut; the app uses the standard domain.
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    private let store: ShortcutStore
+    private let formatter: ShortcutFormatter
+
+    /// `store` holds the saved shortcut and `formatter` writes `shortcutString`.
+    init(store: ShortcutStore = ShortcutStore(), formatter: ShortcutFormatter = ShortcutFormatter()) {
+        self.store = store
+        self.formatter = formatter
     }
     
     /// Start monitoring for global hotkey
@@ -114,8 +110,7 @@ final class HotkeyManager: @unchecked Sendable {
     
     /// Start monitoring for Globe/Fn key using NSEvent
     private func startFnKeyMonitor() {
-        // Only monitor if Globe key (179) or Fn key (63) is the configured hotkey
-        guard keyCode == 179 || keyCode == 63 else { return }
+        guard shortcut.usesGlobeKey else { return }
         
         // Use BOTH global and local monitors to catch the Fn key
         // Global monitor catches events when app is not focused
@@ -223,7 +218,7 @@ final class HotkeyManager: @unchecked Sendable {
         fnKeyHeld = false
         fnKeyWasPressed = false
         // Modifiers still down belong to the shortcut just recorded, so they must not start one.
-        modifierChordBlocked = !CGEventSource.flagsState(.combinedSessionState).intersection(Self.chordModifiers).isEmpty
+        modifierChordBlocked = !CGEventSource.flagsState(.combinedSessionState).intersection(Shortcut.chordModifiers).isEmpty
     }
     
     /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
@@ -246,9 +241,7 @@ final class HotkeyManager: @unchecked Sendable {
         let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let currentFlags = event.flags
         
-        // Debug: Log Fn/Globe key detection (key code 63 or 179)
-        // The Globe key on newer Macs can be key code 179 or triggered via Fn (63)
-        if currentKeyCode == 63 || currentKeyCode == 179 || currentFlags.contains(.maskSecondaryFn) {
+        if Shortcut.isGlobeKey(currentKeyCode) || currentFlags.contains(.maskSecondaryFn) {
             NSLog("[HotkeyManager] Fn/Globe key detected - keyCode: %d, flags: %llu", currentKeyCode, currentFlags.rawValue)
         }
         
@@ -313,7 +306,7 @@ final class HotkeyManager: @unchecked Sendable {
             
             // Check if Globe/Fn key is the trigger (no other key, just the modifier)
             // Globe key sets maskSecondaryFn when pressed
-            if keyCode == 63 || keyCode == 179 {
+            if Shortcut.isGlobeKey(keyCode) {
                 let fnPressed = currentFlags.contains(.maskSecondaryFn)
                 if fnPressed && !isKeyDown {
                     hotkeyLogger.info("Globe/Fn key DOWN detected via flagsChanged!")
@@ -350,7 +343,7 @@ final class HotkeyManager: @unchecked Sendable {
     /// Follow the physical Fn/Globe key from a flagsChanged event.
     private func trackFnKey(keyCode: UInt16, flags: CGEventFlags) {
         let hasFn = flags.contains(.maskSecondaryFn)
-        if keyCode == 63 || keyCode == 179 {
+        if Shortcut.isGlobeKey(keyCode) {
             fnKeyHeld = hasFn
         } else if !hasFn {
             fnKeyHeld = false
@@ -360,11 +353,11 @@ final class HotkeyManager: @unchecked Sendable {
     /// Track a modifier-only shortcut. Its events are never consumed, so other apps still see the modifiers.
     /// A held Fn/Globe key counts as an extra modifier.
     private func handleModifierChord(type: CGEventType, flags: CGEventFlags) {
-        var held = flags.intersection(Self.chordModifiers)
+        var held = flags.intersection(Shortcut.chordModifiers)
         if fnKeyHeld {
             held.insert(.maskSecondaryFn)
         }
-        let required = modifiers.intersection(Self.chordModifiers)
+        let required = modifiers.intersection(Shortcut.chordModifiers)
         
         switch type {
         case .keyDown:
@@ -412,13 +405,6 @@ final class HotkeyManager: @unchecked Sendable {
         }
     }
     
-    /// Whether `modifiers` can be used as a shortcut on their own: at least two of Control, Option, Shift and Command.
-    static func isValidModifierOnlyShortcut(_ modifiers: CGEventFlags) -> Bool {
-        let chord = modifiers.intersection(chordModifiers)
-        let count = [CGEventFlags.maskControl, .maskAlternate, .maskShift, .maskCommand].filter { chord.contains($0) }.count
-        return chord == modifiers && count >= 2
-    }
-    
     /// Check if current flags match required modifiers
     private func checkModifiers(_ flags: CGEventFlags) -> Bool {
         // Special case: if no modifiers required (e.g., for function keys or Globe key)
@@ -447,24 +433,18 @@ final class HotkeyManager: @unchecked Sendable {
     /// Update the hotkey. Pass a `nil` key code for a modifier-only shortcut; one with fewer
     /// than two modifiers is rejected.
     func setHotkey(keyCode: UInt16?, modifiers: CGEventFlags) {
-        guard keyCode != nil || Self.isValidModifierOnlyShortcut(modifiers) else {
+        let newShortcut = Shortcut(keyCode: keyCode, modifiers: modifiers)
+        guard newShortcut.isValid else {
             hotkeyLogger.warning("Rejected a modifier-only hotkey with fewer than two modifiers")
             return
         }
-        let wasGlobeKey = self.keyCode == 179 || self.keyCode == 63
+        let wasGlobeKey = shortcut.usesGlobeKey
         
-        self.keyCode = keyCode
-        self.modifiers = modifiers
+        shortcut = newShortcut
         modifierChordBlocked = false
+        store.save(newShortcut)
         
-        // Save to UserDefaults
-        defaults.set(keyCode.map(Int.init) ?? Self.modifierOnlyStorageValue, forKey: "hotkeyKeyCode")
-        defaults.set(modifiers.rawValue, forKey: "hotkeyModifiers")
-        
-        // Restart Fn key monitor if switching to/from Globe key
-        let isGlobeKey = keyCode == 179 || keyCode == 63
-        if wasGlobeKey != isGlobeKey {
-            // Stop existing Fn monitor
+        if wasGlobeKey != newShortcut.usesGlobeKey {
             if let monitor = fnKeyMonitor {
                 NSEvent.removeMonitor(monitor)
                 fnKeyMonitor = nil
@@ -475,8 +455,7 @@ final class HotkeyManager: @unchecked Sendable {
             }
             fnKeyWasPressed = false
             
-            // Start new Fn monitor if needed
-            if isGlobeKey {
+            if newShortcut.usesGlobeKey {
                 startFnKeyMonitor()
             }
         }
@@ -484,94 +463,14 @@ final class HotkeyManager: @unchecked Sendable {
         hotkeyLogger.info("Hotkey updated to: \(self.shortcutString)")
     }
     
-    /// Load saved hotkey from UserDefaults
+    /// Replace the shortcut with the one saved in the store.
     func loadSavedHotkey() {
-        if let savedKeyCode = defaults.object(forKey: "hotkeyKeyCode") as? Int {
-            keyCode = savedKeyCode == Self.modifierOnlyStorageValue ? nil : UInt16(exactly: savedKeyCode) ?? keyCode
-        }
-        if let savedModifiers = defaults.object(forKey: "hotkeyModifiers") as? UInt64 {
-            modifiers = CGEventFlags(rawValue: savedModifiers)
-        }
-        if keyCode == nil && !Self.isValidModifierOnlyShortcut(modifiers) {
-            keyCode = UInt16(kVK_Space)
-            modifiers = [.maskControl, .maskShift]
-        }
+        shortcut = store.load(over: shortcut)
     }
     
-    /// Get human-readable shortcut string
+    /// The shortcut as shown to the user, such as `⌃⇧Space`.
     var shortcutString: String {
-        var parts: [String] = []
-        
-        if modifiers.contains(.maskSecondaryFn) { parts.append("🌐") }
-        if modifiers.contains(.maskControl) { parts.append("⌃") }
-        if modifiers.contains(.maskAlternate) { parts.append("⌥") }
-        if modifiers.contains(.maskShift) { parts.append("⇧") }
-        if modifiers.contains(.maskCommand) { parts.append("⌘") }
-        
-        guard let keyCode else { return parts.joined() }
-        
-        // Convert key code to string
-        let keyString: String
-        switch Int(keyCode) {
-        case kVK_Space: keyString = "Space"
-        case kVK_Return: keyString = "Return"
-        case kVK_Tab: keyString = "Tab"
-        case kVK_Escape: keyString = "Esc"
-        case 63: keyString = "🌐"  // Globe/Fn key
-        case 179: keyString = "🌐"  // Globe key on newer Macs
-        case kVK_F1: keyString = "F1"
-        case kVK_F2: keyString = "F2"
-        case kVK_F3: keyString = "F3"
-        case kVK_F4: keyString = "F4"
-        case kVK_F5: keyString = "F5"
-        case kVK_F6: keyString = "F6"
-        case kVK_F7: keyString = "F7"
-        case kVK_F8: keyString = "F8"
-        case kVK_F9: keyString = "F9"
-        case kVK_F10: keyString = "F10"
-        case kVK_F11: keyString = "F11"
-        case kVK_F12: keyString = "F12"
-        default:
-            // Try to get the character
-            if let char = keyCodeToString(keyCode) {
-                keyString = char.uppercased()
-            } else {
-                keyString = "Key\(keyCode)"
-            }
-        }
-        
-        parts.append(keyString)
-        return parts.joined()
-    }
-    
-    private func keyCodeToString(_ keyCode: UInt16) -> String? {
-        let keyboard = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
-        guard let layoutData = TISGetInputSourceProperty(keyboard, kTISPropertyUnicodeKeyLayoutData) else {
-            return nil
-        }
-        
-        let dataRef = unsafeBitCast(layoutData, to: CFData.self)
-        let keyboardLayout = unsafeBitCast(CFDataGetBytePtr(dataRef), to: UnsafePointer<UCKeyboardLayout>.self)
-        
-        var deadKeyState: UInt32 = 0
-        var chars = [UniChar](repeating: 0, count: 4)
-        var actualLength: Int = 0
-        
-        let status = UCKeyTranslate(
-            keyboardLayout,
-            keyCode,
-            UInt16(kUCKeyActionDisplay),
-            0,
-            UInt32(LMGetKbdType()),
-            UInt32(kUCKeyTranslateNoDeadKeysBit),
-            &deadKeyState,
-            chars.count,
-            &actualLength,
-            &chars
-        )
-        
-        guard status == noErr, actualLength > 0 else { return nil }
-        return String(utf16CodeUnits: chars, count: actualLength)
+        formatter.string(for: shortcut)
     }
 }
 
