@@ -132,6 +132,47 @@ final class TextInjectionServiceTests {
         #expect(posted.all.isEmpty)
     }
 
+    @Test(arguments: [true, false])
+    func cancellingDuringTheFirstDestinationCheckSendsNothing(useSimulateKeypresses: Bool) async {
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        let service = self.service
+        let gate = Gate()
+        let task = Task {
+            try await service.injectText("dictated", useSimulateKeypresses: useSimulateKeypresses, isDestinationUnchanged: {
+                await gate.pass()
+                return true
+            })
+        }
+        #expect(await gate.waitForArrival())
+
+        task.cancel()
+        await gate.open()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(pasteboard.string(forType: .string) == "previous clipboard")
+        #expect(posted.all.isEmpty)
+    }
+
+    @Test func cancellingDuringTheDestinationCheckBeforeCommandVSendsNoKey() async {
+        let service = self.service
+        let posted = self.posted
+        let gate = Gate()
+        let task = Task {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: {
+                if !posted.timeline.isEmpty { await gate.pass() }
+                return true
+            })
+        }
+        #expect(await gate.waitForArrival())
+
+        task.cancel()
+        await gate.open()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(posted.all.isEmpty)
+    }
+
     @Test func keypressModeTypesUSPunctuationPairsWithShiftOnBothEvents() async throws {
         let pairs: [(unshifted: Character, shifted: Character, keyCode: Int64)] = [
             ("-", "_", 27), ("=", "+", 24), ("[", "{", 33), ("]", "}", 30), ("\\", "|", 42),
