@@ -4,18 +4,20 @@ import Foundation
 /// Owns the loading of the transcription model: it is the only caller that loads or unloads the engine's
 /// model and the only reader of its load progress, which it publishes with the load state.
 ///
-/// A selection replaces the model in memory only while no dictation is busy, so a dictation transcribes
-/// with the model that was in memory when it started.
+/// Loads run one at a time. A selection replaces the model in memory once the load in flight has ended and
+/// while no dictation is busy, so a dictation transcribes with the model that was in memory when it started.
 @MainActor
 final class ModelController: ObservableObject {
     /// Whether the engine had a model ready when the last load or reload ended.
     @Published private(set) var isModelLoaded = false
     /// The id of the model in memory when the last load or reload ended. It differs from the selected model
-    /// after a fallback or while a selection waits for the dictation to end.
+    /// after a fallback or while a selection waits.
     @Published private(set) var loadedModelID: String?
-    /// The selected model waiting to replace the model in memory once the dictation in progress ends,
-    /// or nil when no selection waits.
+    /// The selected model waiting to replace the model in memory once the load in flight and the dictation
+    /// in progress have ended, or nil when no selection waits.
     @Published private(set) var pendingModelID: String?
+    /// Why the last load ended with no model in memory, or nil when it ended with one.
+    @Published private(set) var loadFailure: ModelLoadFailure?
     /// Progress of the running load from 0 to 1, as last reported by the engine.
     @Published private(set) var loadProgress = 0.0
     /// The models offered for selection, in display order.
@@ -25,7 +27,7 @@ final class ModelController: ObservableObject {
     private let preferences: Preferences
     private let dictation: DictationSession
     private let report: (String) -> Void
-    private var isReplacing = false
+    private var isLoading = false
     private var settledWaiters: [CheckedContinuation<Void, Never>] = []
     private var busyObservation: AnyCancellable?
 
@@ -69,15 +71,19 @@ final class ModelController: ObservableObject {
             report("[ModelController] ⚠️ Skipping model load - microphone permission not granted")
             return
         }
-        report("[ModelController] 🚀 Starting model load: \(preferences.selectedModel)")
-        await engine.loadModel(id: preferences.selectedModel)
-        await publishLoadState()
+        let id = preferences.selectedModel
+        report("[ModelController] 🚀 Starting model load: \(id)")
+        isLoading = true
+        await engine.loadModel(id: id)
+        await publishLoadState(of: id)
+        isLoading = false
         report("[ModelController] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
+        applyPendingSelection()
     }
 
     /// Saves `id` as the selected model and replaces the model in memory with it, unless `id` is already in
-    /// memory. While a dictation is busy the replacement waits in `pendingModelID` until the dictation ends,
-    /// and a later selection takes its place. Returns the wait for the replacement, or nil when there is none.
+    /// memory. While a load runs or a dictation is busy the replacement waits in `pendingModelID`, and a later
+    /// selection takes its place. Returns the wait for the replacement, or nil when there is none.
     /// `onReloaded` runs once no selection waits and no replacement runs, with their load state published.
     @discardableResult
     func select(_ id: String, onReloaded: @escaping () -> Void = {}) -> Task<Void, Never>? {
@@ -96,15 +102,15 @@ final class ModelController: ObservableObject {
     }
 
     private func applyPendingSelection() {
-        guard !isReplacing else { return }
+        guard !isLoading else { return }
         guard pendingModelID != nil else {
             resumeSettledWaiters()
             return
         }
-        isReplacing = true
+        isLoading = true
         Task {
             await replaceWhileNoDictationIsBusy()
-            isReplacing = false
+            isLoading = false
             if pendingModelID == nil {
                 resumeSettledWaiters()
             }
@@ -119,12 +125,12 @@ final class ModelController: ObservableObject {
             loadedModelID = nil
             await engine.unloadModel()
             await engine.loadModel(id: id)
-            await publishLoadState()
+            await publishLoadState(of: id)
         }
     }
 
     private func untilSettled() async {
-        guard isReplacing || pendingModelID != nil else { return }
+        guard isLoading || pendingModelID != nil else { return }
         await withCheckedContinuation { settledWaiters.append($0) }
     }
 
@@ -134,8 +140,20 @@ final class ModelController: ObservableObject {
         waiters.forEach { $0.resume() }
     }
 
-    private func publishLoadState() async {
+    private func publishLoadState(of requestedID: String) async {
         loadedModelID = await engine.loadedModelID
         isModelLoaded = await engine.isModelLoaded
+        loadFailure = isModelLoaded ? nil : failure(of: requestedID)
+    }
+
+    private func failure(of requestedID: String) -> ModelLoadFailure {
+        ModelLoadFailure(
+            modelName: name(of: requestedID),
+            fallbackName: requestedID == ModelOption.defaultID ? nil : name(of: ModelOption.defaultID)
+        )
+    }
+
+    private func name(of id: String) -> String {
+        catalog.first { $0.id == id }?.name ?? id
     }
 }
