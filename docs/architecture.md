@@ -1,62 +1,108 @@
 # Architecture
 
+Sottovoce is one SwiftPM executable target (`Sottovoce/`) with a test target (`Tests/SottovoceTests/`). Each Swift file holds one type and is named after it; nested types live in `Type+Member.swift` files beside their owner.
+
 ## Project Structure
 
 ```
 Sottovoce/
-├── App/                 # App entry point, delegate, global state
-├── UI/                  # SwiftUI views (menu bar, settings)
-│   └── Overlay/         # Floating dictation indicator
-│       ├── OverlayController.swift   # Panel lifecycle, clicks and dragging
-│       ├── OverlayModel.swift        # View state and callbacks
-│       ├── OverlayPanel.swift        # Nonactivating window
-│       ├── OverlayHostingView.swift  # Hover tracking and first click
-│       ├── OverlayPillView.swift     # Level meter, status and cancel button
-│       ├── OverlayBlurView.swift     # Background blur
-│       ├── OverlayMetrics.swift      # Sizes and animation timing
-│       └── OverlayPlacement.swift    # Screen, edge and saved position
-├── Services/            # Core services
-│   ├── AudioCaptureService    # AVAudioEngine-based recording
-│   ├── TranscriptionService   # WhisperKit integration
-│   ├── TextInjectionService   # Clipboard paste or simulated keypresses
-│   ├── HotkeyManager          # Global key and modifier events
-│   └── PermissionsService     # macOS permission handling
+├── App/                 # Launch, composition and app-level controllers
+│   ├── SottovoceApp.swift              # SwiftUI entry point, empty MenuBarExtra scene
+│   ├── AppDelegate.swift               # Status item, popover, launch sequence, hotkey wiring
+│   ├── AppState.swift                  # Dictation state and the services, created once
+│   ├── Preferences.swift               # User settings read from and written to UserDefaults
+│   ├── ProxyEnvironment.swift          # Proxy settings as environment variables
+│   ├── EnvironmentWriting.swift        # Seam for writing environment variables
+│   ├── ProcessEnvironment.swift        # setenv and unsetenv
+│   ├── LegacySettingsMigration.swift   # One-shot import from the previous app name
+│   ├── ModelController.swift           # The only owner of model loading
+│   ├── PermissionActions.swift         # Grant and refresh commands for the permission rows
+│   ├── SettingsWindowController.swift  # Shows and reuses the Settings window
+│   └── SettingsWindow.swift            # Seam over NSWindow for the controller
 ├── Coordinators/        # Workflow orchestration
-│   ├── HotkeyGesture.swift
-│   ├── HotkeyGestureController.swift
-│   └── TranscriptionCoordinator.swift
-├── Models/              # Data models
-└── Resources/           # Assets, Info.plist
+│   ├── HotkeyGesture.swift             # Pure hold, tap and latch state machine
+│   ├── HotkeyGestureController.swift   # Feeds hotkey events and deadlines to the gesture
+│   └── TranscriptionCoordinator.swift  # Record, mute, transcribe, deliver, cancel
+├── Models/              # Values
+│   ├── AudioData.swift                 # 16 kHz mono samples
+│   ├── TranscriptionRequest.swift      # Audio, language and vocabulary for one transcription
+│   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
+│   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
+│   ├── ProxySettings.swift             # Proxy as the user set it
+│   └── WhisperModelOption.swift        # Model catalog and default model id
+├── Services/            # System and engine adapters
+│   ├── TranscriptionEngine.swift       # Contract every speech engine implements
+│   ├── WhisperEngine.swift             # WhisperKit implementation of the contract
+│   ├── LoadedWhisperModel.swift        # Seam over a loaded WhisperKit instance
+│   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
+│   ├── AudioMuteService.swift          # Default output mute and restore
+│   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
+│   ├── HotkeyManager.swift             # Global event tap and shortcut storage
+│   ├── PermissionsService.swift        # Microphone and Accessibility state
+│   └── DiagnosticLog.swift             # ~/Library/Logs/Sottovoce.log
+├── UI/                  # SwiftUI and AppKit views
+│   ├── MenuBarView.swift               # Popover
+│   ├── SettingsView.swift              # Settings sidebar
+│   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
+│   │   └── Shortcuts/                  # Shortcut tab and recorder
+│   └── Overlay/                        # Floating dictation pill
+└── Resources/           # App icon
 ```
 
-## Core Components
+## Composition
 
-### AppState (`App/AppState.swift`)
-Global state container that holds all services and application state. Uses `@MainActor` for UI safety.
+`AppState.shared` builds the object graph once, on first access. `AppDelegate` runs `LegacySettingsMigration` in `applicationWillFinishLaunching`, before anything reads a setting, and touches `AppState` from `applicationDidFinishLaunching` on.
 
-### TranscriptionCoordinator (`Coordinators/`)
-`HotkeyGesture` maps presses, releases and timeouts to recording actions. `HotkeyGestureController` schedules the double-tap deadline and follows recording state in `AppState`.
+`AppState` owns:
 
-`TranscriptionCoordinator` handles recording, cancellation, transcription and text insertion. `OverlayController` routes clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
+- `preferences` (`Preferences`): every user setting as a published property. Creating it writes nothing; each change is stored at once. `selectedModel` falls back to the default when the saved id is no longer offered, and the saved id is left as it was.
+- `modelController` (`ModelController`), described below.
+- `permissionsService`, `audioService`, `transcriptionEngine`, `textInjectionService`, `audioMuteService` and the `coordinator`.
+- The dictation state the views and controllers follow: `transcriptionState`, `errorMessage`, `lastTranscription`.
 
-### Services
+It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-| Service | Purpose |
-|---------|---------|
-| `AudioCaptureService` | AVAudioEngine-based 16kHz mono recording |
-| `TranscriptionService` | WhisperKit wrapper for model loading and transcription |
-| `TextInjectionService` | Clipboard paste or simulated keypresses |
-| `PermissionsService` | macOS permission handling (mic, accessibility) |
+Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions` and the Settings and Quit commands to the views that use them.
 
-## Key Patterns
+## Transcription engine
 
-- **Actor isolation**: Services use Swift actors for thread safety
-- **@MainActor**: UI-related code (AppState, Coordinator, Views)
-- **Dependency injection**: Services configured via AppState
+`TranscriptionEngine` is the contract between the app and a speech recognizer:
+
+- `isModelLoaded` and `loadedModelID` describe what is in memory. After a fallback the loaded id differs from the selected one.
+- `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `ModelController` is its only consumer.
+- `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model.
+- `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
+
+`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `WhisperModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
+
+The model catalog and its default live in `WhisperModelOption`, which `ModelController` and `Preferences` receive or read.
+
+## Model loading
+
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded` and `loadProgress`.
+
+- `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
+- `select(_:)` is called by the Model tab. When the model is already selected and loaded it does nothing; otherwise it saves the choice, unloads, publishes the model as unloaded and loads the new one.
+
+## Dictation
+
+`HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline and keeps the gesture in step with recordings started elsewhere.
+
+`TranscriptionCoordinator` checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. `OverlayController` routes pill clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
+
+## Settings, permissions and logs
+
+- `SettingsWindowController` shows the Settings window and reuses it while it is visible.
+- `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
+- `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also prints them to standard output.
+
+## Tests
+
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes.
 
 ## Dependencies
 
-- [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (Argmax SDK 1.1.1++) - On-device Whisper transcription with CoreML
+- [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
 
 ## Development
 
@@ -81,9 +127,9 @@ open Package.swift
 
 ### Adding a New Setting
 
-1. Add a published property to `AppState` and persist it in `UserDefaults`
-2. Add UI in `SettingsView.swift`
-3. Use in relevant service
+1. Add a published property to `Preferences`, read it in `init(defaults:)` and store it in `didSet`.
+2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`.
+3. Read it where it is used through `AppState.preferences`.
 
 ### Changing the Default Shortcut
 
@@ -91,11 +137,7 @@ Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The d
 
 ### Debugging Transcription
 
-Enable verbose logging in `TranscriptionService`:
-
-```swift
-let config = WhisperKitConfig(..., verbose: true)
-```
+`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also appended to `~/Library/Logs/Sottovoce.log`.
 
 ## Troubleshooting
 

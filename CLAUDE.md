@@ -25,57 +25,58 @@ open Package.swift
 
 ## Architecture
 
-### Core Components
+`docs/architecture.md` describes the structure in full. In short:
 
-1. **AppState** (`App/AppState.swift`) - Global state container, holds all services
-2. **TranscriptionCoordinator** (`Coordinators/`) - Orchestrates the workflow: hotkey → record → transcribe → inject
-3. **Services** (`Services/`):
-   - `AudioCaptureService` - AVAudioEngine-based 16kHz mono recording
-   - `TranscriptionService` - WhisperKit wrapper
-   - `TextInjectionService` - AXUIElement API + clipboard fallback
-   - `PermissionsService` - macOS permission handling
+1. **AppState** (`App/AppState.swift`): builds the services once and holds the dictation state (`transcriptionState`, `errorMessage`, `lastTranscription`)
+2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
+3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
+4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver
+5. **Services** (`Services/`):
+   - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
+   - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
+   - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses
+   - `HotkeyManager`: global event tap and shortcut storage
+   - `PermissionsService`: microphone and Accessibility state
 
 ### Key Patterns
 
-- **Actor isolation**: Services use Swift actors for thread safety
-- **@MainActor**: UI-related code (AppState, Coordinator, Views)
-- **Dependency injection**: Services configured via AppState
+- **Actor isolation**: services and engines are Swift actors
+- **@MainActor**: AppState, Preferences, controllers, coordinators and views
+- **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `Package.swift` | SPM dependencies (WhisperKit, KeyboardShortcuts) |
-| `App/AppDelegate.swift` | Menu bar setup, global shortcut registration |
+| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift) |
+| `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
+| `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
-| `Services/TranscriptionService.swift` | WhisperKit model loading and transcription |
-| `Services/TextInjectionService.swift` | Inject text via Accessibility API |
+| `Services/WhisperEngine.swift` | WhisperKit model loading and transcription |
+| `Services/TextInjectionService.swift` | Paste or type the text into the focused app |
 
 ## Common Tasks
 
 ### Adding a new setting
-1. Add `@AppStorage` property to `AppState`
-2. Add UI in `SettingsView.swift`
-3. Use in relevant service
+1. Add a published property to `Preferences`, read in `init(defaults:)` and stored in `didSet`
+2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`
+3. Read it where it is used through `AppState.preferences`
 
 ### Changing the default shortcut
-Edit `AppDelegate.setupGlobalShortcut()` - default is `Cmd+Shift+Space`
+Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging transcription
-Enable verbose logging in `TranscriptionService`:
-```swift
-let config = WhisperKitConfig(..., verbose: true)
-```
+`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`.
 
 ## Dependencies
 
-- **WhisperKit** (0.9.0+): On-device Whisper transcription with CoreML
-- **KeyboardShortcuts** (2.0.0+): Global hotkey handling
+- **WhisperKit** (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
 
 ## Testing Notes
 
 - Test text injection in various apps: TextEdit, Safari, VS Code, Terminal
-- AXUIElement works for native apps; clipboard fallback for Electron apps
+- Paste works where Command + V does; Simulate keypresses covers apps that do not accept it
+- Tests run on fakes and never load a model, post events or touch the real defaults domain
 - Model loading takes ~30s for large-v3 on first run
 
 ## Troubleshooting
@@ -84,5 +85,5 @@ let config = WhisperKitConfig(..., verbose: true)
 |-------|----------|
 | Hotkey not working | Check Accessibility permission in System Settings |
 | No audio captured | Check Microphone permission |
-| Text not injected | Some apps need clipboard fallback enabled |
+| Text not injected | Check Accessibility access and try Simulate keypresses |
 | Model load fails | Check network for first download, then cached locally |
