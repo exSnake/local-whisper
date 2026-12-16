@@ -127,16 +127,8 @@ actor TranscriptionService: Transcribing {
             print("[TranscriptionService] 📝 Custom vocabulary prompt: \"\(prompt)\" (\(promptTokens?.count ?? 0) tokens)")
         }
         
-        // Configure decoding options with prompt tokens for custom vocabulary
-        let options = DecodingOptions(
-            task: .transcribe,
-            language: language.isEmpty ? nil : language,
-            detectLanguage: language.isEmpty,
-            skipSpecialTokens: true,
-            withoutTimestamps: true,
-            promptTokens: promptTokens
-        )
-        
+        let options = Self.decodingOptions(language: language, promptTokens: promptTokens)
+
         let results = try await whisper.transcribe(
             audioArray: audio.samples,
             decodeOptions: options
@@ -154,6 +146,19 @@ actor TranscriptionService: Transcribing {
         return text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
     }
     
+    /// Decoding options for `language`, where an empty code asks the model to detect the language,
+    /// with `promptTokens` from the custom vocabulary.
+    static func decodingOptions(language: String, promptTokens: [Int]?) -> DecodingOptions {
+        DecodingOptions(
+            task: .transcribe,
+            language: language.isEmpty ? nil : language,
+            detectLanguage: language.isEmpty,
+            skipSpecialTokens: true,
+            withoutTimestamps: true,
+            promptTokens: promptTokens
+        )
+    }
+
     /// Unload the model to free memory
     func unloadModel() {
         if let modelName = currentModelName {
