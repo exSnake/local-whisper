@@ -6,13 +6,6 @@ struct OverlayPillView: View {
     @ObservedObject var model: OverlayModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
-    private static let foreground = Color(red: 0.96, green: 0.96, blue: 0.97)
-    private static let tint = Color(red: 0.118, green: 0.118, blue: 0.129).opacity(0.6)
-    private static let errorTint = Color(red: 0.282, green: 0.173, blue: 0.031).opacity(0.88)
-    private static let errorForeground = Color(red: 1, green: 0.816, blue: 0.541)
-    private static let errorGlyph = Color(red: 1, green: 0.702, blue: 0.251)
-    private static let errorStroke = Color(red: 1, green: 0.702, blue: 0.251).opacity(0.5)
-    
     private var size: CGSize {
         OverlayMetrics.pillSize(edge: model.edge, state: model.state, isHovering: model.isHovering)
     }
@@ -75,9 +68,9 @@ struct OverlayPillView: View {
             OverlayBlurView()
                 .clipShape(Capsule())
             Capsule()
-                .fill(isError ? Self.errorTint : Self.tint)
+                .fill(isError ? Color.svStripErrorTint : Color.svStripTint(opacity: OverlayMetrics.tintOpacity))
             Capsule()
-                .strokeBorder(isError ? Self.errorStroke : Color.white.opacity(isDimmed ? 0.55 : 0.16), lineWidth: isDimmed ? 1 : 0.5)
+                .strokeBorder(isError ? Color.svStripErrorStroke : Color.white.opacity(isDimmed ? 0.55 : 0.16), lineWidth: isDimmed ? 1 : 0.5)
             Capsule()
                 .stroke(Color.black.opacity(0.35), lineWidth: 0.5)
         }
@@ -105,7 +98,7 @@ struct OverlayPillView: View {
             }
         }
         .font(.system(size: OverlayMetrics.fontSize, weight: .medium))
-        .foregroundStyle(isError ? Self.errorForeground : Self.foreground)
+        .foregroundStyle(isError ? Color.svStripErrorText : Color.svStripForeground)
     }
     
     @ViewBuilder
@@ -154,7 +147,7 @@ struct OverlayPillView: View {
             layout {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Self.errorGlyph)
+                    .foregroundStyle(Color.svStripErrorGlyph)
                 errorText(message)
             }
             .padding(.horizontal, isVertical ? 0 : OverlayMetrics.contentPadding)

@@ -6,7 +6,7 @@ struct RecordingDot: View {
     
     var body: some View {
         let dot = Circle()
-            .fill(Color(red: 1, green: 0.271, blue: 0.227))
+            .fill(Color.svRecord)
             .frame(width: 8, height: 8)
         if animated {
             dot.phaseAnimator([1.0, 0.45]) { view, opacity in
