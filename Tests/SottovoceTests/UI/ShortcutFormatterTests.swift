@@ -50,13 +50,20 @@ struct ShortcutFormatterTests {
         }
     }
 
+    @Test func everyFunctionKeyTheRecorderAcceptsAloneHasItsName() {
+        let layout = ShortcutFormatter(keyName: { _ in nil })
+        for keyCode in Shortcut.functionKeys {
+            #expect(layout.string(for: Shortcut(keyCode: keyCode, modifiers: [])).hasPrefix("F"))
+        }
+    }
+
     @Test func otherKeysAreNamedByTheLayoutInUppercase() {
         let formatter = ShortcutFormatter(keyName: { $0 == UInt16(kVK_ANSI_A) ? "à" : nil })
         #expect(formatter.string(for: Shortcut(keyCode: UInt16(kVK_ANSI_A), modifiers: .maskCommand)) == "⌘À")
     }
 
     @Test func keyTheLayoutCannotNameShowsItsCode() {
-        #expect(noLayout.string(for: Shortcut(keyCode: UInt16(kVK_F13), modifiers: .maskControl)) == "⌃Key105")
+        #expect(noLayout.string(for: Shortcut(keyCode: UInt16(kVK_Help), modifiers: .maskControl)) == "⌃Key114")
     }
 
     @Test func layoutIsAskedOnlyAboutTheKey() {

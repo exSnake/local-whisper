@@ -59,7 +59,7 @@ struct DictationPane<CaptureField: View>: View {
         case .none:
             EmptyView()
         case .captureHint:
-            Text("Use a key with modifiers, or two or more modifiers alone such as ⌥⌘. Esc cancels.")
+            Text("Use a key with modifiers, a function key alone, or two or more modifiers alone such as ⌥⌘. Esc cancels.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
