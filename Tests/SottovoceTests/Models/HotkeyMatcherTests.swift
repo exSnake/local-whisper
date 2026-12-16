@@ -131,16 +131,16 @@ struct HotkeyMatcherTests {
         #expect(matcher.resetHeldState() == nil)
     }
 
-    @Test func rebindingKeepsTheHoldAndClearsTheChordBlock() {
+    @Test func rebindingCancelsTheHoldAndClearsTheChordBlock() {
         var matcher = HotkeyMatcher(shortcut: Shortcut(keyCode: UInt16(kVK_F5), modifiers: []))
         _ = matcher.handle(keyDown(kVK_F5))
 
-        matcher.rebind(to: chord)
+        #expect(matcher.rebind(to: chord) == .cancel)
         #expect(matcher.shortcut == chord)
-        #expect(matcher.handle(flagsChanged(kVK_Control, .maskControl)).transition == .chordReleased)
+        #expect(matcher.handle(flagsChanged(kVK_Control, .maskControl)) == .pass)
 
         _ = matcher.handle(keyDown(kVK_ANSI_C, .maskControl))
-        matcher.rebind(to: chord)
+        #expect(matcher.rebind(to: chord) == nil)
         #expect(matcher.handle(flagsChanged(kVK_Shift, controlShift)).transition == .chordPressed)
     }
 
@@ -157,11 +157,11 @@ struct HotkeyMatcherTests {
         var matcher = HotkeyMatcher(shortcut: globe)
         _ = matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false)
 
-        matcher.rebind(to: globe)
-        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == .up)
+        #expect(matcher.rebind(to: globe) == .cancel)
+        #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
 
         _ = matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false)
-        matcher.rebind(to: .default)
+        _ = matcher.rebind(to: .default)
         #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
     }
 
