@@ -99,6 +99,7 @@ Edit `defaultID(language:)` and `fallbackID(for:)` in `Models/ModelOption.swift`
 SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=notary ./scripts/release.sh X.Y.Z
 gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg dist/appcast.xml --generate-notes
 ```
+Upload the DMG and `appcast.xml` from the same build, since the appcast signs that DMG's bytes. Stable versions are plain numbers such as `1.2.0`: Sparkle treats `1.2.0-beta` as equal to `1.2.0`.
 The appcast is signed with the EdDSA private key from the login Keychain, `SPARKLE_PRIVATE_KEY` or `SPARKLE_PRIVATE_KEY_FILE`. Never commit the private key.
 
 ## Testing Notes

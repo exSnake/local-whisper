@@ -107,6 +107,8 @@ SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=notary ./scripts/release
 gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg dist/appcast.xml --generate-notes
 ```
 
+A release uploads the DMG and `appcast.xml` from the same build, since the appcast signs that DMG's bytes. Stable versions are plain numbers such as `1.2.0`: Sparkle treats `1.2.0-beta` as equal to `1.2.0`.
+
 The build needs the EdDSA key pair of the update feed: the public key in `SPARKLE_PUBLIC_KEY` in `scripts/release.sh`, the private key in the login Keychain, where Sparkle's `generate_keys` stores it, or in `SPARKLE_PRIVATE_KEY` or `SPARKLE_PRIVATE_KEY_FILE`. The script writes `dist/appcast.xml`, the feed every installed copy reads from the latest release.
 
 The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.entitlements`, notarizes and staples the app, builds the DMG, notarizes and staples the DMG, runs the Gatekeeper checks and writes the appcast. It stops at the first step that fails and prints the notary log of a rejected submission. Without `SIGN_IDENTITY` it signs ad hoc and skips notarization and the appcast.
@@ -115,7 +117,7 @@ The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.enti
 
 With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG and `appcast.xml`.
 
-The workflow publishes only when every secret is set and the release for the tag has no DMG yet. The tag that `gh release create` pushes in the Mac flow arrives with the DMG already attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. It never replaces or deletes a release asset.
+The workflow publishes only when every secret is set and the release for the tag holds neither the DMG nor `appcast.xml`. The tag that `gh release create` pushes in the Mac flow arrives with both attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. When the release holds only one of the two, the workflow fails and names it: delete it, or upload the missing file from the same build by hand. It never replaces or deletes a release asset.
 
 ## License
 
