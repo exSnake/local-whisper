@@ -34,7 +34,10 @@ struct ParakeetEndToEndTests {
         let cachedLoadTime = await clock.measure { await engine.loadModel(id: ModelOption.parakeetUltraID) }
         try #require(await engine.isModelLoaded)
         print("[E2E] Loaded again from the folder in \(cachedLoadTime)")
-        print("[E2E] \(reported.count) progress values, first ones \(reported.prefix(8)), never decreasing: \(reported == reported.sorted())")
+        print("[E2E] \(reported.count) progress values: \(reported.map { String(format: "%.2f", $0) }.joined(separator: " "))")
+        #expect(reported == reported.sorted())
+        #expect(reported.last == 1)
+        #expect(reported.dropLast().allSatisfy { $0 < 1 })
 
         let italian = try await transcribe(
             "Oggi a Milano piove, domani andiamo al mare con gli amici.",

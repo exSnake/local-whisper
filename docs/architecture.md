@@ -39,7 +39,7 @@ Sottovoce/
 │   ├── LoadedParakeetModel.swift       # Seam over a loaded FluidAudio model
 │   ├── FluidAudioParakeetModel.swift   # Parakeet Ultra download, load and decoding
 │   ├── EngineSwitch.swift              # Routes each catalog model to its engine
-│   ├── ProgressThrottle.swift          # Drops progress steps under a threshold
+│   ├── RisingProgress.swift            # One rising progress series from restarting reports
 │   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
@@ -81,7 +81,7 @@ Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `
 
 `WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
 
-`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. It forwards FluidAudio's download and load progress in whole percents, ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
+`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. It forwards FluidAudio's download and load progress as one series that rises in whole percents and reaches 1 only when the load succeeds, ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
 
 `EngineSwitch` implements the contract over both engines. It loads each id on the engine its catalog entry names, sends unloads and transcriptions to the engine of the last load, and loads `ModelOption.defaultID` when a model of another engine fails to load. `ModelController` and `TranscriptionCoordinator` hold the switch as their only engine.
 

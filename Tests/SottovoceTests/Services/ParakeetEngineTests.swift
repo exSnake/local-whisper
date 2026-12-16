@@ -46,6 +46,23 @@ struct ParakeetEngineTests {
         #expect(await loader.requestedIDs == [ultra])
     }
 
+    @Test func progressOfEachComponentRisesAsOneSeriesAndReachesOneOnlyWhenLoaded() async {
+        await loader.report([0, 0.5, 1, 0.5, 1, 0.5, 1, 0.5])
+        let engine = makeEngine()
+        await engine.loadModel(id: ultra)
+
+        #expect(await progress(of: engine, count: 5) == [0, 0, 0.5, 0.99, 1])
+    }
+
+    @Test func failedLoadAfterProgressFallsBackToZero() async {
+        await loader.report([0, 0.5, 1])
+        await loader.fail(for: ultra)
+        let engine = makeEngine()
+        await engine.loadModel(id: ultra)
+
+        #expect(await progress(of: engine, count: 5) == [0, 0, 0.5, 0.99, 0])
+    }
+
     @Test func failedLoadEndsAtZeroWithNothingLoadedAndNoRetry() async {
         await loader.fail(for: ultra)
         let engine = makeEngine()
