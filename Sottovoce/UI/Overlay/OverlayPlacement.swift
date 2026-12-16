@@ -11,12 +11,6 @@ struct OverlayPlacement: Equatable {
     /// Bottom center of the primary display.
     static let standard = OverlayPlacement(edge: .bottom, fraction: 0.5, screenID: nil)
     
-    private enum Key {
-        static let edge = "overlayEdge"
-        static let fraction = "overlayPosition"
-        static let screen = "overlayScreen"
-    }
-    
     /// The placement saved in `defaults`, or `standard` when none was saved.
     static func load(from defaults: UserDefaults = .standard) -> OverlayPlacement {
         guard let rawEdge = defaults.string(forKey: Key.edge),

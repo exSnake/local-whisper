@@ -13,12 +13,6 @@ final class TranscriptionCoordinator: ObservableObject {
     private var textInjectionService: (any TextInjecting)?
     private var audioMuteService: (any SystemAudioMuting)?
     
-    /// Work requested while a recording was still starting, carried out once it has started.
-    private enum PendingAction {
-        case stop
-        case cancel
-    }
-    
     private var isStarting = false
     private var isStopping = false
     private var pendingAction: PendingAction?

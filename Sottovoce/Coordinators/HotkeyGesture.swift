@@ -13,27 +13,10 @@ import Foundation
 /// seconds on any monotonic clock, supplied by the caller, so the type has no timers
 /// of its own: whoever drives it calls `tick(at:)` once `deadline` has passed.
 struct HotkeyGesture {
-    /// What the caller should do with the recording.
-    enum Action: Equatable {
-        case start
-        case stopAndTranscribe
-        case cancel
-    }
-    
     /// A press released within this time is a tap.
     static let tapMaxDuration: TimeInterval = 0.3
     /// After a tap, the second press must come within this time of the release.
     static let doubleTapWindow: TimeInterval = 0.4
-    
-    private enum Phase: Equatable {
-        case idle
-        case holding(since: TimeInterval)
-        case awaitingSecondTap(until: TimeInterval)
-        case latching
-        case latched
-        case awaitingRelease
-        case awaitingStopRelease
-    }
     
     private var phase = Phase.idle
     

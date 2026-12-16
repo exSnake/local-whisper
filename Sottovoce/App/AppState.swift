@@ -59,12 +59,6 @@ final class AppState: ObservableObject {
         }
     }
     
-    enum ProxyType: String, CaseIterable {
-        case http = "HTTP"
-        case https = "HTTPS"
-        case socks5 = "SOCKS5"
-    }
-    
     /// Apply proxy settings to environment variables
     func applyProxySettings() {
         if proxyEnabled && !proxyHost.isEmpty && !proxyPort.isEmpty {
