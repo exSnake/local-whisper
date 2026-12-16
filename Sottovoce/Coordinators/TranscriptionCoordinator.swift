@@ -158,8 +158,8 @@ final class TranscriptionCoordinator: DictationCommands {
         }
         
         switch finishStarting() {
-        case .stop:
-            await stopRecordingAndTranscribe()
+        case .stop(let destination):
+            await stopRecordingAndTranscribe(deliveringTo: destination)
         case .cancel:
             await cancel()
         case nil:
@@ -178,20 +178,24 @@ final class TranscriptionCoordinator: DictationCommands {
     
     func stopRecordingAndTranscribe() async {
         if dictation.isStarting {
-            if pendingAction != .cancel {
-                pendingAction = .stop
+            if pendingAction == nil {
+                pendingAction = .stop(CapturedDestination(probe: destinationProbe))
             }
             return
         }
-        
+        await stopRecordingAndTranscribe(deliveringTo: nil)
+    }
+
+    /// Stops and delivers to `requestedDestination`, or to the destination read now when it is nil.
+    private func stopRecordingAndTranscribe(deliveringTo requestedDestination: CapturedDestination?) async {
         logger.info("Current state: \(String(describing: self.dictation.state))")
         guard dictation.state == .recording, !isStopping else {
             logger.warning("Not in recording state, skipping")
             return
         }
-        
+
         let currentSession = session
-        let destination = CapturedDestination(probe: destinationProbe)
+        let destination = requestedDestination ?? CapturedDestination(probe: destinationProbe)
         isStopping = true
         let audioData = await audioService.stopRecording()
         await restoreSystemAudio()
