@@ -33,24 +33,50 @@ final class HotkeyManager: @unchecked Sendable {
     private let store: ShortcutStore
     private let formatter: ShortcutFormatter
     private let modifierFlags: () -> CGEventFlags
+    private let isTrusted: () -> Bool
+    private let createTap: (CGEventTapLocation, CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer?) -> CFMachPort?
+    fileprivate let enableTap: (CFMachPort, Bool) -> Void
+    private let addGlobalMonitor: (@escaping (NSEvent) -> Void) -> Any?
+    private let addLocalMonitor: (@escaping (NSEvent) -> NSEvent?) -> Any?
+    private let removeMonitor: (Any) -> Void
 
     /// `store` holds the saved shortcut, `formatter` writes `shortcutString` and `modifierFlags`
-    /// reads the modifiers held on the keyboard when a shortcut capture ends.
+    /// reads the modifiers held on the keyboard when a shortcut capture ends. The remaining
+    /// functions reach the system: Accessibility trust, tap creation at a location with the
+    /// head-insert default options, tap enabling, and the flagsChanged event monitors.
     init(
         store: ShortcutStore = ShortcutStore(),
         formatter: ShortcutFormatter = ShortcutFormatter(),
-        modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) }
+        modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) },
+        isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+        createTap: @escaping (CGEventTapLocation, CGEventMask, CGEventTapCallBack, UnsafeMutableRawPointer?) -> CFMachPort? = {
+            CGEvent.tapCreate(tap: $0, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: $1, callback: $2, userInfo: $3)
+        },
+        enableTap: @escaping (CFMachPort, Bool) -> Void = { CGEvent.tapEnable(tap: $0, enable: $1) },
+        addGlobalMonitor: @escaping (@escaping (NSEvent) -> Void) -> Any? = {
+            NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: $0)
+        },
+        addLocalMonitor: @escaping (@escaping (NSEvent) -> NSEvent?) -> Any? = {
+            NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: $0)
+        },
+        removeMonitor: @escaping (Any) -> Void = { NSEvent.removeMonitor($0) }
     ) {
         self.store = store
         self.formatter = formatter
         self.modifierFlags = modifierFlags
+        self.isTrusted = isTrusted
+        self.createTap = createTap
+        self.enableTap = enableTap
+        self.addGlobalMonitor = addGlobalMonitor
+        self.addLocalMonitor = addLocalMonitor
+        self.removeMonitor = removeMonitor
     }
 
     /// Start monitoring for the global hotkey. Needs the Accessibility permission.
     func start() {
         guard eventTap == nil else { return }
 
-        guard AXIsProcessTrusted() else {
+        guard isTrusted() else {
             print("[HotkeyManager] Accessibility permission not granted")
             return
         }
@@ -60,23 +86,9 @@ final class HotkeyManager: @unchecked Sendable {
                                       (1 << CGEventType.flagsChanged.rawValue)
 
         // The HID level sees events before system shortcuts such as F5 dictation.
-        guard let tap = CGEvent.tapCreate(
-            tap: .cghidEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: eventMask,
-            callback: hotkeyCallback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else {
+        guard let tap = createTap(.cghidEventTap, eventMask, hotkeyCallback, Unmanaged.passUnretained(self).toOpaque()) else {
             print("[HotkeyManager] Failed to create HID event tap, falling back to session tap")
-            guard let sessionTap = CGEvent.tapCreate(
-                tap: .cgSessionEventTap,
-                place: .headInsertEventTap,
-                options: .defaultTap,
-                eventsOfInterest: eventMask,
-                callback: hotkeyCallback,
-                userInfo: Unmanaged.passUnretained(self).toOpaque()
-            ) else {
+            guard let sessionTap = createTap(.cgSessionEventTap, eventMask, hotkeyCallback, Unmanaged.passUnretained(self).toOpaque()) else {
                 print("[HotkeyManager] Failed to create event tap")
                 return
             }
@@ -84,7 +96,7 @@ final class HotkeyManager: @unchecked Sendable {
             runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, sessionTap, 0)
             if let source = runLoopSource {
                 CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-                CGEvent.tapEnable(tap: sessionTap, enable: true)
+                enableTap(sessionTap, true)
                 print("[HotkeyManager] Started monitoring with session event tap")
             }
             return
@@ -95,7 +107,7 @@ final class HotkeyManager: @unchecked Sendable {
 
         if let source = runLoopSource {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
+            enableTap(tap, true)
             print("[HotkeyManager] Started monitoring with HID event tap (can override system shortcuts)")
         }
 
@@ -106,11 +118,11 @@ final class HotkeyManager: @unchecked Sendable {
     private func startFnKeyMonitor() {
         guard shortcut.usesGlobeKey else { return }
 
-        fnKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+        fnKeyMonitor = addGlobalMonitor { [weak self] event in
             self?.handleFnKeyFlags(event.modifierFlags)
         }
 
-        let localMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+        let localMonitor = addLocalMonitor { [weak self] event in
             self?.handleFnKeyFlags(event.modifierFlags)
             return event
         }
@@ -139,7 +151,7 @@ final class HotkeyManager: @unchecked Sendable {
     /// Stop monitoring and forget a held hotkey without reporting it.
     func stop() {
         if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
+            enableTap(tap, false)
         }
 
         if let source = runLoopSource {
@@ -147,12 +159,12 @@ final class HotkeyManager: @unchecked Sendable {
         }
 
         if let monitor = fnKeyMonitor {
-            NSEvent.removeMonitor(monitor)
+            removeMonitor(monitor)
             fnKeyMonitor = nil
         }
 
         if let localMonitor = objc_getAssociatedObject(self, "localFnMonitor") {
-            NSEvent.removeMonitor(localMonitor)
+            removeMonitor(localMonitor)
             objc_setAssociatedObject(self, "localFnMonitor", nil, .OBJC_ASSOCIATION_RETAIN)
         }
 
@@ -291,11 +303,11 @@ final class HotkeyManager: @unchecked Sendable {
 
         if wasGlobeKey != newShortcut.usesGlobeKey {
             if let monitor = fnKeyMonitor {
-                NSEvent.removeMonitor(monitor)
+                removeMonitor(monitor)
                 fnKeyMonitor = nil
             }
             if let localMonitor = objc_getAssociatedObject(self, "localFnMonitor") {
-                NSEvent.removeMonitor(localMonitor)
+                removeMonitor(localMonitor)
                 objc_setAssociatedObject(self, "localFnMonitor", nil, .OBJC_ASSOCIATION_RETAIN)
             }
 
@@ -326,11 +338,12 @@ private func hotkeyCallback(
     userInfo: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let tap = HotkeyManager.shared.eventTap {
-            CGEvent.tapEnable(tap: tap, enable: true)
-        }
         if let userInfo = userInfo {
-            Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue().resetHeldState()
+            let manager = Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue()
+            if let tap = manager.eventTap {
+                manager.enableTap(tap, true)
+            }
+            manager.resetHeldState()
         }
         return Unmanaged.passUnretained(event)
     }
