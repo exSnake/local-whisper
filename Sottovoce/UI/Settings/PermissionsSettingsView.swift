@@ -2,6 +2,9 @@ import SwiftUI
 
 struct PermissionsSettingsView: View {
     @EnvironmentObject var appState: AppState
+    // Unread: their publications redraw the grant rows, which read the permission state through AppState.
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
     
     var body: some View {
