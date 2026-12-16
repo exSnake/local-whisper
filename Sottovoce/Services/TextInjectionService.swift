@@ -61,6 +61,7 @@ actor TextInjectionService: TextInjecting {
         guard await isDestinationUnchanged() else {
             throw DeliveryFailure.destinationChanged
         }
+        try Task.checkCancellation()
     }
 
     private func simulatePaste() {
