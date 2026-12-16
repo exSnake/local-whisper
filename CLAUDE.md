@@ -35,7 +35,8 @@ open Package.swift
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation
    - `AudioCaptureService`: AVAudioEngine-based 16 kHz mono recording
    - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses
-   - `HotkeyManager`: global event tap and shortcut storage
+   - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`
+   - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
 
 ### Key Patterns
@@ -63,7 +64,7 @@ open Package.swift
 3. Read it where it is used through `AppState.preferences`
 
 ### Changing the default shortcut
-Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging transcription
 `WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`.
