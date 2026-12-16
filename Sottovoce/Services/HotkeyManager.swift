@@ -7,10 +7,12 @@ private let hotkeyLogger = Logger(subsystem: "com.exsnake.sottovoce", category: 
 /// Turns the events of an `EventTap` and the modifiers seen by an `FnMonitor` into `HotkeyMatcher`
 /// inputs and reports the hotkey through `onKeyDown`, `onKeyUp` and `onCancel`.
 ///
-/// Whether a tap event is consumed is decided synchronously; callbacks run later on the main queue.
-/// `start()` and `stop()` install and remove the tap on the current run loop, so both belong on the
-/// same thread. Call `stop()` before releasing a started manager.
-final class HotkeyManager: @unchecked Sendable {
+/// Main actor only: the tap is installed on the main run loop and the Fn monitors run on the main
+/// thread. Whether a tap event is consumed is decided synchronously; callbacks run later on the main
+/// queue and never after the manager is released. Call `stop()` before releasing a started manager:
+/// the tap callback holds an unretained pointer to its `EventTap` and the monitors stay installed.
+@MainActor
+final class HotkeyManager: ShortcutCaptureControl {
     /// The shortcut in use, `Shortcut.default` until one is set or loaded.
     var shortcut: Shortcut { matcher.shortcut }
 
@@ -237,5 +239,3 @@ final class HotkeyManager: @unchecked Sendable {
         formatter.string(for: shortcut)
     }
 }
-
-extension HotkeyManager: ShortcutCaptureControl {}

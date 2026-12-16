@@ -9,9 +9,10 @@ import CoreGraphics
 /// pass without reaching it. When the system disables the tap, the tap is enabled again and
 /// `onReset` runs, since events may have been missed.
 ///
-/// `install` adds the tap to the current run loop and `remove` takes it off the current run loop,
-/// so both belong on the same thread. The callback holds an unretained pointer to this object:
+/// Main actor only: `install` adds the tap to the main run loop, so the callback runs on the main
+/// thread, and `remove` takes it off. The callback holds an unretained pointer to this object:
 /// call `remove` before releasing it.
+@MainActor
 final class EventTap {
     /// Answers whether an event is consumed. Runs synchronously on the tap's run loop.
     typealias Handler = (CGEvent) -> Bool
@@ -117,7 +118,7 @@ final class EventTap {
     }
 
     /// The system tap at `location`, inserted ahead of other taps and able to consume events.
-    static func systemTap(
+    nonisolated static func systemTap(
         at location: CGEventTapLocation,
         mask: CGEventMask,
         callback: CGEventTapCallBack,
@@ -142,5 +143,8 @@ private func eventTapCallback(
 ) -> Unmanaged<CGEvent>? {
     guard let userInfo else { return Unmanaged.passUnretained(event) }
     let tap = Unmanaged<EventTap>.fromOpaque(userInfo).takeUnretainedValue()
-    return tap.consumes(event, ofType: type) ? nil : Unmanaged.passUnretained(event)
+    // `install` puts the tap on the main run loop, so the event never leaves the main thread.
+    nonisolated(unsafe) let event = event
+    let consumed = MainActor.assumeIsolated { tap.consumes(event, ofType: type) }
+    return consumed ? nil : Unmanaged.passUnretained(event)
 }
