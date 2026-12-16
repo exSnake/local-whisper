@@ -70,7 +70,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
         
-        appState.$isModelLoaded
+        appState.modelController.$isModelLoaded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateStatusIcon()
@@ -161,14 +161,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         await appState.permissionsService.checkAllPermissions()
         diagnostics.report("[AppDelegate] Permissions checked - Mic: \(appState.permissionsService.microphoneGranted), Accessibility: \(appState.permissionsService.accessibilityGranted)")
         
-        if appState.permissionsService.microphoneGranted {
-            diagnostics.report("[AppDelegate] 🚀 Starting model load: \(appState.selectedModel)")
-            await appState.transcriptionEngine.loadModel(id: appState.selectedModel)
-            appState.isModelLoaded = await appState.transcriptionEngine.isModelLoaded
-            diagnostics.report("[AppDelegate] ✅ Model load complete - isModelLoaded: \(appState.isModelLoaded)")
-        } else {
-            diagnostics.report("[AppDelegate] ⚠️ Skipping model load - microphone permission not granted")
-        }
+        await appState.modelController.loadAtLaunch(microphoneGranted: appState.permissionsService.microphoneGranted)
     }
     
     func applicationWillTerminate(_ notification: Notification) {

@@ -4,8 +4,6 @@ struct ModelSettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var isReloading = false
     
-    private let models = WhisperModelOption.all
-    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
@@ -55,7 +53,7 @@ struct ModelSettingsView: View {
                         .font(.headline)
                     
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(models, id: \.id) { model in
+                        ForEach(appState.modelController.catalog, id: \.id) { model in
                             ModelCard(
                                 model: model,
                                 isSelected: appState.selectedModel == model.id,
@@ -139,22 +137,8 @@ struct ModelSettingsView: View {
     }
     
     private func selectModel(_ modelId: String) {
-        guard modelId != appState.selectedModel || !appState.isModelLoaded else { return }
-        
-        appState.selectedModel = modelId
-        isReloading = true
-        
-        Task {
-            await appState.transcriptionEngine.unloadModel()
-            await MainActor.run {
-                appState.isModelLoaded = false
-            }
-            await appState.transcriptionEngine.loadModel(id: modelId)
-            let loaded = await appState.transcriptionEngine.isModelLoaded
-            await MainActor.run {
-                appState.isModelLoaded = loaded
-                isReloading = false
-            }
+        if appState.modelController.select(modelId, onReloaded: { isReloading = false }) != nil {
+            isReloading = true
         }
     }
 }
