@@ -124,6 +124,26 @@ struct AppStateTests {
         subscription.cancel()
     }
 
+    @Test func coordinatorPublishesOnTheSessionOfTheGraph() async {
+        let store = IsolatedDefaults()
+        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+
+        await state.coordinator.startRecordingIfIdle()
+
+        #expect(state.session.state == .error("Model not loaded"))
+        #expect(state.session.errorMessage == "Model not loaded yet. Please wait...")
+    }
+
+    @Test func proxyIsAppliedAtCreationBeforeAnyEdit() {
+        let store = IsolatedDefaults()
+        store.defaults.set(true, forKey: "proxyEnabled")
+        let environment = EnvironmentSpy()
+
+        _ = AppState(defaults: store.defaults, environment: environment)
+
+        #expect(environment.variables == ["HTTP_PROXY": "http://127.0.0.1:1087", "http_proxy": "http://127.0.0.1:1087"])
+    }
+
     @Test func permissionsStartUngrantedUntilChecked() {
         let store = IsolatedDefaults()
         let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
