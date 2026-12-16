@@ -18,6 +18,24 @@ struct ShortcutFormatterTests {
         #expect(noLayout.parts(of: shortcut) == ["⌥", "⌘"])
     }
 
+    @Test func everyPresetGivesOneKeycapPerModifierAndKey() {
+        let presets: [(shortcut: Shortcut, parts: [String])] = [
+            (Shortcut(keyCode: UInt16(kVK_Function), modifiers: []), ["🌐"]),
+            (Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift]), ["⌃", "⇧", "Space"]),
+            (Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskAlternate]), ["⌥", "Space"]),
+            (Shortcut(keyCode: UInt16(kVK_F5), modifiers: []), ["F5"]),
+            (Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand]), ["⌥", "⌘"]),
+        ]
+        for preset in presets {
+            #expect(noLayout.parts(of: preset.shortcut) == preset.parts)
+        }
+    }
+
+    @Test func globeKeyWithModifiersComesAfterThem() {
+        let shortcut = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [.maskShift, .maskControl])
+        #expect(noLayout.parts(of: shortcut) == ["⌃", "⇧", "🌐"])
+    }
+
     @Test func namedKeysIgnoreTheLayout() {
         let named: [(keyCode: Int, shown: String)] = [
             (kVK_Space, "Space"), (kVK_Return, "Return"), (kVK_Tab, "Tab"), (kVK_Escape, "Esc"),
