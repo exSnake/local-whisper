@@ -20,9 +20,6 @@ final class AppState: ObservableObject {
     @Published var language: String {
         didSet { defaults.set(language, forKey: "language") }
     }
-    @Published var useClipboardFallback: Bool {
-        didSet { defaults.set(useClipboardFallback, forKey: "useClipboardFallback") }
-    }
     @Published var useSimulateKeypresses: Bool {
         didSet { defaults.set(useSimulateKeypresses, forKey: "useSimulateKeypresses") }
     }
@@ -124,7 +121,6 @@ final class AppState: ObservableObject {
         // Load settings from UserDefaults
         self.selectedModel = Self.savedModel(in: defaults)
         self.language = defaults.string(forKey: "language") ?? "en"
-        self.useClipboardFallback = defaults.object(forKey: "useClipboardFallback") as? Bool ?? true
         self.useSimulateKeypresses = defaults.object(forKey: "useSimulateKeypresses") as? Bool ?? false
         self.customVocabulary = defaults.stringArray(forKey: "customVocabulary") ?? []
         self.muteAudioWhileRecording = defaults.object(forKey: "muteAudioWhileRecording") as? Bool ?? true

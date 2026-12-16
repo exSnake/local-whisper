@@ -10,7 +10,6 @@ struct AppStateTests {
 
         #expect(state.selectedModel == "openai_whisper-large-v3-v20240930_turbo_632MB")
         #expect(state.language == "en")
-        #expect(state.useClipboardFallback)
         #expect(!state.useSimulateKeypresses)
         #expect(state.customVocabulary.isEmpty)
         #expect(state.muteAudioWhileRecording)
@@ -34,7 +33,6 @@ struct AppStateTests {
         let defaults = store.defaults
         defaults.set("openai_whisper-small_216MB", forKey: "selectedModel")
         defaults.set("it", forKey: "language")
-        defaults.set(false, forKey: "useClipboardFallback")
         defaults.set(true, forKey: "useSimulateKeypresses")
         defaults.set(["Sottovoce"], forKey: "customVocabulary")
         defaults.set(false, forKey: "muteAudioWhileRecording")
@@ -47,7 +45,6 @@ struct AppStateTests {
 
         #expect(state.selectedModel == "openai_whisper-small_216MB")
         #expect(state.language == "it")
-        #expect(!state.useClipboardFallback)
         #expect(state.useSimulateKeypresses)
         #expect(state.customVocabulary == ["Sottovoce"])
         #expect(!state.muteAudioWhileRecording)
@@ -85,7 +82,6 @@ struct AppStateTests {
 
         state.selectedModel = "openai_whisper-medium"
         state.language = ""
-        state.useClipboardFallback = false
         state.useSimulateKeypresses = true
         state.customVocabulary = ["Kubernetes", "Sottovoce"]
         state.muteAudioWhileRecording = false
@@ -94,7 +90,6 @@ struct AppStateTests {
         let reloaded = AppState(defaults: store.defaults)
         #expect(reloaded.selectedModel == "openai_whisper-medium")
         #expect(reloaded.language == "")
-        #expect(!reloaded.useClipboardFallback)
         #expect(reloaded.useSimulateKeypresses)
         #expect(reloaded.customVocabulary == ["Kubernetes", "Sottovoce"])
         #expect(!reloaded.muteAudioWhileRecording)

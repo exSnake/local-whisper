@@ -22,9 +22,8 @@ final class TextInjectionServiceTests {
         #expect(TextInjectionService.syntheticEventTag == 0x4C57_5350)
     }
 
-    @Test(arguments: [true, false])
-    func pasteModeCopiesTheTextThenSendsCommandV(useClipboardFallback: Bool) async throws {
-        try await service.injectText("Ciao, mondo è bello", useClipboardFallback: useClipboardFallback, useSimulateKeypresses: false)
+    @Test func pasteModeCopiesTheTextThenSendsCommandV() async throws {
+        try await service.injectText("Ciao, mondo è bello", useSimulateKeypresses: false)
 
         #expect(pasteboard.string(forType: .string) == "Ciao, mondo è bello")
         #expect(posted.all == [
@@ -37,7 +36,7 @@ final class TextInjectionServiceTests {
         pasteboard.clearContents()
         pasteboard.setString("untouched", forType: .string)
 
-        try await service.injectText("Hi!", useClipboardFallback: true, useSimulateKeypresses: true)
+        try await service.injectText("Hi!", useSimulateKeypresses: true)
 
         #expect(pasteboard.string(forType: .string) == "untouched")
         #expect(posted.all.map(\.keyCode) == [4, 4, 34, 34, 18, 18])
@@ -47,12 +46,12 @@ final class TextInjectionServiceTests {
     }
 
     @Test func keypressModeMapsWhitespaceToTheirKeys() async throws {
-        try await service.injectText(" \n\t", useClipboardFallback: true, useSimulateKeypresses: true)
+        try await service.injectText(" \n\t", useSimulateKeypresses: true)
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [49, 36, 48])
     }
 
     @Test func keypressModeSkipsCharactersOutsideTheUSLayout() async throws {
-        try await service.injectText("è€a", useClipboardFallback: true, useSimulateKeypresses: true)
+        try await service.injectText("è€a", useSimulateKeypresses: true)
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [0])
     }
 
@@ -62,7 +61,7 @@ final class TextInjectionServiceTests {
         let service = self.service
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try await service.injectText("hello", useClipboardFallback: true, useSimulateKeypresses: useSimulateKeypresses)
+            try await service.injectText("hello", useSimulateKeypresses: useSimulateKeypresses)
         }
 
         await #expect(throws: CancellationError.self) { try await task.value }
