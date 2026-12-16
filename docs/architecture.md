@@ -71,10 +71,11 @@ Sottovoce/
 ├── UI/                  # SwiftUI and AppKit views
 │   ├── MenuBar/                        # Popover, its status value and the menu bar glyph
 │   ├── Theme/                          # Colour tokens shared by the popover, the glyph and the pill
-│   ├── SettingsView.swift              # Settings sidebar
-│   ├── ShortcutFormatter.swift         # Shortcut as display text
-│   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
-│   │   └── Shortcuts/                  # Shortcut tab and recorder
+│   ├── Components/                     # Keycaps, icon squares, logo and progress bar used by the popover and Settings
+│   ├── ShortcutFormatter.swift         # Shortcut as keycaps
+│   ├── Settings/                       # Settings window: one folder per pane
+│   │   ├── Window/                     # Window layout, sidebar and pane list
+│   │   └── Dictation/, Model/, Vocabulary/, Permissions/, About/
 │   └── Overlay/                        # Floating dictation pill
 └── Resources/           # App icon
 ```

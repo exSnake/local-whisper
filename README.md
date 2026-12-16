@@ -19,7 +19,7 @@ Click in a text field and wait for the model to load. The default shortcut is **
 | Double-tap | Tap the shortcut twice to record hands-free. Press it again to finish. |
 | Single quick tap | Recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. |
 
-To change the shortcut, open **Settings > Shortcuts** from the menu bar. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
+To change the shortcut, open **Settings > Dictation** from the menu bar. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
 
 ### On-screen indicator
 
@@ -29,7 +29,7 @@ The pill stays visible while idle. Click it to start recording and click again t
 | :---: | :---: | :---: | :---: |
 | <img src="docs/images/pill-idle.png" width="240" alt="Dimmed pill"> | <img src="docs/images/pill-recording.png" width="240" alt="Recording dot, level bars and elapsed time"> | <img src="docs/images/pill-transcribing.png" width="240" alt="Three dots and the word Transcribing"> | <img src="docs/images/pill-error.png" width="240" alt="Microphone unavailable"> |
 
-These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Model**.
+These illustrations come from the design sketch. To hide the pill, turn off **Show on-screen indicator** in **Settings > Dictation**.
 
 ## Install from source
 
