@@ -6,7 +6,7 @@ import os.log
 private let injectionLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "TextInjection")
 
 /// Injects transcribed text into the currently focused application
-actor TextInjectionService {
+actor TextInjectionService: TextInjecting {
     
     /// Stored in `.eventSourceUserData` of every event this service posts, so the hotkey tap can tell them from the user's keys.
     static let syntheticEventTag: Int64 = 0x4C57_5350

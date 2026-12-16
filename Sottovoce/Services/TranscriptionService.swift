@@ -2,7 +2,7 @@ import Foundation
 @preconcurrency import WhisperKit
 
 /// Handles local transcription using WhisperKit
-actor TranscriptionService {
+actor TranscriptionService: Transcribing {
     private var whisperKit: WhisperKit?
     private var isLoading = false
     private var currentModelName: String?
