@@ -31,6 +31,8 @@ Sottovoce/
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
 │   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
+│   ├── HotkeyEvent.swift               # Tap event reduced to kind, key, repeat and modifiers
+│   ├── HotkeyMatcher.swift             # Hotkey state: consume decisions and callbacks per input
 │   ├── ShortcutCapture.swift           # Recorder decisions for each key event
 │   └── WhisperModelOption.swift        # Model catalog and default model id
 ├── Services/            # System and engine adapters
@@ -40,7 +42,7 @@ Sottovoce/
 │   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
-│   ├── HotkeyManager.swift             # Global event tap and the shortcut in use
+│   ├── HotkeyManager.swift             # Event tap, Fn monitors, logging and callback dispatch
 │   ├── ShortcutStore.swift             # Saved shortcut and its fallback rules
 │   ├── KeyboardLayout.swift            # Character a key types on the current layout
 │   ├── PermissionsService.swift        # Microphone and Accessibility state
@@ -92,6 +94,8 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Dictation
 
+`HotkeyManager` installs the event tap and the Fn/Globe key monitors. It turns each tap event into a `HotkeyEvent`, and the monitors' modifier flags into whether Fn and other modifiers are held, and passes them to `HotkeyMatcher`, together with capture start and end, tap resets and new shortcuts. The matcher answers synchronously whether a tap event is consumed and which transition it caused; the manager logs the transition and runs `onKeyDown`, `onKeyUp` or `onCancel` later on the main queue. A key shortcut consumes its claimed press, repeats and release, and a release only when its press was. A modifier-only shortcut never consumes; a key or an extra modifier pressed while it is held cancels it and blocks it until every modifier is released. During a capture nothing is consumed or reported, and modifiers still held when it ends block a modifier-only shortcut. A new shortcut leaves a hold in progress as it was.
+
 `HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline and keeps the gesture in step with recordings started elsewhere.
 
 `TranscriptionCoordinator` checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. `OverlayController` routes pill clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
@@ -106,7 +110,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends.
 
 ## Dependencies
 
