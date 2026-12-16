@@ -276,7 +276,13 @@ final class ModelControllerTests {
         await whisper.setModelLoaded(false)
         await parakeet.setModelLoaded(false)
         let engines = EngineSwitch(engines: [.whisper: whisper, .parakeet: parakeet], catalog: ModelOption.all)
-        let controller = ModelController(engine: engines, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
+        let controller = ModelController(
+            engine: engines,
+            preferences: preferences,
+            dictation: session,
+            catalog: ModelOption.all,
+            report: { [recorder] in recorder.record($0) }
+        )
         return (controller, engines, whisper, parakeet)
     }
 
@@ -377,6 +383,31 @@ final class ModelControllerTests {
         #expect(controller.loadedModelID == ModelOption.parakeetUltraID)
         #expect(controller.currentOption?.acceptsLanguageChoice == false)
         #expect(await engines.loadedModelID == ModelOption.parakeetUltraID)
+    }
+
+    @Test func launchDuringASelectionLoadJoinsItAndALaterSelectionIsLoaded() async {
+        let (controller, engines, whisper, _) = await switchingController()
+        let gate = Gate()
+        await whisper.holdLoads(at: gate)
+        let first = controller.select(small)
+        #expect(await gate.waitForArrival())
+
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await eventually { recorder.events.contains { $0.hasPrefix("[ModelController] 🚀") } })
+        let second = controller.select(ModelOption.defaultID)
+        #expect(controller.pendingModelID == ModelOption.defaultID)
+
+        await gate.open()
+        await launch.value
+        await first?.value
+        await second?.value
+        #expect(await whisper.modelCalls == ["load \(small)", "unload", "load \(ModelOption.defaultID)"])
+        #expect(await engines.loadedModelID == ModelOption.defaultID)
+        #expect(controller.loadedModelID == ModelOption.defaultID)
+        #expect(controller.isModelLoaded)
+        #expect(preferences.selectedModel == ModelOption.defaultID)
+        #expect(controller.pendingModelID == nil)
+        #expect(controller.loadFailure == nil)
     }
 
     // MARK: Progress

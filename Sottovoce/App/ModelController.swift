@@ -64,7 +64,8 @@ final class ModelController: ObservableObject {
         return catalog.first { $0.id == id }
     }
 
-    /// Loads the selected model when the microphone is granted, and loads nothing otherwise.
+    /// Loads the selected model when the microphone is granted, and loads nothing otherwise. When a selection
+    /// is already loading or waiting, launch loads nothing itself and waits for it like `select` does.
     /// Returns once the load has ended.
     func loadAtLaunch(microphoneGranted: Bool) async {
         guard microphoneGranted else {
@@ -73,11 +74,19 @@ final class ModelController: ObservableObject {
         }
         let id = preferences.selectedModel
         report("[ModelController] 🚀 Starting model load: \(id)")
+        if isLoading || pendingModelID != nil {
+            await untilSettled()
+        } else {
+            await load(id)
+        }
+        report("[ModelController] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
+    }
+
+    private func load(_ id: String) async {
         isLoading = true
         await engine.loadModel(id: id)
         await publishLoadState(of: id)
         isLoading = false
-        report("[ModelController] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
         applyPendingSelection()
     }
 
