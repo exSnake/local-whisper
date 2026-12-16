@@ -15,9 +15,9 @@ final class TranscriptionCoordinator: DictationCommands {
     private let transcriptionEngine: any TranscriptionEngine
     private let textInjectionService: any TextInjecting
     private let audioMuteService: any SystemAudioMuting
+    private let destinationProbe: any DestinationProbe
     private let sleep: (Duration) async throws -> Void
     
-    private var isStarting = false
     private var isStopping = false
     private var pendingAction: PendingAction?
     /// Bumped by every new recording and every cancel, so async work can tell it is stale.
@@ -26,6 +26,7 @@ final class TranscriptionCoordinator: DictationCommands {
     private var errorResetTask: Task<Void, Never>?
     
     /// `permissions` reports whether the microphone and Accessibility permissions are granted, and
+    /// `destinationProbe` reads where text would land, once when a recording stops and again during delivery, and
     /// `sleep` waits before an error state returns to idle.
     init(
         dictation: DictationSession,
@@ -35,6 +36,7 @@ final class TranscriptionCoordinator: DictationCommands {
         transcriptionEngine: any TranscriptionEngine,
         textInjectionService: any TextInjecting,
         audioMuteService: any SystemAudioMuting,
+        destinationProbe: any DestinationProbe,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.dictation = dictation
@@ -44,6 +46,7 @@ final class TranscriptionCoordinator: DictationCommands {
         self.transcriptionEngine = transcriptionEngine
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
+        self.destinationProbe = destinationProbe
         self.sleep = sleep
     }
     
@@ -68,7 +71,7 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     func cancel() async {
-        if isStarting {
+        if dictation.isStarting {
             pendingAction = .cancel
             return
         }
@@ -100,11 +103,11 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     private func startRecording() async {
-        guard !isStarting, !isStopping else {
+        guard !dictation.isStarting, !isStopping else {
             logger.info("Start ignored, a recording is starting or stopping")
             return
         }
-        isStarting = true
+        dictation.isStarting = true
         pendingAction = nil
         errorResetTask?.cancel()
         
@@ -131,6 +134,7 @@ final class TranscriptionCoordinator: DictationCommands {
         session += 1
         dictation.state = .recording
         dictation.errorMessage = nil
+        dictation.deliveryFailure = nil
         
         do {
             // Keeps speaker output out of the recording.
@@ -138,24 +142,24 @@ final class TranscriptionCoordinator: DictationCommands {
                 do {
                     try await audioMuteService.muteSystemAudio()
                 } catch {
-                    print("[Coordinator] Failed to mute system audio: \(error)")
+                    print("[TranscriptionCoordinator] Failed to mute system audio: \(error)")
                 }
             }
             
             try await audioService.startRecording()
-            print("[Coordinator] Recording started")
+            print("[TranscriptionCoordinator] Recording started")
         } catch {
             await restoreSystemAudio()
             finishStarting()
             dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
-            print("[Coordinator] Failed to start recording: \(error)")
+            print("[TranscriptionCoordinator] Failed to start recording: \(error)")
             return
         }
         
         switch finishStarting() {
-        case .stop:
-            await stopRecordingAndTranscribe()
+        case .stop(let destination):
+            await stopRecordingAndTranscribe(deliveringTo: destination)
         case .cancel:
             await cancel()
         case nil:
@@ -166,27 +170,32 @@ final class TranscriptionCoordinator: DictationCommands {
     /// Leave the starting phase and hand back whatever was requested meanwhile
     @discardableResult
     private func finishStarting() -> PendingAction? {
-        isStarting = false
+        dictation.isStarting = false
         let action = pendingAction
         pendingAction = nil
         return action
     }
     
     func stopRecordingAndTranscribe() async {
-        if isStarting {
-            if pendingAction != .cancel {
-                pendingAction = .stop
+        if dictation.isStarting {
+            if pendingAction == nil {
+                pendingAction = .stop(CapturedDestination(probe: destinationProbe))
             }
             return
         }
-        
+        await stopRecordingAndTranscribe(deliveringTo: nil)
+    }
+
+    /// Stops and delivers to `requestedDestination`, or to the destination read now when it is nil.
+    private func stopRecordingAndTranscribe(deliveringTo requestedDestination: CapturedDestination?) async {
         logger.info("Current state: \(String(describing: self.dictation.state))")
         guard dictation.state == .recording, !isStopping else {
             logger.warning("Not in recording state, skipping")
             return
         }
-        
+
         let currentSession = session
+        let destination = requestedDestination ?? CapturedDestination(probe: destinationProbe)
         isStopping = true
         let audioData = await audioService.stopRecording()
         await restoreSystemAudio()
@@ -206,7 +215,7 @@ final class TranscriptionCoordinator: DictationCommands {
         
         dictation.state = .transcribing
         
-        let task = Task { await self.transcribeAndInject(audioData, session: currentSession) }
+        let task = Task { await self.transcribeAndInject(audioData, session: currentSession, destination: destination) }
         transcriptionTask = task
         await task.value
         if currentSession == session {
@@ -214,7 +223,11 @@ final class TranscriptionCoordinator: DictationCommands {
         }
     }
     
-    private func transcribeAndInject(_ audioData: AudioData, session expectedSession: Int) async {
+    private func transcribeAndInject(
+        _ audioData: AudioData,
+        session expectedSession: Int,
+        destination: CapturedDestination
+    ) async {
         do {
             let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
                 audio: audioData,
@@ -227,13 +240,14 @@ final class TranscriptionCoordinator: DictationCommands {
                 return
             }
             
-            logger.info("Transcription result: \(text)")
+            logger.info("Transcription result: \(text.count) characters")
             dictation.lastTranscription = text
             
             if !text.isEmpty {
                 try await textInjectionService.injectText(
                     text,
-                    useSimulateKeypresses: settings.simulatesKeypresses()
+                    useSimulateKeypresses: settings.simulatesKeypresses(),
+                    isDestinationUnchanged: { await destination.isUnchanged() }
                 )
             }
             
@@ -243,6 +257,7 @@ final class TranscriptionCoordinator: DictationCommands {
         
         } catch {
             guard isCurrent(expectedSession) else { return }
+            dictation.deliveryFailure = error as? DeliveryFailure
             dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
             logger.error("Transcription failed: \(error.localizedDescription)")
@@ -267,13 +282,13 @@ final class TranscriptionCoordinator: DictationCommands {
         }
     }
     
-    /// Restore system audio if we muted it
-    private func restoreSystemAudio() async {
-        guard settings.mutesOutputWhileRecording() else { return }
+    /// Unmutes the output the mute service muted, whatever the mute preference says now.
+    /// The app calls it before it quits; with no mute owned it does nothing.
+    func restoreSystemAudio() async {
         do {
             try await audioMuteService.restoreSystemAudio()
         } catch {
-            print("[Coordinator] Failed to restore system audio: \(error)")
+            print("[TranscriptionCoordinator] Failed to restore system audio: \(error)")
         }
     }
 }

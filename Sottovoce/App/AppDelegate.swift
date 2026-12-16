@@ -60,7 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions: permissionActions,
                 permissionStatus: dependencies.permissionsService,
                 shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString },
-                copyToClipboard: { [clipboard = dependencies.clipboard] in clipboard.write($0) },
+                copyToClipboard: { [clipboard = dependencies.clipboard] in _ = try? clipboard.write($0) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -183,6 +183,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies.log.report("[AppDelegate] Permissions checked - Mic: \(dependencies.permissionsService.microphoneGranted), Accessibility: \(dependencies.permissionsService.accessibilityGranted)")
         
         await dependencies.modelController.loadAtLaunch(microphoneGranted: dependencies.permissionsService.microphoneGranted)
+    }
+    
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let coordinator = dependencies?.coordinator else { return .terminateNow }
+        QuitGate(limit: .seconds(2)).run(
+            { await coordinator.restoreSystemAudio() },
+            then: { sender.reply(toApplicationShouldTerminate: true) }
+        )
+        return .terminateLater
     }
     
     func applicationWillTerminate(_ notification: Notification) {

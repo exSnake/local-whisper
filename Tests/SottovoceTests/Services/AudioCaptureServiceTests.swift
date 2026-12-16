@@ -86,4 +86,28 @@ struct AudioCaptureServiceTests {
         #expect(level == 0)
         #expect(audio.samples.count == 2)
     }
+
+    @Test func aChunkDeliveredJustBeforeStoppingIsPartOfTheRecording() async throws {
+        let chunk = Tone.samples(atDecibels: 0, count: 4)
+        try await service.startRecording()
+
+        input.send(chunk)
+        let audio = await service.stopRecording()
+
+        #expect(audio.samples == chunk)
+    }
+
+    @Test func aChunkOfTheStoppedRecordingNeverReachesTheNextOne() async throws {
+        var readings = clock.readings.makeAsyncIterator()
+        try await service.startRecording()
+        _ = await service.stopRecording()
+        let next = Tone.samples(atDecibels: 0, count: 2)
+
+        try await service.startRecording()
+        input.sendAfterStop(Tone.samples(atDecibels: 0, count: 5))
+        await deliver(next, readings: &readings)
+        let audio = await service.stopRecording()
+
+        #expect(audio.samples == next)
+    }
 }

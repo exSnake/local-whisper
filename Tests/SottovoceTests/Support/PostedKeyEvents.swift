@@ -10,6 +10,17 @@ final class PostedKeyEvents: @unchecked Sendable {
         let shift: Bool
         let command: Bool
         let tag: Int64
+        /// The Unicode string the event carries; empty for events built by `layoutFreeEvent`.
+        var text: String = ""
+    }
+
+    /// A key event with no text of its own, so `Key.text` shows only what the poster set,
+    /// whatever keyboard layout the test machine uses.
+    static func layoutFreeEvent(source: CGEventSource?, keyCode: CGKeyCode, isDown: Bool) -> CGEvent? {
+        let event = CGEvent(source: source)
+        event?.type = isDown ? .keyDown : .keyUp
+        event?.setIntegerValueField(.keyboardEventKeycode, value: Int64(keyCode))
+        return event
     }
 
     private let lock = NSLock()
@@ -43,7 +54,8 @@ final class PostedKeyEvents: @unchecked Sendable {
             isDown: event.type == .keyDown,
             shift: event.flags.contains(.maskShift),
             command: event.flags.contains(.maskCommand),
-            tag: event.getIntegerValueField(.eventSourceUserData)
+            tag: event.getIntegerValueField(.eventSourceUserData),
+            text: Self.text(of: event)
         )
         let action = lock.withLock {
             keys.append(key)
@@ -54,6 +66,13 @@ final class PostedKeyEvents: @unchecked Sendable {
             return key.isDown ? keyDownAction : nil
         }
         action?()
+    }
+
+    private static func text(of event: CGEvent) -> String {
+        var length = 0
+        var codeUnits = [UniChar](repeating: 0, count: 32)
+        event.keyboardGetUnicodeString(maxStringLength: codeUnits.count, actualStringLength: &length, unicodeString: &codeUnits)
+        return String(utf16CodeUnits: codeUnits, count: length)
     }
 
     func recordPause(_ duration: Duration) {

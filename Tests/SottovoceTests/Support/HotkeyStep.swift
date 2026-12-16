@@ -16,4 +16,6 @@ enum HotkeyStep: Sendable {
     case tapReset
     /// Sets a new shortcut. Only shortcuts without the Globe key, so that no system monitor is installed.
     case setHotkey(keyCode: Int?, CGEventFlags)
+    /// Time passes beyond the double-tap window. No recording may be left latched or held by then.
+    case pause
 }

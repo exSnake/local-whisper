@@ -6,7 +6,7 @@ struct DiagnosticLogTests {
     private let directory = TemporaryDirectory()
 
     private var log: DiagnosticLog {
-        DiagnosticLog(fileURL: directory.url.appendingPathComponent("Sottovoce.log"))
+        DiagnosticLog(fileURL: directory.url.appendingPathComponent("Sottovoce.log"), console: { _ in })
     }
 
     private func lines() throws -> [String] {
@@ -44,7 +44,7 @@ struct DiagnosticLogTests {
     }
 
     @Test func aMissingDirectoryLosesTheLineQuietly() {
-        let log = DiagnosticLog(fileURL: directory.url.appendingPathComponent("missing/Sottovoce.log"))
+        let log = DiagnosticLog(fileURL: directory.url.appendingPathComponent("missing/Sottovoce.log"), console: { _ in })
         log.append("lost")
         #expect(!FileManager.default.fileExists(atPath: log.fileURL.path))
     }

@@ -7,10 +7,20 @@ struct ClipboardWriter: Sendable {
         self.pasteboard = pasteboard
     }
 
-    /// Clears every type on the board, then sets `text` as its string. Runs synchronously and ignores a failed write.
-    func write(_ text: String) {
+    /// The board's current change count. It still equals what `write` returned while nobody else wrote the board.
+    var changeCount: Int {
+        pasteboard().changeCount
+    }
+
+    /// Clears every type on the board, then sets `text` as its string. Runs synchronously.
+    /// Returns the change count the clear gave this write. Throws `DeliveryFailure.clipboardRefused` when the board
+    /// refused the text and `DeliveryFailure.clipboardChanged` when another writer took the board during the write.
+    @discardableResult
+    func write(_ text: String) throws(DeliveryFailure) -> Int {
         let board = pasteboard()
-        board.clearContents()
-        _ = board.setString(text, forType: .string)
+        let owned = board.clearContents()
+        guard board.setString(text, forType: .string) else { throw .clipboardRefused }
+        guard board.changeCount == owned else { throw .clipboardChanged }
+        return owned
     }
 }

@@ -16,6 +16,7 @@ final class DictationHarness {
     let transcriber: FakeTranscriptionEngine
     let injector: FakeTextInjector
     let muter: FakeAudioMuter
+    let destination = FakeDestinationProbe()
 
     var state: TranscriptionState { session.state }
 
@@ -37,6 +38,7 @@ final class DictationHarness {
             transcriptionEngine: transcriber,
             textInjectionService: injector,
             audioMuteService: muter,
+            destinationProbe: destination,
             sleep: { [sleeper] in try await sleeper.sleep(for: $0) }
         )
     }
@@ -48,13 +50,6 @@ final class DictationHarness {
     /// Waits until `condition` holds, failing the wait after `timeout` seconds.
     @discardableResult
     func eventually(timeout: Double = 2, _ condition: () async -> Bool) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if await condition() {
-                return true
-            }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return await condition()
+        await SottovoceTests.eventually(timeout: timeout, condition)
     }
 }

@@ -3,7 +3,7 @@ import CoreGraphics
 
 /// Decides what the shortcut recorder does with each key event while it records.
 ///
-/// A key with at least one modifier is accepted on key down. Modifiers pressed without a key
+/// A key with at least one modifier, a function key or the Fn/Globe key is accepted on key down. Modifiers pressed without a key
 /// are collected until all are released, then accepted if they form a valid modifier-only
 /// shortcut. Escape cancels.
 struct ShortcutCapture {
@@ -42,13 +42,9 @@ struct ShortcutCapture {
         if keyCode == UInt16(kVK_Escape) {
             return .cancel
         }
-        if modifiers.isEmpty && !Self.isFunctionKey(keyCode) && !Shortcut.isGlobeKey(keyCode) {
+        if modifiers.isEmpty && !Shortcut.functionKeys.contains(keyCode) && !Shortcut.isGlobeKey(keyCode) {
             return .beep
         }
         return .accept(Shortcut(keyCode: keyCode, modifiers: modifiers))
-    }
-
-    private static func isFunctionKey(_ keyCode: UInt16) -> Bool {
-        keyCode >= UInt16(kVK_F1) && keyCode <= UInt16(kVK_F20)
     }
 }

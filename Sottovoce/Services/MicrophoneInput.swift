@@ -1,7 +1,7 @@
 import AVFoundation
 
 /// The default input device through `AVAudioEngine`, delivering one chunk per 4096-frame tap buffer.
-/// Conversion runs on the audio thread inside the tap; only `[Float]` reaches `deliver`.
+/// Conversion runs on the audio thread inside the tap; only `[Float]` reaches `deliver`, which must not block.
 final class MicrophoneInput: AudioInput {
     private var engine: AVAudioEngine?
 

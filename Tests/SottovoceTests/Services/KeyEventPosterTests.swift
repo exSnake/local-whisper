@@ -7,7 +7,7 @@ struct KeyEventPosterTests {
 
     private func makePoster(
         makeEvent: @escaping @Sendable (CGEventSource?, CGKeyCode, Bool) -> CGEvent? = {
-            CGEvent(keyboardEventSource: $0, virtualKey: $1, keyDown: $2)
+            PostedKeyEvents.layoutFreeEvent(source: $0, keyCode: $1, isDown: $2)
         }
     ) -> KeyEventPoster {
         let posted = self.posted
@@ -42,26 +42,62 @@ struct KeyEventPosterTests {
         #expect(posted.all.map(\.shift) == [true, true])
     }
 
-    @Test func pressWithoutFlagsKeepsTheFlagsTheEventsWereBuiltWith() throws {
-        let poster = makePoster { source, keyCode, isDown in
-            let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
-            event?.flags = .maskShift
+    @Test(arguments: [CGEventFlags(), .maskShift])
+    func pressReplacesTheFlagsTheEventsWereBuiltWith(flags: CGEventFlags) throws {
+        try makeCommandHeldPoster().press(4, flags: flags, source: nil, hold: .milliseconds(2))
+
+        #expect(posted.all.map(\.command) == [false, false])
+        #expect(posted.all.map(\.shift) == [flags.contains(.maskShift), flags.contains(.maskShift)])
+    }
+
+    @Test func typeClearsTheFlagsTheEventsWereBuiltWith() throws {
+        try makeCommandHeldPoster().type("è", source: nil, hold: .milliseconds(2))
+
+        #expect(posted.all.map(\.command) == [false, false])
+        #expect(posted.all.map(\.shift) == [false, false])
+    }
+
+    /// A poster whose events come out of the constructor with Command and Shift held, as the session state can leave them.
+    private func makeCommandHeldPoster() -> KeyEventPoster {
+        makePoster { source, keyCode, isDown in
+            let event = PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
+            event?.flags = [.maskCommand, .maskShift]
             return event
         }
+    }
 
-        try poster.press(4, flags: nil, source: nil, hold: .milliseconds(2))
+    @Test func typePostsATaggedPairCarryingTheWholeCharacter() throws {
+        try makePoster().type("👍🏽", source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
 
-        #expect(posted.all.map(\.shift) == [true, true])
+        let tag = KeyEventPoster.syntheticEventTag
+        #expect(posted.timeline == [
+            .key(.init(keyCode: 0, isDown: true, shift: false, command: false, tag: tag, text: "👍🏽")),
+            .pause(.milliseconds(2)),
+            .key(.init(keyCode: 0, isDown: false, shift: false, command: false, tag: tag, text: "👍🏽")),
+            .pause(.milliseconds(2)),
+        ])
+    }
+
+    @Test(arguments: [(true, KeyEventPoster.ConstructionFailure.keyDown), (false, .keyUp)])
+    func typePostsNothingWhenAnEventCannotBeBuilt(failingKeyDown: Bool, failure: KeyEventPoster.ConstructionFailure) {
+        let poster = makePoster { source, keyCode, isDown in
+            isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
+        }
+
+        #expect(throws: failure) {
+            try poster.type("è", source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
+        }
+        #expect(posted.timeline.isEmpty)
     }
 
     @Test(arguments: [(true, KeyEventPoster.ConstructionFailure.keyDown), (false, .keyUp)])
     func pressPostsNothingWhenAnEventCannotBeBuilt(failingKeyDown: Bool, failure: KeyEventPoster.ConstructionFailure) {
         let poster = makePoster { source, keyCode, isDown in
-            isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
+            isDown == failingKeyDown ? nil : PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
         }
 
         #expect(throws: failure) {
-            try poster.press(4, flags: nil, source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
+            try poster.press(4, flags: [], source: nil, hold: .milliseconds(2), settle: .milliseconds(2))
         }
         #expect(posted.timeline.isEmpty)
     }
@@ -70,7 +106,7 @@ struct KeyEventPosterTests {
         let poster = makePoster()
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try poster.press(0, flags: nil, source: nil, hold: .milliseconds(2))
+            try poster.press(0, flags: [], source: nil, hold: .milliseconds(2))
         }
 
         try await task.value

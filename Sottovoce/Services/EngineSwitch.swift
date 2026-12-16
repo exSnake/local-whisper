@@ -50,9 +50,9 @@ actor EngineSwitch: TranscriptionEngine {
     }
 
     func unloadModel() async {
-        await activeEngine?.unloadModel()
         isModelLoaded = false
         loadedModelID = nil
+        await activeEngine?.unloadModel()
     }
 
     func transcribe(_ request: TranscriptionRequest) async throws -> String {
