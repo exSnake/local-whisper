@@ -13,15 +13,19 @@ actor TextInjectionService: TextInjecting {
     
     private let pasteboard: NSPasteboard
     private let postEvent: @Sendable (CGEvent) -> Void
+    private let waitBeforePaste: @Sendable () async throws -> Void
     
-    /// `pasteboard` receives the text to paste and `postEvent` delivers each synthetic key event.
-    /// The app uses the general pasteboard and the HID event tap.
+    /// `pasteboard` receives the text to paste, `postEvent` delivers each synthetic key event and
+    /// `waitBeforePaste` runs between copying and pasting, throwing when the task is cancelled.
+    /// The app uses the general pasteboard, the HID event tap and a 100 ms sleep.
     init(
         pasteboard: NSPasteboard = .general,
-        postEvent: @escaping @Sendable (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+        postEvent: @escaping @Sendable (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) },
+        waitBeforePaste: @escaping @Sendable () async throws -> Void = { try await Task.sleep(nanoseconds: 100_000_000) }
     ) {
         self.pasteboard = pasteboard
         self.postEvent = postEvent
+        self.waitBeforePaste = waitBeforePaste
     }
     
     /// Character to keycode mapping for US keyboard layout.
@@ -96,7 +100,7 @@ actor TextInjectionService: TextInjecting {
             injectionLogger.info("Text copied to clipboard")
             
             // Step 2: Small delay to ensure clipboard is ready
-            try await Task.sleep(nanoseconds: 100_000_000) // 100ms
+            try await waitBeforePaste()
             
             // Step 3: Simulate Cmd+V to paste
             try Task.checkCancellation()

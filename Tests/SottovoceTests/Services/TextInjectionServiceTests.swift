@@ -87,19 +87,44 @@ final class TextInjectionServiceTests {
     @Test func cancellingDuringThePasteDelayKeepsTheCopiedTextAndSendsNoKeys() async {
         pasteboard.clearContents()
         pasteboard.setString("previous clipboard", forType: .string)
-        let service = self.service
+        let gate = Gate()
+        let posted = self.posted
+        let service = TextInjectionService(
+            pasteboard: NSPasteboard(name: pasteboardName),
+            postEvent: { posted.record($0, clipboard: nil) },
+            waitBeforePaste: { await gate.pass() }
+        )
         let task = Task {
             try await service.injectText("dictated", useSimulateKeypresses: false)
         }
-        let deadline = Date().addingTimeInterval(2)
-        while pasteboard.string(forType: .string) != "dictated", Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(1))
-        }
+        #expect(await gate.waitForArrival())
+        #expect(pasteboard.string(forType: .string) == "dictated")
+
         task.cancel()
+        await gate.open()
 
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(pasteboard.string(forType: .string) == "dictated")
         #expect(posted.all.isEmpty)
+    }
+
+    @Test func keypressModeTypesUSPunctuationPairsWithShiftOnBothEvents() async throws {
+        let pairs: [(unshifted: Character, shifted: Character, keyCode: Int64)] = [
+            ("-", "_", 27), ("=", "+", 24), ("[", "{", 33), ("]", "}", 30), ("\\", "|", 42),
+            (";", ":", 41), ("'", "\"", 39), (",", "<", 43), (".", ">", 47), ("/", "?", 44), ("`", "~", 50),
+            ("1", "!", 18), ("2", "@", 19), ("3", "#", 20), ("4", "$", 21), ("5", "%", 23),
+            ("6", "^", 22), ("7", "&", 26), ("8", "*", 28), ("9", "(", 25), ("0", ")", 29),
+        ]
+        let text = String(pairs.flatMap { [$0.unshifted, $0.shifted] })
+
+        try await service.injectText(text, useClipboardFallback: true, useSimulateKeypresses: true)
+
+        let expected = pairs.flatMap { pair in
+            [(pair.keyCode, true, false), (pair.keyCode, false, false), (pair.keyCode, true, true), (pair.keyCode, false, true)]
+        }
+        #expect(posted.all.map(\.keyCode) == expected.map(\.0))
+        #expect(posted.all.map(\.isDown) == expected.map(\.1))
+        #expect(posted.all.map(\.shift) == expected.map(\.2))
     }
 
     @Test func cancellingWhileTypingReleasesTheKeyDownAndStops() async {
