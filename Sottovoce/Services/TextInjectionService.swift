@@ -24,7 +24,7 @@ actor TextInjectionService: TextInjecting {
     }
 
     /// Paste mode writes the clipboard, sleeps 100 ms, then presses Command-V for 5 ms. It throws
-    /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it during the wait,
+    /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it after the copy began,
     /// and leaves the board untouched when the destination changed before the copy.
     /// Keypress mode types each character, holding each key 2 ms and pausing 2 ms after it: characters on the US layout
     /// press their key, every other character is sent as its Unicode text. It stops before the first character sent to a
@@ -44,9 +44,7 @@ actor TextInjectionService: TextInjecting {
             try await simulateKeypresses(text, isDestinationUnchanged: isDestinationUnchanged)
         } else {
             try await requireDestination(isDestinationUnchanged)
-            guard let written = clipboard.write(text) else {
-                throw DeliveryFailure.clipboardRefused
-            }
+            let written = try clipboard.write(text)
             injectionLogger.info("Text copied to clipboard")
             try await sleep(.milliseconds(100))
             try Task.checkCancellation()
