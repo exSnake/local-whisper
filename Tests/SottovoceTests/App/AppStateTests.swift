@@ -72,7 +72,7 @@ struct AppStateTests {
 
         let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
 
-        #expect(state.selectedModel == TranscriptionService.defaultModel)
+        #expect(state.selectedModel == WhisperModelOption.defaultID)
         #expect(store.defaults.string(forKey: "selectedModel") == "openai_whisper-base")
     }
 

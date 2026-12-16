@@ -163,8 +163,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         if appState.permissionsService.microphoneGranted {
             diagnostics.report("[AppDelegate] 🚀 Starting model load: \(appState.selectedModel)")
-            await appState.transcriptionService.loadModel(modelName: appState.selectedModel)
-            appState.isModelLoaded = await appState.transcriptionService.isModelLoaded
+            await appState.transcriptionEngine.loadModel(id: appState.selectedModel)
+            appState.isModelLoaded = await appState.transcriptionEngine.isModelLoaded
             diagnostics.report("[AppDelegate] ✅ Model load complete - isModelLoaded: \(appState.isModelLoaded)")
         } else {
             diagnostics.report("[AppDelegate] ⚠️ Skipping model load - microphone permission not granted")

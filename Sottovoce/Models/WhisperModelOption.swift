@@ -7,6 +7,9 @@ struct WhisperModelOption: Identifiable {
     let size: String
     let description: String
 
+    /// The model chosen when none is saved, and the one loaded when another fails to load.
+    static let defaultID = "openai_whisper-large-v3-v20240930_turbo_632MB"
+
     /// The models offered in Settings, in display order.
     static let all: [WhisperModelOption] = [
         WhisperModelOption(id: "openai_whisper-large-v3-v20240930_turbo_632MB", name: "Whisper Large v3 Turbo", size: "632MB", description: "Default. Fast, multilingual, compressed"),

@@ -145,12 +145,12 @@ struct ModelSettingsView: View {
         isReloading = true
         
         Task {
-            await appState.transcriptionService.unloadModel()
+            await appState.transcriptionEngine.unloadModel()
             await MainActor.run {
                 appState.isModelLoaded = false
             }
-            await appState.transcriptionService.loadModel(modelName: modelId)
-            let loaded = await appState.transcriptionService.isModelLoaded
+            await appState.transcriptionEngine.loadModel(id: modelId)
+            let loaded = await appState.transcriptionEngine.isModelLoaded
             await MainActor.run {
                 appState.isModelLoaded = loaded
                 isReloading = false

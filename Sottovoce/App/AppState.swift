@@ -63,7 +63,7 @@ final class AppState: ObservableObject {
     let preferences: Preferences
     let permissionsService: PermissionsService
     let audioService: AudioCaptureService
-    let transcriptionService: TranscriptionService
+    let transcriptionEngine: any TranscriptionEngine
     let textInjectionService: TextInjectionService
     let audioMuteService: AudioMuteService
     let coordinator: TranscriptionCoordinator
@@ -79,7 +79,7 @@ final class AppState: ObservableObject {
         
         self.permissionsService = PermissionsService()
         self.audioService = AudioCaptureService()
-        self.transcriptionService = TranscriptionService()
+        self.transcriptionEngine = WhisperEngine()
         self.textInjectionService = TextInjectionService()
         self.audioMuteService = AudioMuteService()
         self.coordinator = TranscriptionCoordinator()
@@ -87,13 +87,13 @@ final class AppState: ObservableObject {
         coordinator.configure(
             appState: self,
             audioService: audioService,
-            transcriptionService: transcriptionService,
+            transcriptionEngine: transcriptionEngine,
             textInjectionService: textInjectionService,
             audioMuteService: audioMuteService
         )
         
         Task {
-            for await progress in transcriptionService.loadProgressStream {
+            for await progress in transcriptionEngine.loadProgress {
                 self.modelLoadProgress = progress
             }
         }

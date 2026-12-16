@@ -9,7 +9,7 @@ final class DictationHarness {
     let log = CallLog()
     let appState: AppState
     let recorder: FakeAudioRecorder
-    let transcriber: FakeTranscriber
+    let transcriber: FakeTranscriptionEngine
     let injector: FakeTextInjector
     let muter: FakeAudioMuter
 
@@ -19,7 +19,7 @@ final class DictationHarness {
     init() {
         appState = AppState(defaults: store.defaults, environment: EnvironmentSpy())
         recorder = FakeAudioRecorder(log: log)
-        transcriber = FakeTranscriber(log: log)
+        transcriber = FakeTranscriptionEngine(log: log)
         injector = FakeTextInjector(log: log)
         muter = FakeAudioMuter(log: log)
         appState.permissionsService.microphoneGranted = true
@@ -27,7 +27,7 @@ final class DictationHarness {
         appState.coordinator.configure(
             appState: appState,
             audioService: recorder,
-            transcriptionService: transcriber,
+            transcriptionEngine: transcriber,
             textInjectionService: injector,
             audioMuteService: muter
         )

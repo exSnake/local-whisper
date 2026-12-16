@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Coord
 final class TranscriptionCoordinator: ObservableObject {
     private weak var appState: AppState?
     private var audioService: (any AudioRecording)?
-    private var transcriptionService: (any Transcribing)?
+    private var transcriptionEngine: (any TranscriptionEngine)?
     private var textInjectionService: (any TextInjecting)?
     private var audioMuteService: (any SystemAudioMuting)?
     
@@ -24,13 +24,13 @@ final class TranscriptionCoordinator: ObservableObject {
     func configure(
         appState: AppState,
         audioService: any AudioRecording,
-        transcriptionService: any Transcribing,
+        transcriptionEngine: any TranscriptionEngine,
         textInjectionService: any TextInjecting,
         audioMuteService: any SystemAudioMuting
     ) {
         self.appState = appState
         self.audioService = audioService
-        self.transcriptionService = transcriptionService
+        self.transcriptionEngine = transcriptionEngine
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
     }
@@ -113,7 +113,7 @@ final class TranscriptionCoordinator: ObservableObject {
         errorResetTask?.cancel()
         
         // Check if model is loaded
-        let modelLoaded = await transcriptionService?.isModelLoaded == true
+        let modelLoaded = await transcriptionEngine?.isModelLoaded == true
         logger.info("Model loaded: \(modelLoaded)")
         
         guard modelLoaded else {
@@ -230,15 +230,15 @@ final class TranscriptionCoordinator: ObservableObject {
     
     private func transcribeAndInject(_ audioData: AudioData, session expectedSession: Int) async {
         guard let appState = appState,
-              let transcriptionService = transcriptionService,
+              let transcriptionEngine = transcriptionEngine,
               let textInjectionService = textInjectionService else { return }
         
         do {
-            let text = try await transcriptionService.transcribe(
-                audioData,
+            let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
+                audio: audioData,
                 language: appState.language,
-                prompt: appState.vocabularyPrompt
-            )
+                vocabulary: appState.preferences.vocabulary
+            ))
             
             guard isCurrent(expectedSession) else {
                 logger.info("Transcription finished after cancel, discarding result")

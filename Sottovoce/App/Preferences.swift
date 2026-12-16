@@ -81,7 +81,7 @@ final class Preferences: ObservableObject {
     private static func savedModel(in defaults: UserDefaults) -> String {
         guard let saved = defaults.string(forKey: "selectedModel"),
               WhisperModelOption.isOffered(saved) else {
-            return TranscriptionService.defaultModel
+            return WhisperModelOption.defaultID
         }
         return saved
     }
