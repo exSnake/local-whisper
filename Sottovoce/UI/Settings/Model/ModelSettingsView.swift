@@ -13,7 +13,7 @@ struct ModelSettingsView: View {
                 selectedID: preferences.selectedModel,
                 loadedID: models.loadedModelID,
                 isModelLoaded: models.isModelLoaded,
-                loadProgress: models.loadProgress,
+                loadPhase: models.loadPhase,
                 pendingID: models.pendingModelID,
                 current: models.currentOption,
                 notice: ModelNotice(

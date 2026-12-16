@@ -133,13 +133,13 @@ Each surface splits into a value that decides what is shown, a layout view that 
 `TranscriptionEngine` is the contract between the app and a speech recognizer:
 
 - `isModelLoaded` and `loadedModelID` describe what is in memory. After a fallback the loaded id differs from the selected one.
-- `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `ModelController` is its only consumer.
+- `loadProgress` is one stream of progress values from 0 to 1 for every load, ending at 0 on failure. `downloadActivity` tells whether the running load is receiving model files from the network, and ends each load with false. `ModelController` is the only consumer of both.
 - `loadModel(id:)` returns when the load ends and is ignored while a model is loaded or another load runs. `unloadModel()` releases the model and reports no model from the moment it is called.
 - `transcribe(_:)` takes a `TranscriptionRequest` (16 kHz `AudioData`, a language code where the empty string asks for detection, and the `Vocabulary` in the user's order) and returns trimmed text.
 
-`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model. The loader reports the download, which fills the progress up to 0.8 in whole percents through `RisingProgress`; WhisperKit reports nothing while it loads, so progress reaches 1 when the loaded model arrives.
+`WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model. The loader reports the download, which fills the progress up to 0.8 in whole percents through `RisingProgress`; a report below 1 counts as download activity, and a model already on disk reports 1 at most; WhisperKit reports nothing while it loads, so progress reaches 1 when the loaded model arrives.
 
-`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. FluidAudio reports progress once per component of a load, and `RisingProgress` turns it into one series that rises in whole percents and reaches 1 only when the load succeeds. The engine ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
+`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. FluidAudio reports progress once per component of a load, and `RisingProgress` turns it into one series that rises in whole percents and reaches 1 only when the load succeeds. Its download phase over at least one file counts as download activity; a model already on disk is reported as a download of no files and does not. The engine ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
 
 `EngineSwitch` implements the contract over both engines. It loads each id on the engine its catalog entry names, sends unloads and transcriptions to the engine of the last load, and loads `ModelOption.defaultID` when a model of another engine fails to load. `ModelController` and `TranscriptionCoordinator` hold the switch as their only engine.
 
@@ -147,7 +147,7 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure` and `loadProgress`, and runs one load at a time.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID`, `pendingModelID`, `loadFailure`, `loadProgress`, `loadingModelID` and `isDownloading`, and runs one load at a time. `loadPhase` combines the last three into a `ModelLoadPhase`: idle, loading the named model (from disk, or before its download reports), or downloading it with its progress. The popover and the Model pane show a percent only while downloading.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone. `loadSelected()` loads the saved selection; `PermissionRecovery` calls it after a late Microphone grant.
 - `isIdleWithoutModel` is true while no model is in memory, no load runs and no selection waits. A replacement counts from the moment `select(_:)` returns.

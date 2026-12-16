@@ -6,7 +6,7 @@ extension MenuBarStatus {
             state: session.state,
             model: models.currentOption,
             isModelLoaded: models.isModelLoaded,
-            loadProgress: models.loadProgress,
+            loadPhase: models.loadPhase,
             language: preferences.language,
             microphoneGranted: permissions.microphoneGranted,
             accessibilityGranted: permissions.accessibilityGranted,

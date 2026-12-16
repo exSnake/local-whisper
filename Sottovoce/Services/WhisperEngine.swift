@@ -13,6 +13,8 @@ actor WhisperEngine: TranscriptionEngine {
     
     nonisolated let loadProgress: AsyncStream<Double>
     private let progressContinuation: AsyncStream<Double>.Continuation
+    nonisolated let downloadActivity: AsyncStream<Bool>
+    private let downloadContinuation: AsyncStream<Bool>.Continuation
     private let fallbackModelID: String
     private let console: @Sendable (String) -> Void
     private let appendToLog: @Sendable (String) -> Void
@@ -28,7 +30,7 @@ actor WhisperEngine: TranscriptionEngine {
     /// `fallbackModelID` is loaded when another model fails to. `console` receives progress lines and
     /// `appendToLog` records load outcomes in the diagnostic log. `loadWhisperModel` loads the model with
     /// the given id, downloading it first when needed, and reports the download progress from 0 to 1 to the
-    /// closure it is given.
+    /// closure it is given. A value below 1 means files are arriving; a model already on disk reports 1 at most.
     init(
         fallbackModelID: String = ModelOption.defaultID,
         console: @escaping @Sendable (String) -> Void,
@@ -40,6 +42,7 @@ actor WhisperEngine: TranscriptionEngine {
         self.appendToLog = appendToLog
         self.loadWhisperModel = loadWhisperModel
         (loadProgress, progressContinuation) = AsyncStream.makeStream()
+        (downloadActivity, downloadContinuation) = AsyncStream.makeStream()
     }
     
     func loadModel(id modelName: String) async {
@@ -60,9 +63,11 @@ actor WhisperEngine: TranscriptionEngine {
         let progress = RisingProgress(step: 0.01, ceiling: Self.downloadShare)
         do {
             console("[WhisperEngine] ⏳ Loading model: \(modelName)...")
-            let loaded = try await loadWhisperModel(modelName) { [progressContinuation] downloaded in
+            let loaded = try await loadWhisperModel(modelName) { [progressContinuation, downloadContinuation] downloaded in
+                downloadContinuation.yield(downloaded < 1)
                 progress.report(downloaded * Self.downloadShare) { progressContinuation.yield($0) }
             }
+            downloadContinuation.yield(false)
             model = loaded
             
             let loadTime = CFAbsoluteTimeGetCurrent() - startTime
@@ -74,6 +79,7 @@ actor WhisperEngine: TranscriptionEngine {
             progressContinuation.yield(1.0)
             report("[WhisperEngine] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
         } catch {
+            downloadContinuation.yield(false)
             report("[WhisperEngine] ❌ Failed to load model \(modelName): \(error)")
             
             if modelName != fallbackModelID {

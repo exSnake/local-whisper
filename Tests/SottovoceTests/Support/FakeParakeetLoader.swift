@@ -1,12 +1,13 @@
 @testable import Sottovoce
 
-/// Loads `model` for any id after reporting scripted progress, failing for the ids it is told to and
+/// Loads `model` for any id after reporting scripted progress, as a download when told so, failing for the ids it is told to and
 /// holding loads at an optional gate.
 actor FakeParakeetLoader {
     nonisolated let model = FakeParakeetModel()
     private var failingIDs: Set<String> = []
     private var gate: Gate?
     private var progress: [Double] = []
+    private var isDownload = false
     private(set) var requestedIDs: [String] = []
 
     func fail(for id: String) {
@@ -17,13 +18,14 @@ actor FakeParakeetLoader {
         self.gate = gate
     }
 
-    func report(_ progress: [Double]) {
+    func report(_ progress: [Double], asDownload isDownload: Bool = false) {
         self.progress = progress
+        self.isDownload = isDownload
     }
 
-    nonisolated func load(_ id: String, progress report: @Sendable (Double) -> Void) async throws -> any LoadedParakeetModel {
-        let (gate, fails, progress) = await request(id)
-        progress.forEach(report)
+    nonisolated func load(_ id: String, progress report: @Sendable (Double, Bool) -> Void) async throws -> any LoadedParakeetModel {
+        let (gate, fails, progress, isDownload) = await request(id)
+        progress.forEach { report($0, isDownload) }
         if let gate {
             await gate.pass()
         }
@@ -33,8 +35,8 @@ actor FakeParakeetLoader {
         return model
     }
 
-    private func request(_ id: String) -> (Gate?, Bool, [Double]) {
+    private func request(_ id: String) -> (Gate?, Bool, [Double], Bool) {
         requestedIDs.append(id)
-        return (gate, failingIDs.contains(id), progress)
+        return (gate, failingIDs.contains(id), progress, isDownload)
     }
 }

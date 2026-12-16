@@ -42,7 +42,8 @@ struct ModelRow: View {
         switch row.status {
         case .none: return nil
         case .loaded: return "Loaded"
-        case .loading(let percent): return "Loading, \(percent) percent"
+        case .loading: return "Loading"
+        case .downloading(let percent): return "Downloading, \(percent) percent"
         case .pending: return "Loads next"
         }
     }

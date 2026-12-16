@@ -145,4 +145,19 @@ struct EngineSwitchTests {
         }
         #expect(values == [0.5, 0.25])
     }
+
+    @Test func forwardsTheDownloadActivityOfEveryEngine() async {
+        let engines = makeSwitch()
+        await whisper.reportDownload(true)
+        var values: [Bool] = []
+        for await value in engines.downloadActivity {
+            values.append(value)
+            if values.count == 1 {
+                await parakeet.reportDownload(false)
+            } else {
+                break
+            }
+        }
+        #expect(values == [true, false])
+    }
 }

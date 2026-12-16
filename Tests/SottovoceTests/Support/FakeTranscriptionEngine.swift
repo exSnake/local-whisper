@@ -11,6 +11,8 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
 
     nonisolated let loadProgress: AsyncStream<Double>
     private let progressContinuation: AsyncStream<Double>.Continuation
+    nonisolated let downloadActivity: AsyncStream<Bool>
+    private let downloadContinuation: AsyncStream<Bool>.Continuation
     private let log: CallLog
     private var gate: Gate?
     private var loadGate: Gate?
@@ -27,6 +29,7 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
     init(log: CallLog) {
         self.log = log
         (loadProgress, progressContinuation) = AsyncStream.makeStream()
+        (downloadActivity, downloadContinuation) = AsyncStream.makeStream()
     }
 
     func setModelLoaded(_ loaded: Bool) {
@@ -59,6 +62,10 @@ actor FakeTranscriptionEngine: TranscriptionEngine, MainExecutorActor {
 
     func reportProgress(_ progress: Double) {
         progressContinuation.yield(progress)
+    }
+
+    func reportDownload(_ isDownloading: Bool) {
+        downloadContinuation.yield(isDownloading)
     }
 
     func loadModel(id: String) async {

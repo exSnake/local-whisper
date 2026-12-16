@@ -1,7 +1,7 @@
 import Foundation
 
 /// A model offered in Settings and the engine that runs it.
-struct ModelOption: Identifiable, Sendable {
+struct ModelOption: Identifiable, Equatable, Sendable {
     /// The id saved in the settings. For Whisper models it is the folder name in `argmaxinc/whisperkit-coreml`.
     let id: String
     let engine: ModelEngine

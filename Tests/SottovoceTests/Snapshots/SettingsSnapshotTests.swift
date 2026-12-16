@@ -23,7 +23,8 @@ struct SettingsSnapshotTests {
         ("settings-dictation-capturing", .dictation, { dictation(.default, isCapturing: true) }),
         ("settings-model-whisper", .model, { model(selected: turbo, loaded: turbo) }),
         ("settings-model-parakeet", .model, { model(selected: parakeet, loaded: parakeet, language: "it") }),
-        ("settings-model-loading", .model, { model(selected: large, loaded: nil, progress: 0.34) }),
+        ("settings-model-downloading", .model, { model(selected: large, loaded: nil, phase: .downloading(large, progress: 0.34)) }),
+        ("settings-model-loading", .model, { model(selected: large, loaded: nil, phase: .loading(large)) }),
         ("settings-model-fallback", .model, { model(selected: large, loaded: turbo) }),
         ("settings-model-pending", .model, { model(selected: parakeet, loaded: turbo, pending: parakeet, notice: .pending(modelName: parakeet.name, afterDictation: true)) }),
         ("settings-model-load-failed", .model, { model(selected: large, loaded: nil, notice: .failed(ModelLoadFailure(modelName: large.name, fallbackName: turbo.name))) }),
@@ -64,7 +65,7 @@ struct SettingsSnapshotTests {
     private static func model(
         selected: ModelOption,
         loaded: ModelOption?,
-        progress: Double = 0,
+        phase: ModelLoadPhase = .idle,
         language: String = "en",
         pending: ModelOption? = nil,
         notice: ModelNotice? = nil
@@ -75,7 +76,7 @@ struct SettingsSnapshotTests {
                 selectedID: selected.id,
                 loadedID: loaded?.id,
                 isModelLoaded: loaded != nil,
-                loadProgress: progress,
+                loadPhase: phase,
                 pendingID: pending?.id,
                 current: loaded ?? selected,
                 notice: notice

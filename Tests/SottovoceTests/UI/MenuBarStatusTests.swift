@@ -112,6 +112,27 @@ struct MenuBarStatusTests {
     }
 
     @MainActor
+    @Test func theLiveStatusShowsAFailedLaunchLoadAsNoModel() async {
+        let store = IsolatedDefaults()
+        let preferences = Preferences(defaults: store.defaults)
+        let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
+        permissions.recheck()
+        let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
+        let session = DictationSession()
+        let engine = FakeTranscriptionEngine(log: CallLog())
+        await engine.setModelLoaded(false)
+        await engine.failLoads(of: ModelOption.defaultID)
+        let models = ModelController(engine: engine, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
+        await models.loadAtLaunch(microphoneGranted: true)
+
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+
+        #expect(status.statusLine == "No model loaded")
+        #expect(status.tone == .attention)
+        #expect(status.model.notice?.needsAttention == true)
+    }
+
+    @MainActor
     @Test func theLiveStatusNamesASelectionHeldByTheDictation() {
         let store = IsolatedDefaults()
         let preferences = Preferences(defaults: store.defaults)
@@ -130,7 +151,7 @@ struct MenuBarStatusTests {
     }
 
     @Test func aDownloadShowsItsProgress() {
-        let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadProgress: 0.339)
+        let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadPhase: .downloading(ModelOption.all[0], progress: 0.339))
 
         #expect(downloading.statusLine == "Downloading model")
         #expect(downloading.tone == .busy)
@@ -142,6 +163,22 @@ struct MenuBarStatusTests {
 
         #expect(loading.statusLine == "Loading model")
         #expect(loading.model.title == "Loading Whisper Large v3 Turbo")
+    }
+
+    @Test func aLoadFromDiskShowsNoDownloadAndNoPercent() {
+        let loading = MenuBarStatus.fixture(isModelLoaded: false, loadPhase: .loading(turbo))
+
+        #expect(loading.statusLine == "Loading model")
+        #expect(loading.tone == .busy)
+        #expect(loading.model == .init(title: "Loading Whisper Large v3 Turbo", detail: nil, mark: .none, notice: nil))
+    }
+
+    @Test func theModelRowNamesTheModelBeingLoadedWhileAnotherWaits() {
+        let pending = ModelNotice.pending(modelName: parakeet.name, afterDictation: false)
+        let status = MenuBarStatus.fixture(model: parakeet, isModelLoaded: false, loadPhase: .downloading(turbo, progress: 0.2), modelNotice: pending)
+
+        #expect(status.statusLine == "Downloading model")
+        #expect(status.model == .init(title: "Whisper Large v3 Turbo", detail: "20%", mark: .progress(0.2), notice: pending))
     }
 
     @Test func aFailedLoadShowsTheModelControllerMessage() {

@@ -20,6 +20,10 @@ final class ModelController: ObservableObject {
     @Published private(set) var loadFailure: ModelLoadFailure?
     /// Progress of the running load from 0 to 1, as last reported by the engine.
     @Published private(set) var loadProgress = 0.0
+    /// The model of the load in flight, or nil when none runs.
+    @Published private(set) var loadingModelID: String?
+    /// Whether the load in flight is receiving model files from the network.
+    @Published private(set) var isDownloading = false
     /// The models offered for selection, in display order.
     let catalog: [ModelOption]
 
@@ -51,11 +55,24 @@ final class ModelController: ObservableObject {
                 self?.loadProgress = value
             }
         }
+        let downloads = engine.downloadActivity
+        Task { [weak self] in
+            for await isDownloading in downloads {
+                guard let self else { return }
+                self.isDownloading = isDownloading && loadingModelID != nil
+            }
+        }
         busyObservation = dictation.busyChanges.sink { [weak self] isBusy in
             if !isBusy {
                 self?.applyPendingSelection()
             }
         }
+    }
+
+    /// The load in flight: idle, loading, or downloading with its progress.
+    var loadPhase: ModelLoadPhase {
+        guard let loadingModelID, let option = catalog.first(where: { $0.id == loadingModelID }) else { return .idle }
+        return isDownloading ? .downloading(option, progress: loadProgress) : .loading(option)
     }
 
     /// The catalog entry of the model in memory when one is ready, of the selected model otherwise.
@@ -80,8 +97,10 @@ final class ModelController: ObservableObject {
         let id = preferences.selectedModel
         report("[ModelController] 🚀 Starting model load: \(id)")
         isLoading = true
+        beginLoad(of: id)
         await engine.loadModel(id: id)
         await publishLoadState(of: id)
+        endLoad()
         isLoading = false
         report("[ModelController] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
         applyPendingSelection()
@@ -132,12 +151,24 @@ final class ModelController: ObservableObject {
         while let id = pendingModelID, !dictation.isBusy {
             pendingModelID = nil
             guard !isModelLoaded || loadedModelID != id else { continue }
+            beginLoad(of: id)
             isModelLoaded = false
             loadedModelID = nil
             await engine.unloadModel()
             await engine.loadModel(id: id)
             await publishLoadState(of: id)
+            endLoad()
         }
+    }
+
+    private func beginLoad(of id: String) {
+        loadingModelID = id
+        isDownloading = false
+    }
+
+    private func endLoad() {
+        loadingModelID = nil
+        isDownloading = false
     }
 
     private func untilSettled() async {

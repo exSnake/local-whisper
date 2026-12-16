@@ -429,6 +429,75 @@ final class ModelControllerTests {
         }
     }
 
+    // MARK: Load phase
+
+    private func phase(becomes expected: ModelLoadPhase) async -> Bool {
+        let deadline = Date().addingTimeInterval(2)
+        while controller.loadPhase != expected && Date() < deadline {
+            await Task.yield()
+        }
+        return controller.loadPhase == expected
+    }
+
+    @Test func aLoadIsLoadingUntilFilesArriveAndDownloadingWhileTheyDo() async {
+        let turbo = ModelOption.all[0]
+        #expect(controller.loadPhase == .idle)
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+        #expect(controller.loadPhase == .loading(turbo))
+
+        await engine.reportProgress(0.3)
+        await engine.reportDownload(true)
+        #expect(await phase(becomes: .downloading(turbo, progress: 0.3)))
+
+        await gate.open()
+        await launch.value
+        #expect(controller.loadPhase == .idle)
+    }
+
+    @Test func aLoadFromDiskStaysIndeterminateWhateverItsProgress() async {
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        await engine.reportDownload(false)
+        await engine.reportProgress(0.8)
+        let deadline = Date().addingTimeInterval(2)
+        while controller.loadProgress != 0.8 && Date() < deadline {
+            await Task.yield()
+        }
+        #expect(controller.loadProgress == 0.8)
+        #expect(controller.loadPhase == .loading(ModelOption.all[0]))
+
+        await gate.open()
+        await launch.value
+    }
+
+    @Test func aFailedLoadEndsTheLoadPhase() async {
+        await engine.failLoads(of: ModelOption.defaultID)
+        await controller.loadAtLaunch(microphoneGranted: true)
+
+        #expect(controller.loadPhase == .idle)
+        #expect(controller.loadFailure != nil)
+    }
+
+    @Test func theLoadPhaseNamesTheModelBeingLoadedWhileASelectionWaits() async {
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        controller.select(ModelOption.parakeetUltraID)
+
+        #expect(controller.pendingModelID == ModelOption.parakeetUltraID)
+        #expect(controller.loadPhase == .loading(ModelOption.all[0]))
+        await gate.open()
+        await launch.value
+    }
+
     @Test func currentOptionIsTheSelectedModelWhileNothingIsLoaded() {
         #expect(controller.currentOption?.id == ModelOption.defaultID)
         preferences.selectedModel = ModelOption.parakeetUltraID

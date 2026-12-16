@@ -50,13 +50,13 @@ struct MenuBarStatus: Equatable {
     let lastTranscription: String?
 
     /// `model` is the catalog entry of the model in memory when one is loaded, of the selected model
-    /// otherwise. `language` is a language code, empty when the model detects it. `deliveryFailure` keeps
+    /// otherwise. `loadPhase` is the load in flight. `language` is a language code, empty when the model detects it. `deliveryFailure` keeps
     /// the status on the kept-back text until the next recording starts.
     init(
         state: TranscriptionState,
         model: ModelOption?,
         isModelLoaded: Bool,
-        loadProgress: Double,
+        loadPhase: ModelLoadPhase = .idle,
         language: String,
         microphoneGranted: Bool,
         accessibilityGranted: Bool,
@@ -66,8 +66,8 @@ struct MenuBarStatus: Equatable {
         modelNotice: ModelNotice? = nil
     ) {
         let loaded = isModelLoaded && model != nil
-        let downloading = !loaded && loadProgress > 0
-        let failed = !loaded && !downloading && modelNotice?.needsAttention == true
+        let downloading = if case .downloading = loadPhase { true } else { false }
+        let failed = !loaded && loadPhase == .idle && modelNotice?.needsAttention == true
         let failureShowing = deliveryFailure.map { state == .error($0.localizedDescription) } ?? false
         let keptBack = deliveryFailure != nil && (state == .idle || failureShowing)
 
@@ -108,7 +108,7 @@ struct MenuBarStatus: Equatable {
         self.model = Self.modelRow(
             model: model,
             loaded: loaded,
-            loadProgress: downloading ? loadProgress : nil,
+            loadPhase: loadPhase,
             language: language,
             microphoneGranted: microphoneGranted,
             notice: modelNotice
@@ -133,20 +133,25 @@ struct MenuBarStatus: Equatable {
     private static func modelRow(
         model: ModelOption?,
         loaded: Bool,
-        loadProgress: Double?,
+        loadPhase: ModelLoadPhase,
         language: String,
         microphoneGranted: Bool,
         notice: ModelNotice?
     ) -> ModelRow {
-        guard let model else {
-            return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
-        }
-        if loaded {
+        if loaded, let model {
             return ModelRow(title: model.name, detail: languageLabel(language, model: model), mark: .loaded, notice: notice)
         }
-        if let loadProgress {
-            let percent = "\(Int((loadProgress * 100).rounded(.down)))%"
-            return ModelRow(title: model.name, detail: percent, mark: .progress(loadProgress), notice: notice)
+        switch loadPhase {
+        case .downloading(let loading, let progress):
+            let percent = "\(Int((progress * 100).rounded(.down)))%"
+            return ModelRow(title: loading.name, detail: percent, mark: .progress(progress), notice: notice)
+        case .loading(let loading):
+            return ModelRow(title: "Loading \(loading.name)", detail: nil, mark: .none, notice: notice)
+        case .idle:
+            break
+        }
+        guard let model else {
+            return ModelRow(title: "No model loaded", detail: nil, mark: .none, notice: notice)
         }
         if !microphoneGranted {
             return ModelRow(title: "No model loaded", detail: "Loads after Microphone access is allowed.", mark: .none, notice: notice)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Loaded", the load progress of the saved model, or that it loads next.
+/// "Loaded", the download progress or "Loading" of the model being loaded, or that a model loads next.
 struct ModelRowStatus: View {
     let status: ModelListState.Status
 
@@ -12,7 +12,11 @@ struct ModelRowStatus: View {
             Text("Loaded")
                 .font(.caption)
                 .foregroundStyle(Color.svAccent)
-        case .loading(let percent):
+        case .loading:
+            Text("Loading")
+                .font(.caption)
+                .foregroundStyle(Color.svAccent)
+        case .downloading(let percent):
             HStack(spacing: 6) {
                 ModelProgressBar(fraction: Double(percent) / 100)
                     .frame(width: SettingsMetrics.modelProgressWidth)

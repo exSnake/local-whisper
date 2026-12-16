@@ -6,13 +6,13 @@ struct ModelListStateTests {
     private let parakeet = ModelOption.all[1]
     private let large = ModelOption.all[3]
 
-    private func state(selected: ModelOption, loaded: ModelOption?, progress: Double = 0, current: ModelOption? = nil) -> ModelListState {
+    private func state(selected: ModelOption, loaded: ModelOption?, phase: ModelLoadPhase = .idle, current: ModelOption? = nil) -> ModelListState {
         ModelListState(
             catalog: ModelOption.all,
             selectedID: selected.id,
             loadedID: loaded?.id,
             isModelLoaded: loaded != nil,
-            loadProgress: progress,
+            loadPhase: phase,
             current: current ?? loaded ?? selected
         )
     }
@@ -42,8 +42,14 @@ struct ModelListStateTests {
     }
 
     @Test func savedModelLoadingShowsWholePercentDone() {
-        let list = state(selected: large, loaded: nil, progress: 0.347)
-        #expect(row(large, in: list).status == .loading(percent: 34))
+        let list = state(selected: large, loaded: nil, phase: .downloading(large, progress: 0.347))
+        #expect(row(large, in: list).status == .downloading(percent: 34))
+    }
+
+    @Test func aLoadWithoutADownloadSaysLoadingWithoutAPercent() {
+        let list = state(selected: large, loaded: nil, phase: .loading(large))
+        #expect(row(large, in: list).status == .loading)
+        #expect(list.rows.filter { $0.status != .none }.count == 1)
     }
 
     @Test func withoutAModelInMemoryOrALoadNoRowHasAStatus() {
@@ -53,8 +59,7 @@ struct ModelListStateTests {
     }
 
     @Test func finishedOrUnstartedProgressIsNoLoad() {
-        #expect(row(large, in: state(selected: large, loaded: nil, progress: 1)).status == .none)
-        #expect(row(large, in: state(selected: large, loaded: nil, progress: 0)).status == .none)
+        #expect(row(large, in: state(selected: large, loaded: nil, phase: .idle)).status == .none)
     }
 
     @Test func modelThatDetectsTheLanguageDisablesThePickerWithANote() {
@@ -76,7 +81,6 @@ struct ModelListStateTests {
             selectedID: parakeet.id,
             loadedID: turbo.id,
             isModelLoaded: true,
-            loadProgress: 0,
             pendingID: parakeet.id,
             current: turbo,
             notice: notice
@@ -94,13 +98,13 @@ struct ModelListStateTests {
             selectedID: parakeet.id,
             loadedID: nil,
             isModelLoaded: false,
-            loadProgress: 0.4,
+            loadPhase: .downloading(turbo, progress: 0.4),
             pendingID: parakeet.id,
             current: parakeet
         )
 
         #expect(row(parakeet, in: list).status == .pending)
-        #expect(list.rows.filter { $0.status != .none }.count == 1)
+        #expect(row(turbo, in: list).status == .downloading(percent: 40))
     }
 
     @Test func aFailedLoadIsTheNoticeUnderTheList() {
@@ -110,7 +114,6 @@ struct ModelListStateTests {
             selectedID: large.id,
             loadedID: nil,
             isModelLoaded: false,
-            loadProgress: 0,
             current: large,
             notice: .failed(failure)
         )

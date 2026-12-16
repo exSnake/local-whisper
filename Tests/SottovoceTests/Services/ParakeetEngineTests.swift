@@ -166,7 +166,32 @@ struct ParakeetEngineTests {
 
     @Test func realLoaderRefusesAnotherModelWithoutDownloading() async {
         await #expect(throws: TranscriptionError.self) {
-            _ = try await FluidAudioParakeetModel.downloadAndLoad(id: ModelOption.defaultID, into: nil, progress: { _ in })
+            _ = try await FluidAudioParakeetModel.downloadAndLoad(id: ModelOption.defaultID, into: nil, progress: { _, _ in })
         }
+    }
+
+    private func downloads(of engine: ParakeetEngine, count: Int) async -> [Bool] {
+        var values: [Bool] = []
+        for await value in engine.downloadActivity {
+            values.append(value)
+            if values.count == count { break }
+        }
+        return values
+    }
+
+    @Test func filesArrivingAreADownloadUntilTheLoadEnds() async {
+        await loader.report([0.2, 0.4], asDownload: true)
+        let engine = makeEngine()
+        await engine.loadModel(id: ultra)
+
+        #expect(await downloads(of: engine, count: 3) == [true, true, false])
+    }
+
+    @Test func aModelAlreadyOnDiskIsNoDownload() async {
+        await loader.report([0.5, 0.75])
+        let engine = makeEngine()
+        await engine.loadModel(id: ultra)
+
+        #expect(await downloads(of: engine, count: 3) == [false, false, false])
     }
 }

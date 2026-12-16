@@ -13,8 +13,10 @@ actor ParakeetEngine: TranscriptionEngine {
 
     nonisolated let loadProgress: AsyncStream<Double>
     private let progressContinuation: AsyncStream<Double>.Continuation
+    nonisolated let downloadActivity: AsyncStream<Bool>
+    private let downloadContinuation: AsyncStream<Bool>.Continuation
     private let appendToLog: @Sendable (String) -> Void
-    private let loadParakeetModel: @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedParakeetModel
+    private let loadParakeetModel: @Sendable (String, @escaping @Sendable (Double, Bool) -> Void) async throws -> any LoadedParakeetModel
 
     var isModelLoaded: Bool {
         model != nil
@@ -22,27 +24,33 @@ actor ParakeetEngine: TranscriptionEngine {
 
     /// `appendToLog` records load outcomes in the diagnostic log. `loadParakeetModel` loads the model with the
     /// given id, downloading it first when needed, and reports its progress from 0 to 1 to the closure it is given,
-    /// once per component of the load. The engine forwards it as one rising series that reaches 1 when the load succeeds.
+    /// once per component of the load, with whether files are arriving from the network. The engine forwards the
+    /// progress as one rising series that reaches 1 when the load succeeds.
     init(
         appendToLog: @escaping @Sendable (String) -> Void,
-        loadParakeetModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedParakeetModel = {
+        loadParakeetModel: @escaping @Sendable (String, @escaping @Sendable (Double, Bool) -> Void) async throws -> any LoadedParakeetModel = {
             try await FluidAudioParakeetModel.downloadAndLoad(id: $0, into: nil, progress: $1)
         }
     ) {
         self.appendToLog = appendToLog
         self.loadParakeetModel = loadParakeetModel
         (loadProgress, progressContinuation) = AsyncStream.makeStream()
+        (downloadActivity, downloadContinuation) = AsyncStream.makeStream()
     }
 
     func loadModel(id: String) async {
         guard !isLoading, model == nil else { return }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            downloadContinuation.yield(false)
+        }
         progressContinuation.yield(0)
         let start = ContinuousClock.now
         let progress = RisingProgress(step: 0.01, ceiling: 0.99)
         do {
-            model = try await loadParakeetModel(id) { [progressContinuation] value in
+            model = try await loadParakeetModel(id) { [progressContinuation, downloadContinuation] value, isDownloading in
+                downloadContinuation.yield(isDownloading)
                 progress.report(value) { progressContinuation.yield($0) }
             }
             loadedModelID = id

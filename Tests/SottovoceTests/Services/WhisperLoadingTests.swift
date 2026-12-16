@@ -117,4 +117,29 @@ struct WhisperLoadingTests {
         await service.loadModel(id: turbo)
         #expect(await service.loadedModelID == turbo)
     }
+
+    private func downloads(of service: WhisperEngine, count: Int) async -> [Bool] {
+        var values: [Bool] = []
+        for await value in service.downloadActivity {
+            values.append(value)
+            if values.count == count { break }
+        }
+        return values
+    }
+
+    @Test func filesArrivingAreADownloadUntilTheyAreAllOnDisk() async {
+        await loader.report([0.25, 1])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await downloads(of: service, count: 3) == [true, false, false])
+    }
+
+    @Test func aModelAlreadyOnDiskIsNoDownload() async {
+        await loader.report([1])
+        let service = makeService()
+        await service.loadModel(id: small)
+
+        #expect(await downloads(of: service, count: 2) == [false, false])
+    }
 }
