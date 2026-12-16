@@ -8,6 +8,7 @@ actor TranscriptionService: Transcribing {
     private var currentModelName: String?
     
     private let progressContinuation: AsyncStream<Double>.Continuation
+    private let appendToLog: @Sendable (String) -> Void
     let loadProgressStream: AsyncStream<Double>
     
     var isModelLoaded: Bool {
@@ -18,7 +19,9 @@ actor TranscriptionService: Transcribing {
         currentModelName
     }
     
-    init() {
+    /// `appendToLog` records load outcomes in the diagnostic log.
+    init(appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append) {
+        self.appendToLog = appendToLog
         var continuation: AsyncStream<Double>.Continuation!
         self.loadProgressStream = AsyncStream { continuation = $0 }
         self.progressContinuation = continuation
@@ -70,21 +73,21 @@ actor TranscriptionService: Transcribing {
             if let wk = whisperKit {
                 let modelPath = wk.modelFolder?.path ?? "unknown"
                 print("[TranscriptionService] 📁 Model folder: \(modelPath)")
-                logToFile("[TranscriptionService] 📁 Model folder: \(modelPath)")
+                appendToLog("[TranscriptionService] 📁 Model folder: \(modelPath)")
             }
             
             progressContinuation.yield(1.0)
             print("[TranscriptionService] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
-            logToFile("[TranscriptionService] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
+            appendToLog("[TranscriptionService] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
         } catch {
             let errorMessage = "[TranscriptionService] ❌ Failed to load model \(modelName): \(error)"
             print(errorMessage)
-            logToFile(errorMessage)
+            appendToLog(errorMessage)
             
             // Try with a smaller model as fallback
             if modelName != Self.defaultModel {
                 print("[TranscriptionService] 🔄 Retrying with default model...")
-                logToFile("[TranscriptionService] 🔄 Retrying with default model...")
+                appendToLog("[TranscriptionService] 🔄 Retrying with default model...")
                 isLoading = false
                 await loadModel(modelName: Self.defaultModel)
                 return
@@ -166,25 +169,6 @@ actor TranscriptionService: Transcribing {
         }
         whisperKit = nil
         currentModelName = nil
-    }
-    
-    /// Log message to file for debugging
-    private func logToFile(_ message: String) {
-        let logFile = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Logs/Sottovoce.log")
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-        let logMessage = "[\(timestamp)] \(message)\n"
-        if let data = logMessage.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logFile.path) {
-                if let handle = try? FileHandle(forWritingTo: logFile) {
-                    handle.seekToEndOfFile()
-                    handle.write(data)
-                    handle.closeFile()
-                }
-            } else {
-                try? data.write(to: logFile)
-            }
-        }
     }
     
     /// Log system proxy settings for debugging network issues
