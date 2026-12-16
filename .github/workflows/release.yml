@@ -4,15 +4,19 @@ name: Release
 # and uploads the DMG and appcast.xml with gh release create, or this workflow notarizes
 # and publishes both.
 # The DMG and appcast.xml of a release are one pair from one build, since the appcast's
-# EdDSA signature covers that DMG's bytes. scripts/release_gate.sh decides per tag:
+# EdDSA signature covers that DMG's bytes. scripts/release_gate.sh decides per tag, reading
+# the published release or, without one, the draft with that tag, which publishing would
+# finalize:
 #   a signing secret missing   build ad hoc, keep the DMG as a workflow artifact
 #   release holds neither file publish both from this build
-#   release holds both         build ad hoc as a check, leave the release as it is
+#   release holds both         build ad hoc as a check, leave the release as it is; a draft
+#                              stays a draft to publish by hand
 #   release holds one of them  fail, naming it: delete it, or upload the missing file
 #                              from the same build by hand
-#   release lookup fails       fail
+#   several drafts for the tag fail
+#   either lookup fails        fail
 # Before publishing, the workflow checks that dist/ holds both files and that the appcast
-# offers that DMG with its length. It never replaces or deletes an existing release asset.
+# offers that DMG, which is not empty, with its length. It never replaces or deletes an existing release asset.
 #
 # Secrets read when present:
 #   DEVELOPER_ID_P12_BASE64     Developer ID Application certificate and key, .p12, base64

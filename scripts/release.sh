@@ -279,8 +279,8 @@ bundled_public_key() {
     plutil -extract SUPublicEDKey raw -o - "$APP_BUNDLE/Contents/Info.plist" 2>/dev/null || true
 }
 
-# Fails unless the appcast is well-formed and offers exactly this version's DMG, with its
-# length and an EdDSA signature that the app's public key verifies over the DMG's bytes.
+# Fails unless the appcast is well-formed and offers exactly this version's DMG, which is not
+# empty, with its length and an EdDSA signature that the app's public key verifies over the DMG's bytes.
 validate_appcast() {
     local appcast="$1"
     local name items url length size signature public_key version
@@ -292,6 +292,7 @@ validate_appcast() {
     [[ "$url" == "$DOWNLOAD_URL_PREFIX$(basename "$DMG_PATH")" ]] || fail "$name enclosure URL is '$url'"
     length="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@length)')"
     size="$(stat -f %z "$DMG_PATH")"
+    (( size > 0 )) || fail "$(basename "$DMG_PATH") is empty"
     [[ "$length" == "$size" ]] || fail "$name enclosure length is '$length', the DMG has $size bytes"
     signature="$(appcast_value "$appcast" "string(/rss/channel/item/enclosure/@*[$(sparkle_name edSignature)])")"
     [[ -n "$signature" ]] || fail "$name enclosure has no sparkle:edSignature"

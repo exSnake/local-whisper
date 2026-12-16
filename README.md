@@ -117,7 +117,7 @@ The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.enti
 
 With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG and `appcast.xml`.
 
-The workflow publishes only when every secret is set and the release for the tag holds neither the DMG nor `appcast.xml`. The tag that `gh release create` pushes in the Mac flow arrives with both attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. When the release holds only one of the two, the workflow fails and names it: delete it, or upload the missing file from the same build by hand. It never replaces or deletes a release asset.
+The workflow publishes only when every secret is set and the release for the tag holds neither the DMG nor `appcast.xml`. Without a published release it reads the draft with that tag, since publishing would finalize it: a draft holding both files stays a draft to publish by hand, and more than one draft for the tag fails the workflow. The tag that `gh release create` pushes in the Mac flow arrives with both attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. When the release holds only one of the two, the workflow fails and names it: delete it, or upload the missing file from the same build by hand. It never replaces or deletes a release asset.
 
 ## License
 
