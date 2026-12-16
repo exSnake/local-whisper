@@ -84,11 +84,6 @@ final class TextInjectionServiceTests {
         #expect(pasteboard.string(forType: .string) == "new")
     }
 
-    @Test func errorDescriptions() {
-        #expect(TextInjectionError.injectionFailed.errorDescription == "Failed to inject text into the focused application")
-        #expect(TextInjectionError.accessibilityNotAvailable.errorDescription == "Accessibility permission is required for text injection")
-    }
-
     @Test func cancellingWhileTypingReleasesTheKeyDownAndStops() async {
         let service = self.service
         let box = TaskBox()

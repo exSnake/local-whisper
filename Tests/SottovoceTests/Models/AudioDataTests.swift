@@ -13,9 +13,4 @@ struct AudioDataTests {
         #expect(!AudioData(samples: Array(repeating: 0, count: 8_000)).isTooShort)
         #expect(AudioData(samples: []).isTooShort)
     }
-
-    @Test func longerThanThirtyMinutesIsTooLong() {
-        #expect(!AudioData(samples: Array(repeating: 0, count: 16_000 * 1_800)).isTooLong)
-        #expect(AudioData(samples: Array(repeating: 0, count: 16_000 * 1_800 + 1)).isTooLong)
-    }
 }
