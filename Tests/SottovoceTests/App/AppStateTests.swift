@@ -169,14 +169,21 @@ struct AppStateTests {
         #expect(environment.variables.isEmpty)
     }
 
-    @Test func proxyWithAnEmptyHostOrPortIsNotApplied() {
+    @Test func clearingTheHostOrPortOfAWorkingProxyRemovesItsVariables() {
         let store = IsolatedDefaults()
         let environment = EnvironmentSpy()
         let state = AppState(defaults: store.defaults, environment: environment)
-        state.proxyHost = ""
+        let working = ["HTTP_PROXY": "http://127.0.0.1:1087", "http_proxy": "http://127.0.0.1:1087"]
+
         state.proxyEnabled = true
+        #expect(environment.variables == working)
+
+        state.proxyHost = ""
         #expect(environment.variables.isEmpty)
-        state.proxyHost = "proxy.test"
+
+        state.proxyHost = "127.0.0.1"
+        #expect(environment.variables == working)
+
         state.proxyPort = ""
         #expect(environment.variables.isEmpty)
     }
