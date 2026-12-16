@@ -19,11 +19,9 @@ struct ShortcutCaptureTests {
         #expect(feed([.keyDown(keyCode: UInt16(kVK_Space), modifiers: [])]) == [.beep])
     }
 
-    @Test func bareFunctionKeyBeepsBecauseTheFunctionKeyRangeIsEmpty() {
-        #expect(UInt16(kVK_F1) > UInt16(kVK_F20))
-        #expect(feed([.keyDown(keyCode: UInt16(kVK_F5), modifiers: [])]) == [.beep])
-        #expect(feed([.keyDown(keyCode: UInt16(kVK_F1), modifiers: [])]) == [.beep])
-        #expect(feed([.keyDown(keyCode: UInt16(kVK_F20), modifiers: [])]) == [.beep])
+    @Test(arguments: [kVK_F1, kVK_F5, kVK_F12, kVK_F20].map { UInt16($0) })
+    func bareFunctionKeyIsAccepted(keyCode: UInt16) {
+        #expect(feed([.keyDown(keyCode: keyCode, modifiers: [])]) == [.accept(Shortcut(keyCode: keyCode, modifiers: []))])
     }
 
     @Test(arguments: [UInt16(kVK_Function), 179])
