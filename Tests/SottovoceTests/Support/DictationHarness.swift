@@ -1,37 +1,43 @@
 import Foundation
 @testable import Sottovoce
 
-/// An `AppState` in an isolated defaults domain whose coordinator runs on fakes,
+/// A coordinator in an isolated defaults domain running on fakes and virtual time,
 /// with both permissions granted.
 @MainActor
 final class DictationHarness {
     let store = IsolatedDefaults()
     let log = CallLog()
-    let appState: AppState
+    let preferences: Preferences
+    let permissionsService = PermissionsService()
+    let session = DictationSession()
+    let sleeper = ManualSleeper()
+    let coordinator: TranscriptionCoordinator
     let recorder: FakeAudioRecorder
     let transcriber: FakeTranscriptionEngine
     let injector: FakeTextInjector
     let muter: FakeAudioMuter
 
-    var coordinator: TranscriptionCoordinator { appState.coordinator }
-    var session: DictationSession { appState.session }
     var state: TranscriptionState { session.state }
 
     init() {
-        appState = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        preferences = Preferences(defaults: store.defaults)
         recorder = FakeAudioRecorder(log: log)
         transcriber = FakeTranscriptionEngine(log: log)
         injector = FakeTextInjector(log: log)
         muter = FakeAudioMuter(log: log)
-        appState.permissionsService.microphoneGranted = true
-        appState.permissionsService.accessibilityGranted = true
-        appState.coordinator.configure(
-            preferences: appState.preferences,
-            permissionsService: appState.permissionsService,
+        permissionsService.microphoneGranted = true
+        permissionsService.accessibilityGranted = true
+        coordinator = TranscriptionCoordinator(
+            dictation: session,
+            settings: DictationSettings(preferences: preferences),
+            permissions: { [permissionsService] in
+                (permissionsService.microphoneGranted, permissionsService.accessibilityGranted)
+            },
             audioService: recorder,
             transcriptionEngine: transcriber,
             textInjectionService: injector,
-            audioMuteService: muter
+            audioMuteService: muter,
+            sleep: { [sleeper] in try await sleeper.sleep(for: $0) }
         )
     }
 

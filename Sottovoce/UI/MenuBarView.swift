@@ -1,11 +1,12 @@
 import SwiftUI
 
 struct MenuBarView: View {
-    @EnvironmentObject var appState: AppState
     @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
+    /// Read on each redraw for the permission rows.
+    let permissionStatus: PermissionsService
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -19,7 +20,7 @@ struct MenuBarView: View {
             
             statusSection
             
-            if !appState.permissionsService.allPermissionsGranted {
+            if !permissionStatus.allPermissionsGranted {
                 Divider()
                 permissionsSection
             }
@@ -129,14 +130,14 @@ struct MenuBarView: View {
             MenuPermissionRow(
                 icon: "mic.fill",
                 title: "Microphone",
-                granted: appState.permissionsService.microphoneGranted,
+                granted: permissionStatus.microphoneGranted,
                 action: permissions.grantMicrophone
             )
             
             MenuPermissionRow(
                 icon: "accessibility",
                 title: "Accessibility",
-                granted: appState.permissionsService.accessibilityGranted,
+                granted: permissionStatus.accessibilityGranted,
                 action: permissions.grantAccessibility
             )
         }

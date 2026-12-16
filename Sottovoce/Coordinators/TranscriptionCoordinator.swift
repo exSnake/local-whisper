@@ -9,12 +9,13 @@ private let logger = Logger(subsystem: "com.exsnake.sottovoce", category: "Coord
 @MainActor
 final class TranscriptionCoordinator: DictationCommands {
     private let dictation: DictationSession
-    private var preferences: Preferences?
-    private var permissionsService: PermissionsService?
-    private var audioService: (any AudioRecording)?
-    private var transcriptionEngine: (any TranscriptionEngine)?
-    private var textInjectionService: (any TextInjecting)?
-    private var audioMuteService: (any SystemAudioMuting)?
+    private let settings: DictationSettings
+    private let permissions: () -> (microphone: Bool, accessibility: Bool)
+    private let audioService: any AudioRecording
+    private let transcriptionEngine: any TranscriptionEngine
+    private let textInjectionService: any TextInjecting
+    private let audioMuteService: any SystemAudioMuting
+    private let sleep: (Duration) async throws -> Void
     
     private var isStarting = false
     private var isStopping = false
@@ -24,24 +25,26 @@ final class TranscriptionCoordinator: DictationCommands {
     private var transcriptionTask: Task<Void, Never>?
     private var errorResetTask: Task<Void, Never>?
     
-    init(dictation: DictationSession) {
-        self.dictation = dictation
-    }
-    
-    func configure(
-        preferences: Preferences,
-        permissionsService: PermissionsService,
+    /// `permissions` reports whether the microphone and Accessibility permissions are granted, and
+    /// `sleep` waits before an error state returns to idle.
+    init(
+        dictation: DictationSession,
+        settings: DictationSettings,
+        permissions: @escaping () -> (microphone: Bool, accessibility: Bool),
         audioService: any AudioRecording,
         transcriptionEngine: any TranscriptionEngine,
         textInjectionService: any TextInjecting,
-        audioMuteService: any SystemAudioMuting
+        audioMuteService: any SystemAudioMuting,
+        sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
-        self.preferences = preferences
-        self.permissionsService = permissionsService
+        self.dictation = dictation
+        self.settings = settings
+        self.permissions = permissions
         self.audioService = audioService
         self.transcriptionEngine = transcriptionEngine
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
+        self.sleep = sleep
     }
     
     func startRecordingIfIdle() async {
@@ -65,8 +68,6 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     func cancel() async {
-        guard let audioService = audioService else { return }
-        
         if isStarting {
             pendingAction = .cancel
             return
@@ -99,12 +100,6 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     private func startRecording() async {
-        guard let preferences, let permissionsService,
-              let audioService = audioService else {
-            logger.error("appState or audioService is nil")
-            return
-        }
-        
         guard !isStarting, !isStopping else {
             logger.info("Start ignored, a recording is starting or stopping")
             return
@@ -113,7 +108,7 @@ final class TranscriptionCoordinator: DictationCommands {
         pendingAction = nil
         errorResetTask?.cancel()
         
-        let modelLoaded = await transcriptionEngine?.isModelLoaded == true
+        let modelLoaded = await transcriptionEngine.isModelLoaded
         logger.info("Model loaded: \(modelLoaded)")
         
         guard modelLoaded else {
@@ -124,8 +119,9 @@ final class TranscriptionCoordinator: DictationCommands {
             return
         }
         
-        logger.info("Mic: \(permissionsService.microphoneGranted), Accessibility: \(permissionsService.accessibilityGranted)")
-        guard permissionsService.allPermissionsGranted else {
+        let granted = permissions()
+        logger.info("Mic: \(granted.microphone), Accessibility: \(granted.accessibility)")
+        guard granted.microphone && granted.accessibility else {
             finishStarting()
             dictation.errorMessage = "Please grant microphone and accessibility permissions"
             showError("Permissions needed")
@@ -138,7 +134,7 @@ final class TranscriptionCoordinator: DictationCommands {
         
         do {
             // Keeps speaker output out of the recording.
-            if preferences.muteAudioWhileRecording, let audioMuteService = audioMuteService {
+            if settings.mutesOutputWhileRecording() {
                 do {
                     try await audioMuteService.muteSystemAudio()
                 } catch {
@@ -177,11 +173,6 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     func stopRecordingAndTranscribe() async {
-        guard let audioService = audioService else {
-            logger.error("Missing dependencies in stopRecordingAndTranscribe")
-            return
-        }
-        
         if isStarting {
             if pendingAction != .cancel {
                 pendingAction = .stop
@@ -224,15 +215,11 @@ final class TranscriptionCoordinator: DictationCommands {
     }
     
     private func transcribeAndInject(_ audioData: AudioData, session expectedSession: Int) async {
-        guard let preferences,
-              let transcriptionEngine = transcriptionEngine,
-              let textInjectionService = textInjectionService else { return }
-        
         do {
             let text = try await transcriptionEngine.transcribe(TranscriptionRequest(
                 audio: audioData,
-                language: preferences.language,
-                vocabulary: preferences.vocabulary
+                language: settings.language(),
+                vocabulary: settings.vocabulary()
             ))
             
             guard isCurrent(expectedSession) else {
@@ -246,7 +233,7 @@ final class TranscriptionCoordinator: DictationCommands {
             if !text.isEmpty {
                 try await textInjectionService.injectText(
                     text,
-                    useSimulateKeypresses: preferences.useSimulateKeypresses
+                    useSimulateKeypresses: settings.simulatesKeypresses()
                 )
             }
             
@@ -271,8 +258,8 @@ final class TranscriptionCoordinator: DictationCommands {
         dictation.state = .error(message)
         
         errorResetTask?.cancel()
-        errorResetTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
+        errorResetTask = Task { [weak self, sleep] in
+            try? await sleep(.seconds(3))
             guard !Task.isCancelled,
                   let dictation = self?.dictation,
                   case .error = dictation.state else { return }
@@ -282,9 +269,7 @@ final class TranscriptionCoordinator: DictationCommands {
     
     /// Restore system audio if we muted it
     private func restoreSystemAudio() async {
-        guard let preferences,
-              preferences.muteAudioWhileRecording,
-              let audioMuteService = audioMuteService else { return }
+        guard settings.mutesOutputWhileRecording() else { return }
         do {
             try await audioMuteService.restoreSystemAudio()
         } catch {

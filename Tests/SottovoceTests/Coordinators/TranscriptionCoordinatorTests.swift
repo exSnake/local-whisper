@@ -28,7 +28,7 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func startWithoutMutingWhenTheSettingIsOff() async {
-        harness.appState.preferences.muteAudioWhileRecording = false
+        harness.preferences.muteAudioWhileRecording = false
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
 
@@ -52,7 +52,7 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func startIsRefusedWithoutBothPermissions() async {
-        harness.appState.permissionsService.accessibilityGranted = false
+        harness.permissionsService.accessibilityGranted = false
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("Permissions needed"))
@@ -103,8 +103,8 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func transcriptionGetsTheRecordingLanguageAndVocabulary() async {
-        harness.appState.preferences.language = "it"
-        harness.appState.preferences.vocabulary = Vocabulary(terms: ["Sottovoce", "WhisperKit"])
+        harness.preferences.language = "it"
+        harness.preferences.vocabulary = Vocabulary(terms: ["Sottovoce", "WhisperKit"])
         await harness.recorder.record(seconds: 3)
 
         await dictate()
@@ -113,14 +113,14 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func autoDetectPassesAnEmptyLanguageAndNoPrompt() async {
-        harness.appState.preferences.language = ""
+        harness.preferences.language = ""
         await dictate()
 
         #expect(await harness.transcriber.requests == [.init(seconds: 2, language: "", prompt: nil)])
     }
 
     @Test func injectionFollowsTheTypingSettings() async {
-        harness.appState.preferences.useSimulateKeypresses = true
+        harness.preferences.useSimulateKeypresses = true
         await dictate()
 
         #expect(await harness.injector.injections == [
@@ -183,11 +183,28 @@ struct TranscriptionCoordinatorTests {
         await harness.transcriber.setModelLoaded(false)
         await harness.coordinator.startRecordingIfIdle()
         #expect(harness.state == .error("Model not loaded"))
+        #expect(await harness.eventually { harness.sleeper.deadlines == [.seconds(3)] })
 
-        try? await Task.sleep(for: .seconds(2.5))
+        harness.sleeper.advance(by: .seconds(2.5))
         #expect(harness.state == .error("Model not loaded"))
+        harness.sleeper.advance(by: .seconds(0.5))
         #expect(await harness.eventually(timeout: 2) { harness.state == .idle })
         #expect(harness.session.errorMessage == "Model not loaded yet. Please wait...")
+    }
+
+    @Test func retryCancelsTheOldErrorTimer() async {
+        await harness.transcriber.setModelLoaded(false)
+        await harness.coordinator.startRecordingIfIdle()
+        #expect(await harness.eventually { harness.sleeper.deadlines == [.seconds(3)] })
+
+        harness.sleeper.advance(by: .seconds(2))
+        await harness.coordinator.startRecordingIfIdle()
+        #expect(await harness.eventually { harness.sleeper.deadlines == [.seconds(5)] })
+
+        harness.sleeper.advance(by: .seconds(1))
+        #expect(harness.state == .error("Model not loaded"))
+        harness.sleeper.advance(by: .seconds(2))
+        #expect(await harness.eventually { harness.state == .idle })
     }
 
     // MARK: Toggle
@@ -403,12 +420,12 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.transcriber.hold(at: gate)
         await harness.coordinator.startRecordingIfIdle()
-        harness.appState.preferences.language = "it"
+        harness.preferences.language = "it"
         let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
         #expect(await gate.waitForArrival())
 
-        harness.appState.preferences.language = "de"
-        harness.appState.preferences.useSimulateKeypresses = true
+        harness.preferences.language = "de"
+        harness.preferences.useSimulateKeypresses = true
         await gate.open()
         await stop.value
 
@@ -420,8 +437,8 @@ struct TranscriptionCoordinatorTests {
 
     @Test(arguments: [(false, true), (true, false), (false, false)])
     func startIsRefusedUnlessBothPermissionsAreGranted(microphone: Bool, accessibility: Bool) async {
-        harness.appState.permissionsService.microphoneGranted = microphone
-        harness.appState.permissionsService.accessibilityGranted = accessibility
+        harness.permissionsService.microphoneGranted = microphone
+        harness.permissionsService.accessibilityGranted = accessibility
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("Permissions needed"))
@@ -429,8 +446,8 @@ struct TranscriptionCoordinatorTests {
     }
 
     @Test func missingModelIsReportedBeforeMissingPermissions() async {
-        harness.appState.permissionsService.microphoneGranted = false
-        harness.appState.permissionsService.accessibilityGranted = false
+        harness.permissionsService.microphoneGranted = false
+        harness.permissionsService.accessibilityGranted = false
         await harness.transcriber.setModelLoaded(false)
         await harness.coordinator.startRecordingIfIdle()
 

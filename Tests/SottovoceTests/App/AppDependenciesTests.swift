@@ -3,31 +3,33 @@ import Testing
 @testable import Sottovoce
 
 @MainActor
-struct AppStateTests {
+struct AppDependenciesTests {
+    private let logDirectory = TemporaryDirectory()
+
     @Test func startsIdleWithNoModelLoaded() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        let dependencies = makeDependencies(store)
 
-        #expect(state.session.state == .idle)
-        #expect(!state.modelController.isModelLoaded)
+        #expect(dependencies.session.state == .idle)
+        #expect(!dependencies.modelController.isModelLoaded)
     }
 
     @Test func constructionWritesNothing() {
         let store = IsolatedDefaults()
-        _ = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        _ = makeDependencies(store)
         #expect(store.defaults.persistentDomain(forName: store.name)?.isEmpty ?? true)
     }
 
     @Test func enabledProxyIsPersistedAndAppliedAtStartup() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
-        state.preferences.proxyHost = "proxy.test"
-        state.preferences.proxyPort = "8080"
-        state.preferences.proxyType = .socks5
-        state.preferences.proxyEnabled = true
+        let dependencies = makeDependencies(store)
+        dependencies.preferences.proxyHost = "proxy.test"
+        dependencies.preferences.proxyPort = "8080"
+        dependencies.preferences.proxyType = .socks5
+        dependencies.preferences.proxyEnabled = true
 
         let environment = EnvironmentSpy()
-        let reloaded = AppState(defaults: store.defaults, environment: environment)
+        let reloaded = makeDependencies(store, environment: environment)
 
         #expect(reloaded.preferences.proxyEnabled)
         #expect(reloaded.preferences.proxyHost == "proxy.test")
@@ -38,13 +40,13 @@ struct AppStateTests {
 
     @Test func disabledProxyIsPersistedAndClearedAtStartup() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
-        state.preferences.proxyEnabled = true
-        state.preferences.proxyType = .https
-        state.preferences.proxyEnabled = false
+        let dependencies = makeDependencies(store)
+        dependencies.preferences.proxyEnabled = true
+        dependencies.preferences.proxyType = .https
+        dependencies.preferences.proxyEnabled = false
 
         let environment = EnvironmentSpy(["HTTP_PROXY": "inherited", "all_proxy": "inherited", "NO_PROXY": "localhost"])
-        let reloaded = AppState(defaults: store.defaults, environment: environment)
+        let reloaded = makeDependencies(store, environment: environment)
 
         #expect(!reloaded.preferences.proxyEnabled)
         #expect(reloaded.preferences.proxyType == .https)
@@ -59,11 +61,11 @@ struct AppStateTests {
     func eachProxyTypeSetsItsVariables(type: ProxyType, names: [String], url: String) {
         let store = IsolatedDefaults()
         let environment = EnvironmentSpy()
-        let state = AppState(defaults: store.defaults, environment: environment)
-        state.preferences.proxyHost = "proxy.test"
-        state.preferences.proxyPort = "8080"
-        state.preferences.proxyType = type
-        state.preferences.proxyEnabled = true
+        let dependencies = makeDependencies(store, environment: environment)
+        dependencies.preferences.proxyHost = "proxy.test"
+        dependencies.preferences.proxyPort = "8080"
+        dependencies.preferences.proxyType = type
+        dependencies.preferences.proxyEnabled = true
 
         #expect(environment.variables == Dictionary(uniqueKeysWithValues: names.map { ($0, url) }))
     }
@@ -71,13 +73,13 @@ struct AppStateTests {
     @Test func switchingProxyTypeLeavesThePreviousVariablesUntilDisabled() {
         let store = IsolatedDefaults()
         let environment = EnvironmentSpy()
-        let state = AppState(defaults: store.defaults, environment: environment)
-        state.preferences.proxyHost = "proxy.test"
-        state.preferences.proxyPort = "8080"
-        state.preferences.proxyType = .https
-        state.preferences.proxyEnabled = true
+        let dependencies = makeDependencies(store, environment: environment)
+        dependencies.preferences.proxyHost = "proxy.test"
+        dependencies.preferences.proxyPort = "8080"
+        dependencies.preferences.proxyType = .https
+        dependencies.preferences.proxyEnabled = true
 
-        state.preferences.proxyType = .socks5
+        dependencies.preferences.proxyType = .socks5
         #expect(environment.variables == [
             "HTTPS_PROXY": "http://proxy.test:8080",
             "https_proxy": "http://proxy.test:8080",
@@ -87,51 +89,37 @@ struct AppStateTests {
             "all_proxy": "socks5://proxy.test:8080",
         ])
 
-        state.preferences.proxyEnabled = false
+        dependencies.preferences.proxyEnabled = false
         #expect(environment.variables.isEmpty)
     }
 
     @Test func clearingTheHostOrPortOfAWorkingProxyRemovesItsVariables() {
         let store = IsolatedDefaults()
         let environment = EnvironmentSpy()
-        let state = AppState(defaults: store.defaults, environment: environment)
+        let dependencies = makeDependencies(store, environment: environment)
         let working = ["HTTP_PROXY": "http://127.0.0.1:1087", "http_proxy": "http://127.0.0.1:1087"]
 
-        state.preferences.proxyEnabled = true
+        dependencies.preferences.proxyEnabled = true
         #expect(environment.variables == working)
 
-        state.preferences.proxyHost = ""
+        dependencies.preferences.proxyHost = ""
         #expect(environment.variables.isEmpty)
 
-        state.preferences.proxyHost = "127.0.0.1"
+        dependencies.preferences.proxyHost = "127.0.0.1"
         #expect(environment.variables == working)
 
-        state.preferences.proxyPort = ""
+        dependencies.preferences.proxyPort = ""
         #expect(environment.variables.isEmpty)
-    }
-
-    @Test func republishesEveryChangeOfTheDictationSession() {
-        let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
-        let recorder = EventRecorder()
-        let subscription = state.objectWillChange.sink { recorder.record("change") }
-
-        state.session.state = .recording
-        state.session.errorMessage = "detail"
-        state.session.lastTranscription = "text"
-
-        #expect(recorder.events == ["change", "change", "change"])
-        subscription.cancel()
     }
 
     @Test func coordinatorPublishesOnTheSessionOfTheGraph() async {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
+        let dependencies = makeDependencies(store)
 
-        await state.coordinator.startRecordingIfIdle()
+        await dependencies.coordinator.startRecordingIfIdle()
 
-        #expect(state.session.state == .error("Model not loaded"))
-        #expect(state.session.errorMessage == "Model not loaded yet. Please wait...")
+        #expect(dependencies.session.state == .error("Model not loaded"))
+        #expect(dependencies.session.errorMessage == "Model not loaded yet. Please wait...")
     }
 
     @Test func proxyIsAppliedAtCreationBeforeAnyEdit() {
@@ -139,16 +127,20 @@ struct AppStateTests {
         store.defaults.set(true, forKey: "proxyEnabled")
         let environment = EnvironmentSpy()
 
-        _ = AppState(defaults: store.defaults, environment: environment)
+        _ = makeDependencies(store, environment: environment)
 
         #expect(environment.variables == ["HTTP_PROXY": "http://127.0.0.1:1087", "http_proxy": "http://127.0.0.1:1087"])
     }
 
     @Test func permissionsStartUngrantedUntilChecked() {
         let store = IsolatedDefaults()
-        let state = AppState(defaults: store.defaults, environment: EnvironmentSpy())
-        #expect(!state.permissionsService.microphoneGranted)
-        #expect(!state.permissionsService.accessibilityGranted)
-        #expect(!state.permissionsService.allPermissionsGranted)
+        let dependencies = makeDependencies(store)
+        #expect(!dependencies.permissionsService.microphoneGranted)
+        #expect(!dependencies.permissionsService.accessibilityGranted)
+        #expect(!dependencies.permissionsService.allPermissionsGranted)
+    }
+
+    private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy()) -> AppDependencies {
+        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logDirectory.url.appendingPathComponent("Sottovoce.log")))
     }
 }

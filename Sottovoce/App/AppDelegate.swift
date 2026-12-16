@@ -6,9 +6,8 @@ import Combine
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
-    private var appState: AppState { AppState.shared }
+    private var dependencies: AppDependencies!
     private let hotkeyManager = HotkeyManager.shared
-    private let diagnostics = DiagnosticLog.app
     private var cancellables = Set<AnyCancellable>()
     private var overlayController: OverlayController?
     private var hotkeyGestures: HotkeyGestureController?
@@ -21,6 +20,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        dependencies = AppDependencies(defaults: .standard, environment: ProcessEnvironment(), log: .app)
         NSApp.setActivationPolicy(.accessory)
         
         setupMenuBar()
@@ -28,10 +28,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupStateObserver()
         
         overlayController = OverlayController(
-            session: appState.session,
-            commands: appState.coordinator,
-            levels: appState.audioService.levelStream,
-            preferences: appState.preferences
+            session: dependencies.session,
+            commands: dependencies.coordinator,
+            levels: dependencies.audioService.levelStream,
+            preferences: dependencies.preferences
         )
         overlayController?.start()
         
@@ -58,27 +58,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController = NSHostingController(
             rootView: MenuBarView(
                 permissions: permissionActions,
+                permissionStatus: dependencies.permissionsService,
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
-            .environmentObject(appState)
-            .environmentObject(appState.session)
-            .environmentObject(appState.preferences)
-            .environmentObject(appState.modelController)
+            .environmentObject(dependencies.session)
+            .environmentObject(dependencies.preferences)
+            .environmentObject(dependencies.modelController)
         )
         
         print("[AppDelegate] Menu bar setup complete")
     }
     
     private func setupStateObserver() {
-        appState.session.$state
+        dependencies.session.$state
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
                 self?.updateStatusIcon()
             }
             .store(in: &cancellables)
         
-        appState.modelController.$isModelLoaded
+        dependencies.modelController.$isModelLoaded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.updateStatusIcon()
@@ -90,13 +90,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateStatusIcon() {
         let tint: NSColor?
         
-        switch appState.session.state {
+        switch dependencies.session.state {
         case .recording:
             tint = .systemRed
         case .transcribing:
             tint = .systemBlue
         case .idle:
-            tint = appState.modelController.isModelLoaded ? nil : .systemYellow
+            tint = dependencies.modelController.isModelLoaded ? nil : .systemYellow
         case .error:
             tint = .systemOrange
         }
@@ -115,17 +115,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
-    private lazy var permissionActions = PermissionActions(permissions: appState.permissionsService)
+    private lazy var permissionActions = PermissionActions(permissions: dependencies.permissionsService)
     
     private lazy var shortcutController = ShortcutController(hotkeys: hotkeyManager)
 
     private lazy var settingsWindowController = SettingsWindowController(
-        makeWindow: { [appState, permissionActions, shortcutController] in
+        makeWindow: { [dependencies, permissionActions, shortcutController] in
             SettingsWindowController.makeStandardWindow(
-                content: SettingsView(permissions: permissionActions, shortcuts: shortcutController)
-                    .environmentObject(appState)
-                    .environmentObject(appState.preferences)
-                    .environmentObject(appState.modelController)
+                content: SettingsView(
+                    permissions: permissionActions,
+                    permissionStatus: dependencies.permissionsService,
+                    shortcuts: shortcutController
+                )
+                .environmentObject(dependencies.session)
+                .environmentObject(dependencies.preferences)
+                .environmentObject(dependencies.modelController)
             )
         },
         activateApp: { NSApp.activate(ignoringOtherApps: true) }
@@ -140,7 +144,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupGlobalShortcut() {
         hotkeyManager.loadSavedHotkey()
         
-        let gestures = HotkeyGestureController(session: appState.session, commands: appState.coordinator)
+        let gestures = HotkeyGestureController(session: dependencies.session, commands: dependencies.coordinator)
         gestures.start()
         hotkeyGestures = gestures
         
@@ -169,12 +173,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     private func initializeServices() async {
-        diagnostics.report("[AppDelegate] initializeServices() called")
+        dependencies.log.report("[AppDelegate] initializeServices() called")
         
-        await appState.permissionsService.checkAllPermissions()
-        diagnostics.report("[AppDelegate] Permissions checked - Mic: \(appState.permissionsService.microphoneGranted), Accessibility: \(appState.permissionsService.accessibilityGranted)")
+        await dependencies.permissionsService.checkAllPermissions()
+        dependencies.log.report("[AppDelegate] Permissions checked - Mic: \(dependencies.permissionsService.microphoneGranted), Accessibility: \(dependencies.permissionsService.accessibilityGranted)")
         
-        await appState.modelController.loadAtLaunch(microphoneGranted: appState.permissionsService.microphoneGranted)
+        await dependencies.modelController.loadAtLaunch(microphoneGranted: dependencies.permissionsService.microphoneGranted)
     }
     
     func applicationWillTerminate(_ notification: Notification) {

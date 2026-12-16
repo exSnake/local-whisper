@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct PermissionsSettingsView: View {
-    @EnvironmentObject var appState: AppState
+    /// Observed so the rows redraw with every dictation change.
+    @EnvironmentObject var session: DictationSession
     let permissions: PermissionActions
+    /// Read on each redraw for the permission rows.
+    let permissionStatus: PermissionsService
     
     var body: some View {
         ScrollView {
@@ -22,7 +25,7 @@ struct PermissionsSettingsView: View {
                         iconColor: .red,
                         title: "Microphone",
                         description: "Required to capture your voice for transcription",
-                        isGranted: appState.permissionsService.microphoneGranted,
+                        isGranted: permissionStatus.microphoneGranted,
                         action: permissions.grantMicrophone
                     )
                     
@@ -34,7 +37,7 @@ struct PermissionsSettingsView: View {
                         iconColor: .blue,
                         title: "Accessibility",
                         description: "Required for global shortcuts and auto-paste",
-                        isGranted: appState.permissionsService.accessibilityGranted,
+                        isGranted: permissionStatus.accessibilityGranted,
                         action: permissions.grantAccessibility
                     )
                 }

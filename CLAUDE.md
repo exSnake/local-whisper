@@ -27,7 +27,7 @@ open Package.swift
 
 `docs/architecture.md` describes the structure in full. In short:
 
-1. **AppState** (`App/AppState.swift`): builds the services and the `DictationSession` once
+1. **AppDependencies** (`App/AppDependencies.swift`): builds the services and the `DictationSession` once, after the legacy settings migration; `AppDelegate` owns it
    - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `errorMessage`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
@@ -43,7 +43,7 @@ open Package.swift
 ### Key Patterns
 
 - **Actor isolation**: services and engines are Swift actors
-- **@MainActor**: AppState, DictationSession, Preferences, controllers, coordinators and views
+- **@MainActor**: AppDependencies, DictationSession, Preferences, controllers, coordinators and views
 - **Dependency injection**: views receive commands and environment objects from AppDelegate; system calls are injected where tests need to replace them
 
 ## Key Files
@@ -62,7 +62,7 @@ open Package.swift
 ### Adding a new setting
 1. Add a published property to `Preferences`, read in `init(defaults:)` and stored in `didSet`
 2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`
-3. Read it where it is used through `AppState.preferences`
+3. Read it where it is used through `AppDependencies.preferences`; for dictation, add a reader to `DictationSettings`
 
 ### Changing the default shortcut
 Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.

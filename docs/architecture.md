@@ -9,7 +9,7 @@ Sottovoce/
 ├── App/                 # Launch, composition and app-level controllers
 │   ├── SottovoceApp.swift              # SwiftUI entry point, empty MenuBarExtra scene
 │   ├── AppDelegate.swift               # Status item, popover, launch sequence, hotkey wiring
-│   ├── AppState.swift                  # The dictation session and the services, created once
+│   ├── AppDependencies.swift           # The object graph, built once at launch
 │   ├── DictationSession.swift          # Published dictation state, error detail and last result
 │   ├── Preferences.swift               # User settings read from and written to UserDefaults
 │   ├── ProxyEnvironment.swift          # Proxy settings as environment variables
@@ -24,6 +24,7 @@ Sottovoce/
 ├── Coordinators/        # Workflow orchestration
 │   ├── HotkeyGesture.swift             # Pure hold, tap and latch state machine
 │   ├── DictationCommands.swift         # Start, toggle, stop and cancel, as the gesture and the pill see them
+│   ├── DictationSettings.swift         # Live readers of the settings dictation uses
 │   ├── HotkeyGestureController.swift   # Feeds hotkey events and deadlines to the gesture
 │   └── TranscriptionCoordinator.swift  # Record, mute, transcribe, deliver, cancel
 ├── Models/              # Values
@@ -64,18 +65,17 @@ Sottovoce/
 
 ## Composition
 
-`AppState.shared` builds the object graph once, on first access. `AppDelegate` runs `LegacySettingsMigration` in `applicationWillFinishLaunching`, before anything reads a setting, and touches `AppState` from `applicationDidFinishLaunching` on.
-
-`AppState` owns:
+`AppDelegate` runs `LegacySettingsMigration` in `applicationWillFinishLaunching`, before anything reads a setting, and creates the one `AppDependencies` at the start of `applicationDidFinishLaunching`. `AppDependencies` builds the object graph and holds:
 
 - `preferences` (`Preferences`): every user setting as a published property. Creating it writes nothing; each change is stored at once. `selectedModel` falls back to the default when the saved id is no longer offered, and the saved id is left as it was.
 - `modelController` (`ModelController`), described below.
-- `permissionsService`, `audioService`, `transcriptionEngine`, `textInjectionService`, `audioMuteService` and the `coordinator`.
-- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage` and `lastTranscription`. `AppState` republishes each of its changes, so views observing `AppState` for the permissions redraw with it.
+- `permissionsService`, `audioService` and the `coordinator`. The engine goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
+- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage` and `lastTranscription`.
+- `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ModelController` and `AppDelegate`.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `ShortcutController` and the Settings and Quit commands to the views that use them.
+Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `ShortcutController` and the Settings and Quit commands to the views that use them. The permission rows read `PermissionsService` on each redraw and redraw with the views observing `DictationSession`.
 
 ## Transcription engine
 
@@ -103,7 +103,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 `HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline, carries out the actions through `DictationCommands` and follows `DictationSession.state` to keep the gesture in step with recordings started elsewhere.
 
-`TranscriptionCoordinator` implements `DictationCommands`. It checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. It is the only writer of `DictationSession`: it publishes `state` before clearing `errorMessage`, sets `errorMessage` before an error `state`, and returns an error state to idle after 3 seconds while the detail stays. The session counter, the request made while a start is running, the transcription task and the error reset stay inside the coordinator. `OverlayController` receives the session, the same commands for pill clicks, the microphone levels from `AudioCaptureService.levelStream` and the preferences.
+`TranscriptionCoordinator` implements `DictationCommands`. It is created with the session, `DictationSettings` (readers for language, vocabulary, mute and delivery mode), a permission query, the engine, capture, mute and delivery services, and the sleep that times the error reset. It checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. It is the only writer of `DictationSession`: it publishes `state` before clearing `errorMessage`, sets `errorMessage` before an error `state`, and returns an error state to idle after 3 seconds while the detail stays. The session counter, the request made while a start is running, the transcription task and the error reset stay inside the coordinator. `OverlayController` receives the session, the same commands for pill clicks, the microphone levels from `AudioCaptureService.levelStream` and the preferences.
 
 ## Settings, permissions and logs
 
@@ -115,7 +115,7 @@ The model catalog and its default live in `WhisperModelOption`, which `ModelCont
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows or WhisperKit model loading. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would.
 
 ## Dependencies
 
@@ -146,7 +146,7 @@ open Package.swift
 
 1. Add a published property to `Preferences`, read it in `init(defaults:)` and store it in `didSet`.
 2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`.
-3. Read it where it is used through `AppState.preferences`.
+3. Read it where it is used through `AppDependencies.preferences`; for dictation, add a reader to `DictationSettings`.
 
 ### Changing the Default Shortcut
 
