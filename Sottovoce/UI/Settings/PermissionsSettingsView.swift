@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct PermissionsSettingsView: View {
-    /// Observed so the rows redraw with every dictation change.
+    // Unread: their publications redraw the rows, which read the permission state on each redraw.
     @EnvironmentObject var session: DictationSession
+    @EnvironmentObject var preferences: Preferences
+    @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
     /// Read on each redraw for the permission rows.
     let permissionStatus: PermissionsService
