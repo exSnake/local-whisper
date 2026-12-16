@@ -7,6 +7,10 @@ extension HotkeyMatcher {
         case keyModifiersReleased
         case globePressed
         case globeReleased
+        /// One of the shortcut's modifiers was released while Fn was still down.
+        case globeModifiersReleased
+        /// Another modifier was pressed while the Globe shortcut was held.
+        case globeCancelledByModifier
         case chordPressed
         case chordReleased
         case chordCancelledByKey
@@ -16,9 +20,9 @@ extension HotkeyMatcher {
             switch self {
             case .keyPressed, .globePressed, .chordPressed:
                 return .down
-            case .keyReleased, .keyModifiersReleased, .globeReleased, .chordReleased:
+            case .keyReleased, .keyModifiersReleased, .globeReleased, .globeModifiersReleased, .chordReleased:
                 return .up
-            case .chordCancelledByKey, .chordCancelledByModifier:
+            case .globeCancelledByModifier, .chordCancelledByKey, .chordCancelledByModifier:
                 return .cancel
             }
         }
