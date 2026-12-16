@@ -30,7 +30,7 @@ struct ModelSettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(models.isModelLoaded ? "Model Ready" : "Loading Model...")
                             .font(.headline)
-                        Text(preferences.selectedModel)
+                        Text(models.loadedModelID ?? preferences.selectedModel)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -55,6 +55,7 @@ struct ModelSettingsView: View {
                             ModelCard(
                                 model: model,
                                 isSelected: preferences.selectedModel == model.id,
+                                isLoaded: models.isModelLoaded && models.loadedModelID == model.id,
                                 isLoading: isReloading && preferences.selectedModel == model.id
                             ) {
                                 selectModel(model.id)
@@ -83,7 +84,7 @@ struct ModelSettingsView: View {
                     .frame(width: 200)
                     .disabled(!acceptsLanguageChoice)
                     
-                    if !acceptsLanguageChoice, let model = models.selectedOption {
+                    if !acceptsLanguageChoice, let model = models.currentOption {
                         Text("\(model.name) detects the language of each recording.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -139,7 +140,7 @@ struct ModelSettingsView: View {
     }
     
     private var acceptsLanguageChoice: Bool {
-        models.selectedOption?.acceptsLanguageChoice ?? true
+        models.currentOption?.acceptsLanguageChoice ?? true
     }
     
     private func selectModel(_ modelId: String) {

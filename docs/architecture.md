@@ -89,11 +89,12 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Model loading
 
-`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded` and `loadProgress`.
+`ModelController` is the only caller that loads or unloads the engine's model. It publishes `isModelLoaded`, `loadedModelID` and `loadProgress`.
 
 - `loadAtLaunch(microphoneGranted:)` is called by `AppDelegate` after the permission check, and loads nothing without the microphone.
 - `select(_:)` is called by the Model tab. When the model is already selected and loaded it does nothing; otherwise it saves the choice, unloads, publishes the model as unloaded and loads the new one. A model of the other engine goes through the same steps.
-- `selectedOption` is the catalog entry of the selected model, which the Model tab reads to disable the language picker.
+- `loadedModelID` is the id of the model in memory, published with `isModelLoaded` after every load. It differs from the saved selection after a fallback or when a selection arrives during another load; the selection stays saved.
+- `currentOption` is the catalog entry of the model in memory when one is ready, and of the selected model otherwise. The Model tab reads it to enable the language picker, and marks the card of the model in memory with the checkmark.
 
 ## Dictation
 
