@@ -29,20 +29,35 @@ struct PopoverSnapshotTests {
         ("popover-load-failed", .fixture(model: ModelOption.option(ModelOption.parakeetUltraID), isModelLoaded: false, modelNotice: .failed(ModelLoadFailure(modelName: "Parakeet Ultra", fallbackName: "Whisper Large v3 Turbo")))),
     ]
 
+    /// One update row state per line: the file name and the controls the updater offers.
+    nonisolated static let updateCases: [(String, UpdateControls)] = [
+        ("popover-updates", UpdateControls(canCheck: true, checksAutomatically: true)),
+        ("popover-updates-checking", UpdateControls(canCheck: false, checksAutomatically: true)),
+    ]
+
     @Test(arguments: cases.map(\.0))
     func popover(_ name: String) throws {
         let status = Self.cases.first { $0.0 == name }!.1
-        try SnapshotRenderer.write(
-            PopoverContent(
-                status: status,
-                keycaps: [.label("⌥"), .label("⌘")],
-                indicator: Self.recordingIndicator(),
-                permissions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {}),
-                copyToClipboard: { _ in .copied },
-                openSettings: {},
-                quit: {}
-            ),
-            name: name
+        try SnapshotRenderer.write(Self.content(status: status, updates: nil), name: name)
+    }
+
+    @Test(arguments: updateCases.map(\.0))
+    func popoverWithUpdater(_ name: String) throws {
+        let updates = Self.updateCases.first { $0.0 == name }!.1
+        try SnapshotRenderer.write(Self.content(status: .fixture(lastTranscription: Self.text), updates: updates), name: name)
+    }
+
+    private static func content(status: MenuBarStatus, updates: UpdateControls?) -> PopoverContent {
+        PopoverContent(
+            status: status,
+            keycaps: [.label("⌥"), .label("⌘")],
+            indicator: recordingIndicator(),
+            permissions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {}),
+            updates: updates,
+            copyToClipboard: { _ in .copied },
+            checkForUpdates: {},
+            openSettings: {},
+            quit: {}
         )
     }
 

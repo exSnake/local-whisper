@@ -1,10 +1,22 @@
 name: Release
 
 # A release DMG comes from one of two flows, never both: a Mac runs scripts/release.sh
-# and uploads the DMG with gh release create, or this workflow notarizes and publishes.
-# The workflow publishes only when every signing secret is set and the release for the
-# tag holds no DMG yet; otherwise it builds ad hoc as a check and keeps the DMG as a
-# workflow artifact. It never replaces or deletes an existing release asset.
+# and uploads the DMG and appcast.xml with gh release create, or this workflow notarizes
+# and publishes both.
+# The DMG and appcast.xml of a release are one pair from one build, since the appcast's
+# EdDSA signature covers that DMG's bytes. scripts/release_gate.sh decides per tag, reading
+# the published release or, without one, the draft with that tag, which publishing would
+# finalize:
+#   a signing secret missing   build ad hoc, keep the DMG as a workflow artifact
+#   release holds neither file publish both from this build
+#   release holds both         build ad hoc as a check, leave the release as it is; a draft
+#                              stays a draft to publish by hand
+#   release holds one of them  fail, naming it: delete it, or upload the missing file
+#                              from the same build by hand
+#   several drafts for the tag fail
+#   either lookup fails        fail
+# Before publishing, the workflow checks that dist/ holds both files and that the appcast
+# offers that DMG, which is not empty, with its length. It never replaces or deletes an existing release asset.
 #
 # Secrets read when present:
 #   DEVELOPER_ID_P12_BASE64     Developer ID Application certificate and key, .p12, base64
@@ -12,6 +24,8 @@ name: Release
 #   ASC_API_KEY_P8_BASE64       App Store Connect API key, .p8, base64
 #   ASC_API_KEY_ID              its key id
 #   ASC_API_ISSUER_ID           its issuer id
+#   SPARKLE_PRIVATE_KEY         EdDSA private key of the update feed, as Sparkle's
+#                               generate_keys exports it; signs the DMG in appcast.xml
 
 on:
   push:
@@ -56,22 +70,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           DMG: ${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
-          P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
-          API_KEY: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
-          API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-        run: |
-          ASSETS="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)"
-          if ! { [ -n "$P12" ] && [ -n "$P12_PASSWORD" ] && [ -n "$API_KEY" ] && [ -n "$API_KEY_ID" ] && [ -n "$API_ISSUER_ID" ]; }; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signing secrets not set: building ad hoc, no release asset."
-          elif grep -Fqx "$DMG" <<< "$ASSETS"; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release $TAG already has $DMG: building ad hoc, the release stays as it is."
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
+          SIGNING_SECRETS_SET: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' && secrets.DEVELOPER_ID_P12_PASSWORD != '' && secrets.ASC_API_KEY_P8_BASE64 != '' && secrets.ASC_API_KEY_ID != '' && secrets.ASC_API_ISSUER_ID != '' && secrets.SPARKLE_PRIVATE_KEY != '' }}
+        run: ./scripts/release_gate.sh decide
 
       - name: Import signing certificate and notary key
         if: steps.signing.outputs.enabled == 'true'
@@ -123,13 +123,22 @@ jobs:
       - name: Build release
         env:
           VERSION: ${{ steps.version.outputs.VERSION }}
+          SPARKLE_PRIVATE_KEY: ${{ steps.signing.outputs.enabled == 'true' && secrets.SPARKLE_PRIVATE_KEY || '' }}
         run: ./scripts/release.sh "$VERSION"
+
+      - name: Check the update pair
+        if: steps.signing.outputs.enabled == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+        run: ./scripts/release_gate.sh check-dist "dist/$APP_NAME-$VERSION.dmg" dist/appcast.xml
 
       - name: Create GitHub Release
         if: steps.signing.outputs.enabled == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
+          files: |
+            dist/${{ env.APP_NAME }}-${{ steps.version.outputs.VERSION }}.dmg
+            dist/appcast.xml
           overwrite_files: false
           generate_release_notes: true
           draft: false

@@ -26,6 +26,22 @@ struct AppDependenciesTests {
         #expect(dependencies.accessibilityPermissionName == name)
     }
 
+    @Test func withoutAnUpdaterTheGraphOffersNoUpdateControls() {
+        let dependencies = makeDependencies(IsolatedDefaults())
+
+        #expect(dependencies.updates.controls == nil)
+    }
+
+    @Test func theGivenUpdaterBacksTheUpdateControls() {
+        let updater = FakeSoftwareUpdater(canCheckForUpdates: true, automaticallyChecksForUpdates: false)
+        let dependencies = makeDependencies(IsolatedDefaults(), updater: updater)
+
+        dependencies.updates.checkNow()
+
+        #expect(dependencies.updates.controls == UpdateControls(canCheck: true, checksAutomatically: false))
+        #expect(updater.checks == 1)
+    }
+
     @Test func constructionWritesNothing() {
         let store = IsolatedDefaults()
         _ = makeDependencies(store)
@@ -186,7 +202,18 @@ struct AppDependenciesTests {
         logDirectory.url.appendingPathComponent("Sottovoce.log")
     }
 
-    private func makeDependencies(_ store: IsolatedDefaults, environment: EnvironmentSpy = EnvironmentSpy(), systemMajorVersion: Int = 26) -> AppDependencies {
-        AppDependencies(defaults: store.defaults, environment: environment, log: DiagnosticLog(fileURL: logFile, console: console.write), systemMajorVersion: systemMajorVersion)
+    private func makeDependencies(
+        _ store: IsolatedDefaults,
+        environment: EnvironmentSpy = EnvironmentSpy(),
+        systemMajorVersion: Int = 26,
+        updater: (any SoftwareUpdater)? = nil
+    ) -> AppDependencies {
+        AppDependencies(
+            defaults: store.defaults,
+            environment: environment,
+            log: DiagnosticLog(fileURL: logFile, console: console.write),
+            systemMajorVersion: systemMajorVersion,
+            updater: updater
+        )
     }
 }

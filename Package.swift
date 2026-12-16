@@ -14,6 +14,8 @@ let package = Package(
         .package(url: "https://github.com/argmaxinc/argmax-oss-swift", from: "1.1.1"),
         // FluidAudio (Parakeet models on CoreML)
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.18.7"),
+        // Sparkle (in-place updates from the appcast on GitHub Releases)
+        .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.11.0"),
     ],
     targets: [
         .executableTarget(
@@ -21,11 +23,16 @@ let package = Package(
             dependencies: [
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
                 .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "Sparkle", package: "Sparkle"),
             ],
             path: "Sottovoce",
             exclude: ["Sottovoce.entitlements"],
             resources: [
                 .copy("Resources/AppIcon.icns")
+            ],
+            linkerSettings: [
+                // scripts/release.sh embeds Sparkle.framework in Contents/Frameworks.
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])
             ]
         ),
         .testTarget(

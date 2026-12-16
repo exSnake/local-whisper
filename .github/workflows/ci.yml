@@ -48,3 +48,6 @@ jobs:
 
       - name: Test
         run: swift test
+
+      - name: Test the release gate
+        run: ./scripts/test_release_gate.sh
