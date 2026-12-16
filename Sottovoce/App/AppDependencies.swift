@@ -32,7 +32,7 @@ final class AppDependencies {
         let permissionsService = PermissionsService()
         let transcriptionEngine = WhisperEngine(appendToLog: log.append)
         self.permissionsService = permissionsService
-        self.audioService = AudioCaptureService()
+        self.audioService = AudioCaptureService(input: MicrophoneInput(), now: { .now })
         self.modelController = ModelController(
             engine: transcriptionEngine,
             preferences: preferences,
