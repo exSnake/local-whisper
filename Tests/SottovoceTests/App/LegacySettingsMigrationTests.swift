@@ -80,7 +80,7 @@ struct LegacySettingsMigrationTests {
 
     @Test func marksAsDoneEvenWithNoPreviousSettings() {
         let current = IsolatedDefaults()
-        LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: ["sottovoce-tests.missing.\(UUID().uuidString)"])
+        LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [current.name + "-missing"])
         #expect(current.defaults.bool(forKey: "legacySettingsMigrated"))
     }
 
