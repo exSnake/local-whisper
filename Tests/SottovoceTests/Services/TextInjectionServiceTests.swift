@@ -10,8 +10,11 @@ final class TextInjectionServiceTests {
 
     init() {
         let posted = self.posted
-        pasteboard = NSPasteboard(name: pasteboardName)
-        service = TextInjectionService(pasteboard: NSPasteboard(name: pasteboardName), postEvent: { posted.record($0) })
+        let name = pasteboardName
+        pasteboard = NSPasteboard(name: name)
+        service = TextInjectionService(pasteboard: NSPasteboard(name: name), postEvent: { event in
+            posted.record(event, clipboard: NSPasteboard(name: name).string(forType: .string))
+        })
     }
 
     deinit {
@@ -23,6 +26,9 @@ final class TextInjectionServiceTests {
     }
 
     @Test func pasteModeCopiesTheTextThenSendsCommandV() async throws {
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+
         try await service.injectText("Ciao, mondo è bello", useSimulateKeypresses: false)
 
         #expect(pasteboard.string(forType: .string) == "Ciao, mondo è bello")
@@ -30,6 +36,7 @@ final class TextInjectionServiceTests {
             .init(keyCode: 9, isDown: true, shift: false, command: true, tag: TextInjectionService.syntheticEventTag),
             .init(keyCode: 9, isDown: false, shift: false, command: true, tag: TextInjectionService.syntheticEventTag),
         ])
+        #expect(posted.clipboardAtEachKeyDown == ["Ciao, mondo è bello"])
     }
 
     @Test func keypressModeTypesEachCharacterWithShiftWhereNeeded() async throws {
@@ -74,5 +81,22 @@ final class TextInjectionServiceTests {
         pasteboard.setString("old", forType: .string)
         await service.copyToClipboard("new")
         #expect(pasteboard.string(forType: .string) == "new")
+    }
+
+    @Test func cancellingWhileTypingReleasesTheKeyDownAndStops() async {
+        let service = self.service
+        let box = TaskBox()
+        let held = Gate()
+        posted.whenKeyGoesDown { box.cancel() }
+        let task = Task {
+            await held.pass()
+            try await service.injectText("abc", useSimulateKeypresses: true)
+        }
+        box.hold(task)
+        await held.open()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(posted.all.map(\.keyCode) == [0, 0])
+        #expect(posted.all.map(\.isDown) == [true, false])
     }
 }

@@ -16,13 +16,38 @@ struct LegacySettingsMigrationTests {
         #expect(LegacySettingsMigration.legacyDomains(runsInBundle: false) == ["LocalWhisper", "com.localwhisper.app"])
     }
 
-    @Test func copiedKeys() {
-        #expect(LegacySettingsMigration.keys == [
-            "hotkeyKeyCode", "hotkeyModifiers", "selectedModel", "language", "customVocabulary",
-            "useClipboardFallback", "useSimulateKeypresses", "muteAudioWhileRecording", "showOverlayIndicator",
-            "overlayEdge", "overlayPosition", "overlayScreen",
-            "proxyEnabled", "proxyHost", "proxyPort", "proxyType",
-        ])
+    @Test func copiesEverySettingTheAppReads() {
+        let current = IsolatedDefaults()
+        let legacy = IsolatedDefaults()
+        let settings: [String: Any] = [
+            "hotkeyKeyCode": 96,
+            "hotkeyModifiers": 1_048_576,
+            "selectedModel": "openai_whisper-small_216MB",
+            "language": "it",
+            "customVocabulary": ["Sottovoce", "WhisperKit"],
+            "useClipboardFallback": false,
+            "useSimulateKeypresses": true,
+            "muteAudioWhileRecording": false,
+            "showOverlayIndicator": false,
+            "overlayEdge": "right",
+            "overlayPosition": 0.25,
+            "overlayScreen": "SCREEN-UUID",
+            "proxyEnabled": true,
+            "proxyHost": "proxy.test",
+            "proxyPort": "3128",
+            "proxyType": "SOCKS5",
+        ]
+        for (key, value) in settings {
+            legacy.defaults.set(value, forKey: key)
+        }
+        legacy.defaults.set("something", forKey: "unrelatedKey")
+
+        LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
+
+        var migrated = current.defaults.persistentDomain(forName: current.name) ?? [:]
+        #expect(migrated.removeValue(forKey: "legacySettingsMigrated") as? Bool == true)
+        #expect(NSDictionary(dictionary: migrated).isEqual(to: settings))
+        #expect(Set(LegacySettingsMigration.keys) == Set(settings.keys))
     }
 
     @Test func copiesEveryKnownSettingAndLeavesTheRest() {
@@ -70,6 +95,18 @@ struct LegacySettingsMigrationTests {
         let current = IsolatedDefaults()
         let legacy = IsolatedDefaults()
         current.defaults.set(true, forKey: "proxyEnabled")
+        legacy.defaults.set("it", forKey: "language")
+
+        LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
+
+        #expect(current.defaults.object(forKey: "language") == nil)
+        #expect(current.defaults.bool(forKey: "legacySettingsMigrated"))
+    }
+
+    @Test func settingSavedAsFalseStillCountsAsTheAppsOwn() {
+        let current = IsolatedDefaults()
+        let legacy = IsolatedDefaults()
+        current.defaults.set(false, forKey: "useClipboardFallback")
         legacy.defaults.set("it", forKey: "language")
 
         LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
