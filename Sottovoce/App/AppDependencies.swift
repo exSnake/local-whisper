@@ -22,16 +22,16 @@ final class AppDependencies {
     private let proxyEnvironment: ProxyEnvironment
     private var cancellables = Set<AnyCancellable>()
     
-    /// `defaults` holds the settings, `environment` receives the proxy variables and `log` records
-    /// load outcomes; the app passes the standard domain, the process environment and `DiagnosticLog.app`.
+    /// `defaults` holds the settings, `environment` receives the proxy variables and `log` receives the
+    /// diagnostics of the engines, the model controller and the proxy; the app passes the standard domain, the process environment and `DiagnosticLog.app`.
     init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog) {
         self.log = log
         self.preferences = Preferences(defaults: defaults)
-        self.proxyEnvironment = ProxyEnvironment(environment: environment)
+        self.proxyEnvironment = ProxyEnvironment(environment: environment, console: log.console)
         
         let permissionsService = PermissionsService()
         let transcriptionEngine = EngineSwitch(
-            engines: [.whisper: WhisperEngine(appendToLog: log.append), .parakeet: ParakeetEngine(appendToLog: log.append)],
+            engines: [.whisper: WhisperEngine(console: log.console, appendToLog: log.append), .parakeet: ParakeetEngine(appendToLog: log.append)],
             catalog: ModelOption.all
         )
         self.permissionsService = permissionsService

@@ -1,0 +1,31 @@
+import Testing
+@testable import Sottovoce
+
+struct WhisperEnginePrivacyTests {
+    private let secret = "SENTINEL-7f3a"
+    private let console = LineSink()
+    private let file = LineSink()
+    private let loader = FakeWhisperLoader()
+
+    @Test func dictationWithAPrivateTermWritesNeitherTheTermNorTheTranscript() async throws {
+        loader.model.segments = ["Call \(secret) tomorrow"]
+        let engine = WhisperEngine(
+            console: console.write,
+            appendToLog: file.write,
+            loadWhisperModel: { [loader] in try await loader.load($0) }
+        )
+        await engine.loadModel(id: "openai_whisper-small_216MB")
+
+        let text = try await engine.transcribe(TranscriptionRequest(
+            audio: AudioData(samples: Array(repeating: 0, count: 16_000)),
+            language: "en",
+            vocabulary: Vocabulary(terms: [secret])
+        ))
+
+        #expect(text.contains(secret))
+        #expect(loader.model.encodedTexts == [" \(secret)"])
+        #expect(!console.all.isEmpty)
+        #expect(!file.all.isEmpty)
+        #expect((console.all + file.all).allSatisfy { !$0.contains(secret) })
+    }
+}

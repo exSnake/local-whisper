@@ -34,13 +34,13 @@ struct WhisperEngineTests {
     }
 
     @Test func nothingIsLoadedAtFirst() async {
-        let service = WhisperEngine(appendToLog: { _ in })
+        let service = WhisperEngine(console: { _ in }, appendToLog: { _ in })
         #expect(await !service.isModelLoaded)
         #expect(await service.loadedModelID == nil)
     }
 
     @Test func transcribingWithoutAModelThrowsBeforeCheckingTheAudio() async {
-        let service = WhisperEngine(appendToLog: { _ in })
+        let service = WhisperEngine(console: { _ in }, appendToLog: { _ in })
         do {
             _ = try await service.transcribe(TranscriptionRequest(audio: AudioData(samples: []), language: "", vocabulary: Vocabulary()))
             Issue.record("transcribe returned without a model")

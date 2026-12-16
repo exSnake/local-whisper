@@ -8,7 +8,7 @@ struct WhisperLoadingTests {
     private let turbo = "openai_whisper-large-v3-v20240930_turbo_632MB"
 
     private func makeService() -> WhisperEngine {
-        WhisperEngine(appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0) })
+        WhisperEngine(console: { _ in }, appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0) })
     }
 
     private func progress(of service: WhisperEngine, count: Int) async -> [Double] {

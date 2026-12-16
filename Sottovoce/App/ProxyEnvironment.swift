@@ -1,9 +1,12 @@
 /// Exposes the user's proxy to network code through the conventional proxy environment variables.
 struct ProxyEnvironment {
     private let environment: any EnvironmentWriting
+    private let console: (String) -> Void
 
-    init(environment: any EnvironmentWriting) {
+    /// `console` receives one line naming the proxy type after each change.
+    init(environment: any EnvironmentWriting, console: @escaping (String) -> Void) {
         self.environment = environment
+        self.console = console
     }
 
     /// Sets the variables for `proxy` when it is enabled with a host and a port, and removes every
@@ -27,12 +30,12 @@ struct ProxyEnvironment {
                 environment.set("ALL_PROXY", to: proxyURL)
                 environment.set("all_proxy", to: proxyURL)
             }
-            print("[AppState] Proxy configured: \(proxy.type.rawValue) \(proxy.host):\(proxy.port)")
+            console("[ProxyEnvironment] Proxy configured: \(proxy.type.rawValue)")
         } else {
             for name in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
                 environment.unset(name)
             }
-            print("[AppState] Proxy disabled")
+            console("[ProxyEnvironment] Proxy disabled")
         }
     }
 }

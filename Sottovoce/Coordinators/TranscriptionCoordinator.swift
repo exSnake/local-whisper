@@ -237,7 +237,7 @@ final class TranscriptionCoordinator: DictationCommands {
                 return
             }
             
-            logger.info("Transcription result: \(text)")
+            logger.info("Transcription result: \(text.count) characters")
             dictation.lastTranscription = text
             
             if !text.isEmpty {
