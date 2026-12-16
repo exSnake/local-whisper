@@ -113,13 +113,18 @@ struct HotkeyMatcher {
         fnKeyHeld = false
     }
 
-    /// Follow `newShortcut` from now on. A hold in progress stays held.
-    mutating func rebind(to newShortcut: Shortcut) {
+    /// Follow `newShortcut` from now on. Returns `cancel` when a hotkey was held: the hold belongs
+    /// to the old shortcut, whose release no longer matches.
+    mutating func rebind(to newShortcut: Shortcut) -> Callback? {
         if newShortcut.usesGlobeKey != shortcut.usesGlobeKey {
             fnKeyWasPressed = false
         }
         shortcut = newShortcut
         modifierChordBlocked = false
+        hotkeyKeyHeld = false
+        guard isKeyDown else { return nil }
+        isKeyDown = false
+        return .cancel
     }
 
     private mutating func keyDown(_ event: HotkeyEvent, shortcutKey: UInt16) -> Outcome {

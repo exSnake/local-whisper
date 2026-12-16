@@ -23,7 +23,7 @@ final class HotkeyManager: ShortcutCaptureControl {
     var onKeyDown: (() -> Void)?
     var onKeyUp: (() -> Void)?
     /// Called instead of `onKeyUp` when a held modifier-only shortcut turns out to be
-    /// the start of another shortcut, or a held hotkey is interrupted by a shortcut capture.
+    /// the start of another shortcut, or a held hotkey is interrupted by a shortcut capture or a new shortcut.
     var onCancel: (() -> Void)?
 
     private var matcher = HotkeyMatcher(shortcut: .default)
@@ -209,7 +209,7 @@ final class HotkeyManager: ShortcutCaptureControl {
     }
 
     /// Update the hotkey. Pass a `nil` key code for a modifier-only shortcut; one with fewer
-    /// than two modifiers is rejected. A hotkey held at this moment stays held.
+    /// than two modifiers is rejected. A hotkey held at this moment is cancelled.
     func setHotkey(keyCode: UInt16?, modifiers: CGEventFlags) {
         let newShortcut = Shortcut(keyCode: keyCode, modifiers: modifiers)
         guard newShortcut.isValid else {
@@ -218,7 +218,9 @@ final class HotkeyManager: ShortcutCaptureControl {
         }
         let wasGlobeKey = shortcut.usesGlobeKey
 
-        matcher.rebind(to: newShortcut)
+        if let callback = matcher.rebind(to: newShortcut) {
+            dispatch(callback)
+        }
         store.save(newShortcut)
 
         if wasGlobeKey != newShortcut.usesGlobeKey {
