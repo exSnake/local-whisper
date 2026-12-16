@@ -60,6 +60,11 @@ Sottovoce/
 │   ├── AudioOutputDevices.swift        # Seam for the output device and mute calls
 │   ├── CoreAudioOutputDevices.swift    # CoreAudio implementation of the seam
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
+│   ├── DeliveryFailure.swift           # Why a transcription was kept back from the focused app
+│   ├── DeliveryDestination.swift       # Frontmost application and its focused element
+│   ├── DestinationProbe.swift          # Seam for reading the current destination
+│   ├── FocusedDestinationProbe.swift   # NSWorkspace and Accessibility implementation of the probe
+│   ├── CapturedDestination.swift       # The destination read at stop, compared before each delivery step
 │   ├── ClipboardWriter.swift           # Clears a pasteboard and writes a string to it
 │   ├── WritablePasteboard.swift        # The pasteboard calls the writer makes
 │   ├── KeyEventPoster.swift            # Tagged key-down and key-up pair with blocking pauses
@@ -142,7 +147,7 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 - `SettingsWindowController` shows the Settings window and reuses it while it is visible.
 - `ShortcutController` gives the Shortcuts tab the shortcut in use from `HotkeyManager`, its keycaps from `ShortcutFormatter`, `apply(_:)`, which the presets and the recorder both call, and the manager as the recorder's `ShortcutCaptureControl`. `HotkeyManager` rejects a modifier-only shortcut with fewer than two modifiers and keeps the current one.
-- `ShortcutRecordingSession` holds one recording: `start` puts the manager in capture mode and installs the local key monitor, `stop` removes the monitor and ends the capture, each once per recording, and no decision is reported after `stop`. It turns each event into a `ShortcutCapture.Input` and reports the `ShortcutCapture.Decision`: pass, beep, cancel or accept a shortcut. Modifier events always reach the rest of the app; key events are consumed.
+- `ShortcutRecordingSession` holds one recording: `start` puts the manager in capture mode and installs the local key monitor, `stop` removes the monitor and ends the capture, each once per recording, and no decision is reported after `stop`. It turns each event into a `ShortcutCapture.Input` and reports the `ShortcutCapture.Decision`: pass, beep, cancel or accept a shortcut. A key is accepted with at least one modifier, and F1 to F20 and the Globe key also alone. Modifier events always reach the rest of the app; key events are consumed.
 - `ShortcutRecorderNSView` draws the recorder and acts on the decisions. Leaving its window stops the recording, closing the window also cancels it, and `ShortcutRecorderField` tears it down when SwiftUI dismantles it, after which it starts no recording.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also writes them to its injected console, which the app prints to standard output. `WhisperEngine` and `ProxyEnvironment` write their console lines through it too.

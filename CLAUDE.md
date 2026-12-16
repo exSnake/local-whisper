@@ -28,14 +28,15 @@ open Package.swift
 `docs/architecture.md` describes the structure in full. In short:
 
 1. **AppDependencies** (`App/AppDependencies.swift`): builds the services, the one `HotkeyManager` and the `DictationSession` once, after the legacy settings migration; `AppDelegate` owns it
-   - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `errorMessage`, `lastTranscription`), written only by the coordinator
+   - `DictationSession` (`App/DictationSession.swift`): the published dictation state (`state`, `isStarting`, `errorMessage`, `deliveryFailure`, `lastTranscription`), written only by the coordinator
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
-3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress
+3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress; a model chosen during a load or a dictation waits in `pendingModelID`, and a load that leaves no model publishes `loadFailure`
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation, `ParakeetEngine` the FluidAudio one, and `EngineSwitch` routes each model to its engine
    - `AudioCaptureService`: 16 kHz mono recording and the level stream; composes an injected `AudioInput` (`MicrophoneInput` with `AudioConverter` in the app) and `LevelMeter` (`Models/`)
-   - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses; composes `ClipboardWriter`, `KeyEventPoster` and `USKeyMap` (`Models/`)
+   - `TextInjectionService`: clipboard paste with Command + V, or simulated keypresses that type any Unicode text; composes `ClipboardWriter`, `KeyEventPoster` and `USKeyMap` (`Models/`), and throws `DeliveryFailure` when the clipboard refuses or loses the text, or the destination read at stop changed
+   - `AudioMuteService`: mutes the default output while recording and unmutes that same device, also when the app quits
    - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
@@ -72,7 +73,7 @@ open Package.swift
 Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging transcription
-`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`.
+`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`. Dictated text, vocabulary terms and proxy addresses stay out of every diagnostic.
 
 ## Dependencies
 
@@ -93,4 +94,5 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shif
 | Hotkey not working | Check Accessibility permission in System Settings |
 | No audio captured | Check Microphone permission |
 | Text not injected | Check Accessibility access and try Simulate keypresses |
+| Text kept back with an error | Focus or the clipboard changed before delivery; copy the text from the menu |
 | Model load fails | Check network for first download, then cached locally |
