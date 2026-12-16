@@ -1,4 +1,5 @@
 import Testing
+import WhisperKit
 @testable import Sottovoce
 
 struct WhisperEnginePrivacyTests {
@@ -27,5 +28,15 @@ struct WhisperEnginePrivacyTests {
         #expect(!console.all.isEmpty)
         #expect(!file.all.isEmpty)
         #expect((console.all + file.all).allSatisfy { !$0.contains(secret) })
+    }
+
+    @Test func whisperKitLogsNothingWhileLoadingOrDecoding() {
+        let configuration = WhisperEngine.sdkConfiguration(modelFolder: "/models/small")
+        let options = WhisperEngine.decodingOptions(language: "en", promptTokens: [1, 2])
+
+        #expect(configuration.modelFolder == "/models/small")
+        #expect(!configuration.verbose)
+        #expect(configuration.logLevel == .none)
+        #expect(!options.verbose)
     }
 }
