@@ -9,6 +9,8 @@ import CoreGraphics
 /// extra modifier while it is held reports `cancel` and blocks it until every modifier is released.
 /// A Globe shortcut claims an Fn press under the same exact modifier rule, from the tap or the Fn/Globe
 /// key monitors; an Fn press refused for its modifiers keeps both from claiming until Fn is released.
+/// While it is held, another modifier pressed reports `cancel` and one of its modifiers released reports
+/// `up`; either keeps it from claiming until Fn is released. The tap consumes the release of an Fn press it claimed.
 /// While a shortcut is being captured nothing is consumed and nothing is reported.
 struct HotkeyMatcher {
     /// The shortcut followed. Assigning keeps every held state; `rebind(to:)` is the user's change.
@@ -26,8 +28,11 @@ struct HotkeyMatcher {
     private var fnKeyHeld = false
     /// Whether the Fn/Globe key monitors saw Fn pressed alone and not yet released.
     private var fnKeyWasPressed = false
-    /// Set when Fn was pressed with modifiers other than the Globe shortcut's, until Fn is released.
+    /// Set when Fn was pressed with modifiers other than the Globe shortcut's, or the modifiers changed
+    /// while it was held, until Fn is released.
     private var globePressRefused = false
+    /// Whether the tap claimed the last Fn press and its release is still due.
+    private var globePressClaimed = false
 
     init(shortcut: Shortcut) {
         self.shortcut = shortcut
@@ -82,6 +87,7 @@ struct HotkeyMatcher {
         guard !isCapturing else { return nil }
         isCapturing = true
         hotkeyKeyHeld = false
+        globePressClaimed = false
         modifierChordBlocked = false
         fnKeyHeld = false
         fnKeyWasPressed = false
@@ -97,6 +103,7 @@ struct HotkeyMatcher {
         guard isCapturing else { return }
         isCapturing = false
         hotkeyKeyHeld = false
+        globePressClaimed = false
         fnKeyHeld = false
         fnKeyWasPressed = false
         globePressRefused = false
@@ -107,6 +114,7 @@ struct HotkeyMatcher {
     /// Returns `up` when a hotkey was held.
     mutating func resetHeldState() -> Callback? {
         hotkeyKeyHeld = false
+        globePressClaimed = false
         modifierChordBlocked = false
         fnKeyHeld = false
         guard isKeyDown else { return nil }
@@ -118,6 +126,7 @@ struct HotkeyMatcher {
     mutating func stop() {
         isKeyDown = false
         hotkeyKeyHeld = false
+        globePressClaimed = false
         modifierChordBlocked = false
         fnKeyHeld = false
         globePressRefused = false
@@ -133,6 +142,7 @@ struct HotkeyMatcher {
         shortcut = newShortcut
         modifierChordBlocked = false
         hotkeyKeyHeld = false
+        globePressClaimed = false
         guard isKeyDown else { return nil }
         isKeyDown = false
         return .cancel
@@ -163,23 +173,40 @@ struct HotkeyMatcher {
 
     private mutating func modifiersChanged(_ event: HotkeyEvent) -> Outcome {
         if shortcut.usesGlobeKey {
-            let fnPressed = event.flags.contains(.maskSecondaryFn)
-            if !fnPressed {
-                globePressRefused = false
-            }
-            if fnPressed && !isKeyDown {
-                guard admitsGlobePress(withExactModifiers: hasRequiredModifiers(event.flags)) else { return .pass }
-                isKeyDown = true
-                return Outcome(consumed: true, transition: .globePressed)
-            }
-            if !fnPressed && isKeyDown {
-                isKeyDown = false
-                return Outcome(consumed: true, transition: .globeReleased)
-            }
+            return globeModifiersChanged(event)
         }
         guard isKeyDown && !hasRequiredModifiers(event.flags) else { return .pass }
         isKeyDown = false
         return Outcome(consumed: false, transition: .keyModifiersReleased)
+    }
+
+    private mutating func globeModifiersChanged(_ event: HotkeyEvent) -> Outcome {
+        let exactModifiers = hasRequiredModifiers(event.flags)
+        guard event.flags.contains(.maskSecondaryFn) else {
+            return globeFnReleased()
+        }
+        guard isKeyDown else {
+            guard admitsGlobePress(withExactModifiers: exactModifiers) else { return .pass }
+            isKeyDown = true
+            globePressClaimed = true
+            return Outcome(consumed: true, transition: .globePressed)
+        }
+        guard !exactModifiers else { return .pass }
+        isKeyDown = false
+        globePressRefused = true
+        let held = event.flags.intersection(Shortcut.chordModifiers)
+        let required = shortcut.modifiers.intersection(Shortcut.chordModifiers)
+        let transition: Transition = held.isSuperset(of: required) ? .globeCancelledByModifier : .globeModifiersReleased
+        return Outcome(consumed: false, transition: transition)
+    }
+
+    private mutating func globeFnReleased() -> Outcome {
+        globePressRefused = false
+        let releaseDue = globePressClaimed
+        globePressClaimed = false
+        guard isKeyDown else { return releaseDue ? .consume : .pass }
+        isKeyDown = false
+        return Outcome(consumed: true, transition: .globeReleased)
     }
 
     /// Whether a fresh Fn press counts as the Globe shortcut. A press with other modifiers is refused,

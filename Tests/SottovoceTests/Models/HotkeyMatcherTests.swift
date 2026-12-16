@@ -55,6 +55,26 @@ struct HotkeyMatcherTests {
         #expect(matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn)) == Outcome(consumed: true, transition: .globePressed))
     }
 
+    @Test func aModifierJoiningTheHeldGlobeCancelsItUntilFnIsReleased() {
+        var matcher = HotkeyMatcher(shortcut: globe)
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn)) == Outcome(consumed: true, transition: .globePressed))
+        #expect(matcher.handle(flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn])) == Outcome(consumed: false, transition: .globeCancelledByModifier))
+        #expect(matcher.handle(flagsChanged(kVK_Shift, .maskSecondaryFn)) == .pass)
+        #expect(matcher.handle(flagsChanged(kVK_Function, [])) == .consume)
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, .maskSecondaryFn)) == Outcome(consumed: true, transition: .globePressed))
+    }
+
+    @Test func aModifierLiftedFromTheHeldGlobeReleasesItUntilFnIsReleased() {
+        var matcher = HotkeyMatcher(shortcut: Shortcut(keyCode: UInt16(kVK_Function), modifiers: .maskControl))
+
+        #expect(matcher.handle(flagsChanged(kVK_Function, [.maskControl, .maskSecondaryFn])) == Outcome(consumed: true, transition: .globePressed))
+        #expect(matcher.handle(flagsChanged(kVK_Control, .maskSecondaryFn)) == Outcome(consumed: false, transition: .globeModifiersReleased))
+        #expect(matcher.handle(flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn])) == .pass)
+        #expect(matcher.handle(flagsChanged(kVK_Function, .maskControl)) == .consume)
+    }
+
     // MARK: Modifier-only shortcut
 
     @Test func chordTransitionsAreNeverConsumed() {
@@ -74,6 +94,7 @@ struct HotkeyMatcherTests {
         let callbacks: [(HotkeyMatcher.Transition, HotkeyMatcher.Callback)] = [
             (.keyPressed, .down), (.keyReleased, .up), (.keyModifiersReleased, .up),
             (.globePressed, .down), (.globeReleased, .up),
+            (.globeModifiersReleased, .up), (.globeCancelledByModifier, .cancel),
             (.chordPressed, .down), (.chordReleased, .up),
             (.chordCancelledByKey, .cancel), (.chordCancelledByModifier, .cancel),
         ]

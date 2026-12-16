@@ -18,7 +18,9 @@ struct HotkeyManagerEventTests {
 
     @Test(arguments: HotkeyScenarios.globeKey)
     func globeKey(_ scenario: HotkeyScenario) async {
-        await play(scenario)
+        var replay = await play(scenario)
+        let nothingLeft = replay.letTheTapWindowPass()
+        #expect(nothingLeft, "a recording is left latched or held")
     }
 
     @Test(arguments: HotkeyScenarios.capture)
@@ -62,23 +64,32 @@ struct HotkeyManagerEventTests {
         }
     }
 
+    /// Plays `scenario` and returns its callbacks replayed through a gesture.
     @MainActor
-    private func play(_ scenario: HotkeyScenario) async {
+    @discardableResult
+    private func play(_ scenario: HotkeyScenario) async -> GestureReplay {
         let store = IsolatedDefaults()
         ShortcutStore(defaults: store.defaults).save(scenario.shortcut)
         let held = HeldModifiers()
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults), modifierFlags: { held.flags })
         manager.loadSavedHotkey()
         let callbacks = HotkeyCallbacks(observing: manager)
+        var replay = GestureReplay()
 
         for (index, line) in scenario.lines.enumerated() {
+            if case .pause = line.step {
+                let nothingLeft = replay.letTheTapWindowPass()
+                #expect(nothingLeft, "step \(index + 1): a recording is left latched or held")
+            }
             let before = callbacks.received.count
             let consumed = apply(line.step, to: manager, held: held)
             let fired = Array(await callbacks.settled().dropFirst(before))
 
             #expect(consumed == line.consumed, "step \(index + 1): \(line.step)")
             #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            replay.play(fired)
         }
+        return replay
     }
 
     @MainActor
@@ -101,6 +112,8 @@ struct HotkeyManagerEventTests {
             manager.resetHeldState()
         case .setHotkey(let keyCode, let modifiers):
             manager.setHotkey(keyCode: keyCode.map(UInt16.init), modifiers: modifiers)
+        case .pause:
+            break
         }
         return false
     }
