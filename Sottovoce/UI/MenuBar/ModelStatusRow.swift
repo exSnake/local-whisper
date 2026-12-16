@@ -33,7 +33,7 @@ struct ModelStatusRow: View {
             }
             if let notice = row.notice {
                 StatusNotice(text: notice)
-                    .padding(.leading, PopoverMetrics.iconSize + 9)
+                    .padding(.leading, IconSquare.Size.popover.side + 9)
             }
         }
         .popoverCard()

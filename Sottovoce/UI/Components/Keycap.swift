@@ -5,6 +5,14 @@ enum Keycap: Hashable {
     /// A modifier glyph or a key name.
     case label(String)
 
+    /// The keycap as plain text: its label, or `Globe`.
+    var text: String {
+        switch self {
+        case .globe: return "Globe"
+        case .label(let name): return name
+        }
+    }
+
     /// The name read by VoiceOver.
     var spokenName: String {
         switch self {

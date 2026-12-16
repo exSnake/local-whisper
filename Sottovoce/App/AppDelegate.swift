@@ -22,16 +22,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         dependencies = AppDependencies(defaults: .standard, environment: ProcessEnvironment(), log: .app)
         NSApp.setActivationPolicy(.accessory)
         
+        let formatter = ShortcutFormatter()
         let overlayController = OverlayController(
             session: dependencies.session,
             commands: dependencies.coordinator,
             levels: dependencies.audioService.levelStream,
             preferences: dependencies.preferences,
-            shortcutLabel: { [hotkeyManager = dependencies.hotkeyManager] in hotkeyManager.shortcutString }
+            shortcutKeycaps: { [hotkeyManager = dependencies.hotkeyManager] in formatter.keycaps(of: hotkeyManager.shortcut) }
         )
         self.overlayController = overlayController
         
-        setupMenuBar(indicator: overlayController.model)
+        setupMenuBar(indicator: overlayController.model, formatter: formatter)
         setupGlobalShortcut()
         setupStateObserver()
         overlayController.start()
@@ -43,7 +44,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         print("[AppDelegate] App launched")
     }
     
-    private func setupMenuBar(indicator: OverlayModel) {
+    private func setupMenuBar(indicator: OverlayModel, formatter: ShortcutFormatter) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         
         if let button = statusItem.button {
@@ -52,7 +53,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             button.target = self
         }
         
-        let formatter = ShortcutFormatter()
         let content = NSHostingController(
             rootView: MenuBarView(
                 permissionStatus: dependencies.permissionsService,
@@ -120,7 +120,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 content: SettingsView(
                     permissions: permissionActions,
                     permissionStatus: dependencies.permissionsService,
-                    shortcuts: shortcutController
+                    shortcuts: shortcutController,
+                    version: AppVersion(info: Bundle.main.infoDictionary ?? [:])
                 )
                 .environmentObject(dependencies.session)
                 .environmentObject(dependencies.preferences)

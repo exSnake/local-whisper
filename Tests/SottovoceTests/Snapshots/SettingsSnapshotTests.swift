@@ -1,0 +1,100 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import Testing
+@testable import Sottovoce
+
+/// Renders every Settings pane and state at the default window size. Run with
+/// `SOTTOVOCE_SNAPSHOTS=<directory> swift test --filter Snapshot`.
+@MainActor
+@Suite(.enabled(if: SnapshotRenderer.isEnabled))
+struct SettingsSnapshotTests {
+    private static let turbo = ModelOption.all[0]
+    private static let parakeet = ModelOption.all[1]
+    private static let large = ModelOption.all[3]
+    private static let formatter = ShortcutFormatter(keyName: { _ in nil })
+
+    /// One Settings state per line: the file name, the pane, and the pane's content.
+    nonisolated static let cases: [(String, SettingsPane, @MainActor @Sendable () -> AnyView)] = [
+        ("settings-dictation", .dictation, { dictation(.default) }),
+        ("settings-dictation-globe", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])) }),
+        ("settings-dictation-modifiers", .dictation, { dictation(Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])) }),
+        ("settings-dictation-capturing", .dictation, { dictation(.default, isCapturing: true) }),
+        ("settings-model-whisper", .model, { model(selected: turbo, loaded: turbo) }),
+        ("settings-model-parakeet", .model, { model(selected: parakeet, loaded: parakeet, language: "it") }),
+        ("settings-model-loading", .model, { model(selected: large, loaded: nil, progress: 0.34) }),
+        ("settings-model-fallback", .model, { model(selected: large, loaded: turbo, message: "Could not load Whisper Large v3. Whisper Large v3 Turbo is in use.") }),
+        ("settings-model-none", .model, { model(selected: turbo, loaded: nil) }),
+        ("settings-vocabulary-empty", .vocabulary, { vocabulary([]) }),
+        ("settings-vocabulary", .vocabulary, { vocabulary(["Sottovoce", "WhisperKit", "Giulia Esposito", "xhub", "Grafana", "Kubernetes", "PostgreSQL"]) }),
+        ("settings-permissions", .permissions, { permissions(microphone: true, accessibility: true) }),
+        ("settings-permissions-microphone-missing", .permissions, { permissions(microphone: false, accessibility: true) }),
+        ("settings-permissions-accessibility-missing", .permissions, { permissions(microphone: true, accessibility: false) }),
+        ("settings-about", .about, { AnyView(AboutPane(logo: logo, version: AppVersion(info: ["CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "12"]))) }),
+    ]
+
+    @Test(arguments: cases.map(\.0))
+    func settings(_ name: String) throws {
+        let (_, pane, content) = Self.cases.first { $0.0 == name }!
+        try SnapshotRenderer.write(
+            SettingsLayout(selection: .constant(pane), detail: content())
+                .frame(width: SettingsMetrics.windowWidth, height: SettingsMetrics.windowHeight)
+                .environment(\.controlActiveState, .key),
+            name: name
+        )
+    }
+
+    private static func dictation(_ shortcut: Shortcut, isCapturing: Bool = false) -> AnyView {
+        AnyView(DictationPane(
+            state: DictationPaneState(shortcut: shortcut, keycaps: formatter.keycaps(of: shortcut), isCapturing: isCapturing),
+            isCapturing: .constant(isCapturing),
+            muteSpeakers: .constant(true),
+            showIndicator: .constant(true),
+            typeEachCharacter: .constant(false),
+            captureField: EmptyView(),
+            applyPreset: { _ in },
+            openKeyboardSettings: {}
+        ))
+    }
+
+    private static func model(
+        selected: ModelOption,
+        loaded: ModelOption?,
+        progress: Double = 0,
+        language: String = "en",
+        message: String? = nil
+    ) -> AnyView {
+        AnyView(ModelPane(
+            state: ModelListState(
+                catalog: ModelOption.all,
+                selectedID: selected.id,
+                loadedID: loaded?.id,
+                isModelLoaded: loaded != nil,
+                loadProgress: progress,
+                current: loaded ?? selected
+            ),
+            language: .constant(language),
+            statusMessage: message,
+            select: { _ in }
+        ))
+    }
+
+    private static func vocabulary(_ terms: [String]) -> AnyView {
+        AnyView(VocabularyPane(terms: terms, newWord: .constant(""), add: {}, remove: { _ in }))
+    }
+
+    private static func permissions(microphone: Bool, accessibility: Bool) -> AnyView {
+        AnyView(PermissionsPane(
+            microphoneGranted: microphone,
+            accessibilityGranted: accessibility,
+            actions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {})
+        ))
+    }
+
+    private static var logo: NSImage? {
+        let icon = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sottovoce/Resources/AppIcon.icns")
+        return NSImage(contentsOf: icon)
+    }
+}

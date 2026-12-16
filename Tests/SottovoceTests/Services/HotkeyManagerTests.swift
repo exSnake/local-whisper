@@ -129,9 +129,9 @@ struct HotkeyManagerTests {
         manager.setHotkey(keyCode: UInt16(kVK_F12), modifiers: [])
         #expect(manager.shortcutString == "F12")
         manager.setHotkey(keyCode: UInt16(kVK_Escape), modifiers: [.maskSecondaryFn, .maskCommand])
-        #expect(manager.shortcutString == "🌐⌘Esc")
+        #expect(manager.shortcutString == "Globe⌘Esc")
         manager.setHotkey(keyCode: UInt16(kVK_Space), modifiers: [.maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn])
-        #expect(manager.shortcutString == "🌐⌃⌥⇧⌘Space")
+        #expect(manager.shortcutString == "Globe⌃⌥⇧⌘Space")
     }
 
     @Test func namedKeysShowTheirNames() {
@@ -177,12 +177,12 @@ struct HotkeyManagerTests {
 
         #expect(manager.keyCode == UInt16(keyCode))
         #expect(manager.modifiers.isEmpty)
-        #expect(manager.shortcutString == "🌐")
+        #expect(manager.shortcutString == "Globe")
     }
 
     @Test func globeKeyIsShownAsAGlobe() {
         let manager = globeManager()
-        #expect(manager.shortcutString == "🌐")
+        #expect(manager.shortcutString == "Globe")
     }
 
     // MARK: Key shortcut events

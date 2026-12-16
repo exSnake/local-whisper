@@ -20,14 +20,14 @@ struct ShortcutControllerTests {
     @Test func startsWithTheManagersShortcut() {
         let controller = makeController()
         #expect(controller.shortcut == .default)
-        #expect(controller.keycaps == ["⌃", "⇧", "Space"])
+        #expect(controller.keycaps == [.label("⌃"), .label("⇧"), .label("Space")])
     }
 
     @Test func applyingAValidShortcutMakesItCurrentAndSavesIt() {
         let controller = makeController()
         controller.apply(optionSpace)
         #expect(controller.shortcut == optionSpace)
-        #expect(controller.keycaps == ["⌥", "Space"])
+        #expect(controller.keycaps == [.label("⌥"), .label("Space")])
         #expect(ShortcutStore(defaults: store.defaults).load(over: .default) == optionSpace)
     }
 
@@ -35,7 +35,7 @@ struct ShortcutControllerTests {
         let controller = makeController()
         controller.apply(optionCommand)
         #expect(controller.shortcut == optionCommand)
-        #expect(controller.keycaps == ["⌥", "⌘"])
+        #expect(controller.keycaps == [.label("⌥"), .label("⌘")])
         #expect(ShortcutStore(defaults: store.defaults).load(over: .default) == optionCommand)
     }
 

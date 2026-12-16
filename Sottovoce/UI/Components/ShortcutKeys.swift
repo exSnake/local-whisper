@@ -5,7 +5,7 @@ struct ShortcutKeys: View {
     let keycaps: [Keycap]
 
     var body: some View {
-        HStack(spacing: PopoverMetrics.keycapGap) {
+        HStack(spacing: KeycapMetrics.gap) {
             ForEach(Array(keycaps.enumerated()), id: \.offset) { _, keycap in
                 KeycapLabel(keycap: keycap)
             }

@@ -1,7 +1,7 @@
 import AppKit
 
 /// Records a shortcut through a `ShortcutRecordingSession`: a key with modifiers, or two or more
-/// modifiers pressed and released together without a key. A `nil` key code in `onShortcutRecorded`
+/// modifiers pressed and released together without a key. It draws nothing; `ShortcutRecorder` draws the field. A `nil` key code in `onShortcutRecorded`
 /// means modifier-only. Closing the window cancels the recording.
 ///
 /// Removing the view from its window ends the recording. Call `tearDown()` before releasing the
@@ -25,34 +25,6 @@ final class ShortcutRecorderNSView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
-    
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        
-        NSColor.controlBackgroundColor.setFill()
-        let path = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
-        path.fill()
-        
-        NSColor.systemBlue.setStroke()
-        path.lineWidth = 2
-        path.stroke()
-        
-        let text = "Type your shortcut..."
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
-            .foregroundColor: NSColor.secondaryLabelColor
-        ]
-        let size = text.size(withAttributes: attributes)
-        let point = NSPoint(
-            x: (bounds.width - size.width) / 2,
-            y: (bounds.height - size.height) / 2
-        )
-        text.draw(at: point, withAttributes: attributes)
-    }
-    
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: 180, height: 32)
-    }
     
     /// Starts recording, unless the view was torn down.
     func startMonitoring() {

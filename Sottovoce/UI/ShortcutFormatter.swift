@@ -1,8 +1,8 @@
 import Carbon.HIToolbox
 import CoreGraphics
 
-/// Turns a shortcut into the text shown to the user: modifier glyphs in the order
-/// 🌐 ⌃ ⌥ ⇧ ⌘, then the key name.
+/// Turns a shortcut into the keycaps shown to the user: the Globe key and the modifier glyphs in the
+/// order Globe ⌃ ⌥ ⇧ ⌘, then the key name.
 struct ShortcutFormatter {
     /// Gives the character a key types on the keyboard layout, or `nil` when it has none.
     typealias KeyNameLookup = (UInt16) -> String?
@@ -14,10 +14,9 @@ struct ShortcutFormatter {
         kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
     ]
 
-    private static let globeGlyph = "🌐"
-
-    private static let modifierGlyphs: [(flag: CGEventFlags, glyph: String)] = [
-        (.maskSecondaryFn, globeGlyph), (.maskControl, "⌃"), (.maskAlternate, "⌥"), (.maskShift, "⇧"), (.maskCommand, "⌘"),
+    private static let modifierKeycaps: [(flag: CGEventFlags, keycap: Keycap)] = [
+        (.maskSecondaryFn, .globe), (.maskControl, .label("⌃")), (.maskAlternate, .label("⌥")),
+        (.maskShift, .label("⇧")), (.maskCommand, .label("⌘")),
     ]
 
     private let keyName: KeyNameLookup
@@ -27,26 +26,21 @@ struct ShortcutFormatter {
         self.keyName = keyName
     }
 
-    /// The shortcut as one string, such as `⌃⇧Space`.
+    /// The shortcut as one line of text for logs, such as `⌃⇧Space`, with the Globe key as `Globe`.
     func string(for shortcut: Shortcut) -> String {
-        parts(of: shortcut).joined()
+        keycaps(of: shortcut).map(\.text).joined()
     }
 
-    /// One glyph per modifier, in display order, then the key name when there is a key.
-    func parts(of shortcut: Shortcut) -> [String] {
-        let glyphs = Self.modifierGlyphs.filter { shortcut.modifiers.contains($0.flag) }.map(\.glyph)
-        guard let keyCode = shortcut.keyCode else { return glyphs }
-        return glyphs + [name(of: keyCode)]
-    }
-
-    /// The keycaps of the shortcut in display order, with the Globe key as its own case.
+    /// One keycap per modifier, in display order, then the key when there is one.
     func keycaps(of shortcut: Shortcut) -> [Keycap] {
-        parts(of: shortcut).map { $0 == Self.globeGlyph ? .globe : .label($0) }
+        let modifiers = Self.modifierKeycaps.filter { shortcut.modifiers.contains($0.flag) }.map(\.keycap)
+        guard let keyCode = shortcut.keyCode else { return modifiers }
+        return modifiers + [keycap(of: keyCode)]
     }
 
-    private func name(of keyCode: UInt16) -> String {
-        if Shortcut.isGlobeKey(keyCode) { return Self.globeGlyph }
-        if let fixed = Self.namedKeys[Int(keyCode)] { return fixed }
-        return keyName(keyCode)?.uppercased() ?? "Key\(keyCode)"
+    private func keycap(of keyCode: UInt16) -> Keycap {
+        if Shortcut.isGlobeKey(keyCode) { return .globe }
+        if let fixed = Self.namedKeys[Int(keyCode)] { return .label(fixed) }
+        return .label(keyName(keyCode)?.uppercased() ?? "Key\(keyCode)")
     }
 }

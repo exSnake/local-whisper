@@ -32,17 +32,23 @@ final class SettingsWindowController {
         print("[AppDelegate] Settings window should be visible now")
     }
 
-    /// A centred, resizable Settings window hosting `content`, kept alive after it closes.
+    /// A centred, resizable Settings window hosting `content`, kept alive after it closes. The content
+    /// extends under the title bar and sets the window title.
     static func makeStandardWindow<Content: View>(content: Content) -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 800, height: 1200),
-            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            contentRect: NSRect(x: 0, y: 0, width: SettingsMetrics.windowWidth, height: SettingsMetrics.windowHeight),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = "Sottovoce Settings"
-        window.minSize = NSSize(width: 600, height: 500)
-        window.contentViewController = NSHostingController(rootView: content)
+        window.minSize = NSSize(width: SettingsMetrics.minWidth, height: SettingsMetrics.minHeight)
+        window.titlebarAppearsTransparent = true
+        window.toolbarStyle = .unified
+        let host = NSHostingController(rootView: content)
+        host.sceneBridgingOptions = [.title, .toolbars]
+        host.sizingOptions = []
+        window.contentViewController = host
+        window.setContentSize(NSSize(width: SettingsMetrics.windowWidth, height: SettingsMetrics.windowHeight))
         window.center()
         window.isReleasedWhenClosed = false
         return window

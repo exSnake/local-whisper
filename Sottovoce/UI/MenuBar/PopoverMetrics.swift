@@ -12,13 +12,6 @@ enum PopoverMetrics {
     static let statusSize: CGFloat = 11
     static let statusDotSize: CGFloat = 6
 
-    static let keycapHeight: CGFloat = 19
-    static let keycapMinWidth: CGFloat = 20
-    static let keycapPadding: CGFloat = 5
-    static let keycapRadius: CGFloat = 5
-    static let keycapFontSize: CGFloat = 11
-    static let keycapGap: CGFloat = 3
-
     static let stripHeight: CGFloat = 32
     static let stripLeadingPadding: CGFloat = 12
     static let stripTrailingPadding: CGFloat = 7
@@ -31,10 +24,6 @@ enum PopoverMetrics {
     static let cardHorizontalPadding: CGFloat = 9
     static let cardFillOpacity: Double = 0.45
     static let cardStroke: CGFloat = 0.5
-
-    static let iconSize: CGFloat = 24
-    static let iconRadius: CGFloat = 6
-    static let iconSymbolSize: CGFloat = 14
 
     static let menuRowHeight: CGFloat = 24
     static let menuRowPadding: CGFloat = 10

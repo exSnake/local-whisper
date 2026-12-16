@@ -111,7 +111,7 @@ struct OverlayPillView: View {
                     Image(systemName: "mic.fill")
                         .font(.system(size: 12))
                     if !isVertical {
-                        Text(model.shortcut)
+                        KeycapText(keycaps: model.shortcut)
                             .font(.system(size: 11))
                             .foregroundStyle(Color.white.opacity(0.72))
                             .lineLimit(1)

@@ -8,38 +8,38 @@ struct ShortcutFormatterTests {
 
     @Test func modifiersComeInMenuOrderBeforeTheKey() {
         let shortcut = Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskCommand, .maskShift, .maskAlternate, .maskControl, .maskSecondaryFn])
-        #expect(noLayout.string(for: shortcut) == "🌐⌃⌥⇧⌘Space")
-        #expect(noLayout.parts(of: shortcut) == ["🌐", "⌃", "⌥", "⇧", "⌘", "Space"])
+        #expect(noLayout.string(for: shortcut) == "Globe⌃⌥⇧⌘Space")
+        #expect(noLayout.keycaps(of: shortcut) == [.globe, .label("⌃"), .label("⌥"), .label("⇧"), .label("⌘"), .label("Space")])
     }
 
     @Test func modifierOnlyShortcutShowsOnlyItsModifiers() {
         let shortcut = Shortcut(keyCode: nil, modifiers: [.maskCommand, .maskAlternate])
         #expect(noLayout.string(for: shortcut) == "⌥⌘")
-        #expect(noLayout.parts(of: shortcut) == ["⌥", "⌘"])
+        #expect(noLayout.keycaps(of: shortcut) == [.label("⌥"), .label("⌘")])
     }
 
     @Test func everyPresetGivesOneKeycapPerModifierAndKey() {
         let presets: [(shortcut: Shortcut, parts: [String])] = [
-            (Shortcut(keyCode: UInt16(kVK_Function), modifiers: []), ["🌐"]),
+            (Shortcut(keyCode: UInt16(kVK_Function), modifiers: []), ["Globe"]),
             (Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift]), ["⌃", "⇧", "Space"]),
             (Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskAlternate]), ["⌥", "Space"]),
             (Shortcut(keyCode: UInt16(kVK_F5), modifiers: []), ["F5"]),
             (Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand]), ["⌥", "⌘"]),
         ]
         for preset in presets {
-            #expect(noLayout.parts(of: preset.shortcut) == preset.parts)
+            #expect(noLayout.keycaps(of: preset.shortcut).map(\.text) == preset.parts)
         }
     }
 
     @Test func globeKeyWithModifiersComesAfterThem() {
         let shortcut = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [.maskShift, .maskControl])
-        #expect(noLayout.parts(of: shortcut) == ["⌃", "⇧", "🌐"])
+        #expect(noLayout.keycaps(of: shortcut) == [.label("⌃"), .label("⇧"), .globe])
     }
 
     @Test func namedKeysIgnoreTheLayout() {
         let named: [(keyCode: Int, shown: String)] = [
             (kVK_Space, "Space"), (kVK_Return, "Return"), (kVK_Tab, "Tab"), (kVK_Escape, "Esc"),
-            (kVK_Function, "🌐"), (179, "🌐"),
+            (kVK_Function, "Globe"), (179, "Globe"),
             (kVK_F1, "F1"), (kVK_F2, "F2"), (kVK_F3, "F3"), (kVK_F4, "F4"),
             (kVK_F5, "F5"), (kVK_F6, "F6"), (kVK_F7, "F7"), (kVK_F8, "F8"),
             (kVK_F9, "F9"), (kVK_F10, "F10"), (kVK_F11, "F11"), (kVK_F12, "F12"),

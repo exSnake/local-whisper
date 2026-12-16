@@ -7,7 +7,7 @@ final class OverlayModel: ObservableObject {
     @Published var edge: OverlayEdge = .bottom
     @Published var state: TranscriptionState = .idle
     @Published var isHovering = false
-    @Published var shortcut = ""
+    @Published var shortcut: [Keycap] = []
     /// When the current recording started; nil when not recording.
     @Published var recordingStartedAt: Date?
     /// Recent microphone levels in 0...1, oldest first, one per level bar.

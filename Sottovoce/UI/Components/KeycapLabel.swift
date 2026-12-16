@@ -6,15 +6,15 @@ struct KeycapLabel: View {
 
     var body: some View {
         content
-            .font(.system(size: PopoverMetrics.keycapFontSize, weight: .medium))
-            .padding(.horizontal, PopoverMetrics.keycapPadding)
-            .frame(minWidth: PopoverMetrics.keycapMinWidth, minHeight: PopoverMetrics.keycapHeight, maxHeight: PopoverMetrics.keycapHeight)
+            .font(.system(size: KeycapMetrics.fontSize, weight: .medium))
+            .padding(.horizontal, KeycapMetrics.padding)
+            .frame(minWidth: KeycapMetrics.minWidth, minHeight: KeycapMetrics.height, maxHeight: KeycapMetrics.height)
             .background(
-                RoundedRectangle(cornerRadius: PopoverMetrics.keycapRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KeycapMetrics.radius, style: .continuous)
                     .fill(.quaternary.opacity(0.7))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: PopoverMetrics.keycapRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: KeycapMetrics.radius, style: .continuous)
                     .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5)
             )
     }
