@@ -131,6 +131,7 @@ final class TranscriptionCoordinator: DictationCommands {
         session += 1
         dictation.state = .recording
         dictation.errorMessage = nil
+        dictation.deliveryFailure = nil
         
         do {
             // Keeps speaker output out of the recording.
@@ -243,6 +244,7 @@ final class TranscriptionCoordinator: DictationCommands {
         
         } catch {
             guard isCurrent(expectedSession) else { return }
+            dictation.deliveryFailure = error as? DeliveryFailure
             dictation.errorMessage = error.localizedDescription
             showError(error.localizedDescription)
             logger.error("Transcription failed: \(error.localizedDescription)")

@@ -23,7 +23,8 @@ actor TextInjectionService: TextInjecting {
         self.sleep = sleep
     }
 
-    /// Paste mode writes the clipboard, sleeps 100 ms, then presses Command-V for 5 ms.
+    /// Paste mode writes the clipboard, sleeps 100 ms, then presses Command-V for 5 ms. It throws
+    /// `DeliveryFailure` and sends no key when the board refuses the text or another writer changes it during the wait.
     /// Keypress mode types each character on the US layout, holding each key 2 ms and pausing 2 ms after it,
     /// and skips characters the layout cannot type.
     /// Stops with `CancellationError` as soon as the calling task is cancelled: during the sleep the clipboard
@@ -36,10 +37,15 @@ actor TextInjectionService: TextInjecting {
         if useSimulateKeypresses {
             try simulateKeypresses(text)
         } else {
-            clipboard.write(text)
+            guard let written = clipboard.write(text) else {
+                throw DeliveryFailure.clipboardRefused
+            }
             injectionLogger.info("Text copied to clipboard")
             try await sleep(.milliseconds(100))
             try Task.checkCancellation()
+            guard clipboard.changeCount == written else {
+                throw DeliveryFailure.clipboardChanged
+            }
             simulatePaste()
             injectionLogger.info("Paste command sent")
         }

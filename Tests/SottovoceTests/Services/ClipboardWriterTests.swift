@@ -27,11 +27,24 @@ final class ClipboardWriterTests {
         #expect(pasteboard.string(forType: other) == nil)
     }
 
-    @Test func writeClearsThenSetsTheStringAndIgnoresARefusal() {
+    @Test func writeClearsThenSetsTheStringAndReportsARefusal() {
         let board = FakePasteboard(acceptsWrites: false)
 
-        ClipboardWriter(pasteboard: { board }).write("text")
+        let written = ClipboardWriter(pasteboard: { board }).write("text")
 
         #expect(board.calls == ["clear", "set text"])
+        #expect(written == nil)
+    }
+
+    @Test func writeReturnsTheChangeCountItLeftOnTheBoard() {
+        let name = pasteboardName
+        let writer = ClipboardWriter(pasteboard: { NSPasteboard(name: name) })
+
+        let written = writer.write("text")
+
+        #expect(written == pasteboard.changeCount)
+        #expect(writer.changeCount == written)
+        pasteboard.clearContents()
+        #expect(writer.changeCount != written)
     }
 }
