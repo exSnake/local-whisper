@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuBarView: View {
     @EnvironmentObject var appState: AppState
+    let permissions: PermissionActions
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -126,14 +127,14 @@ struct MenuBarView: View {
                 icon: "mic.fill",
                 title: "Microphone",
                 granted: appState.permissionsService.microphoneGranted,
-                action: { appState.permissionsService.openMicrophoneSettings() }
+                action: permissions.grantMicrophone
             )
             
             MenuPermissionRow(
                 icon: "accessibility",
                 title: "Accessibility",
                 granted: appState.permissionsService.accessibilityGranted,
-                action: { appState.permissionsService.requestAccessibilityPermission() }
+                action: permissions.grantAccessibility
             )
         }
     }

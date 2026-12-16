@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
+    let permissions: PermissionActions
     @State private var selectedTab = 0
     
     var body: some View {
@@ -30,7 +31,7 @@ struct SettingsView: View {
                 case 2:
                     ShortcutSettingsView()
                 case 3:
-                    PermissionsSettingsView()
+                    PermissionsSettingsView(permissions: permissions)
                 case 4:
                     AboutView()
                 default:

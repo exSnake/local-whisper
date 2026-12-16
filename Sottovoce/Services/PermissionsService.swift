@@ -1,9 +1,8 @@
 import Foundation
 import AVFoundation
-import AppKit
 @preconcurrency import ApplicationServices
 
-/// Handles checking and requesting macOS permissions
+/// Publishes whether the app holds the microphone and Accessibility permissions, as of the last check.
 @MainActor
 final class PermissionsService: ObservableObject {
     @Published var microphoneGranted: Bool = false
@@ -34,8 +33,6 @@ final class PermissionsService: ObservableObject {
         checkAccessibilityPermission()
     }
     
-    // MARK: - Microphone Permission
-    
     func checkMicrophonePermission() async {
         switch microphoneStatus() {
         case .authorized:
@@ -57,23 +54,7 @@ final class PermissionsService: ObservableObject {
         }
     }
     
-    // MARK: - Accessibility Permission
-    
     func checkAccessibilityPermission() {
         accessibilityGranted = isAccessibilityTrusted()
-    }
-    
-    func requestAccessibilityPermission() {
-        // This opens System Preferences to the Accessibility pane
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        AXIsProcessTrustedWithOptions(options)
-    }
-    
-    // MARK: - Open System Settings
-    
-    func openMicrophoneSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-            NSWorkspace.shared.open(url)
-        }
     }
 }

@@ -52,6 +52,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(
             rootView: MenuBarView(
+                permissions: permissionActions,
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -106,9 +107,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     
+    private lazy var permissionActions = PermissionActions(permissions: appState.permissionsService)
+    
     private lazy var settingsWindowController = SettingsWindowController(
-        makeWindow: { [appState] in
-            SettingsWindowController.makeStandardWindow(content: SettingsView().environmentObject(appState))
+        makeWindow: { [appState, permissionActions] in
+            SettingsWindowController.makeStandardWindow(
+                content: SettingsView(permissions: permissionActions).environmentObject(appState)
+            )
         },
         activateApp: { NSApp.activate(ignoringOtherApps: true) }
     )
