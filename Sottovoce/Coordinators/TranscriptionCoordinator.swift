@@ -16,6 +16,7 @@ final class TranscriptionCoordinator: DictationCommands {
     private let textInjectionService: any TextInjecting
     private let audioMuteService: any SystemAudioMuting
     private let destinationProbe: any DestinationProbe
+    private let accessibilityName: AccessibilityPermissionName
     private let sleep: (Duration) async throws -> Void
     
     private var isStopping = false
@@ -26,7 +27,8 @@ final class TranscriptionCoordinator: DictationCommands {
     private var errorResetTask: Task<Void, Never>?
     
     /// `permissions` reports whether the microphone and Accessibility permissions are granted, and
-    /// `destinationProbe` reads where text would land, once when a recording stops and again during delivery, and
+    /// `destinationProbe` reads where text would land, once when a recording stops and again during delivery,
+    /// `accessibilityName` names the Accessibility permission in errors as System Settings does, and
     /// `sleep` waits before an error state returns to idle.
     init(
         dictation: DictationSession,
@@ -37,6 +39,7 @@ final class TranscriptionCoordinator: DictationCommands {
         textInjectionService: any TextInjecting,
         audioMuteService: any SystemAudioMuting,
         destinationProbe: any DestinationProbe,
+        accessibilityName: AccessibilityPermissionName,
         sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.dictation = dictation
@@ -47,6 +50,7 @@ final class TranscriptionCoordinator: DictationCommands {
         self.textInjectionService = textInjectionService
         self.audioMuteService = audioMuteService
         self.destinationProbe = destinationProbe
+        self.accessibilityName = accessibilityName
         self.sleep = sleep
     }
     
@@ -126,7 +130,7 @@ final class TranscriptionCoordinator: DictationCommands {
         logger.info("Mic: \(granted.microphone), Accessibility: \(granted.accessibility)")
         guard granted.microphone && granted.accessibility else {
             finishStarting()
-            dictation.errorMessage = "Please grant microphone and accessibility permissions"
+            dictation.errorMessage = "Please grant the Microphone and \(accessibilityName.title) permissions"
             showError("Permissions needed")
             return
         }

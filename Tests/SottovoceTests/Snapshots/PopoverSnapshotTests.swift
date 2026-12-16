@@ -19,6 +19,7 @@ struct PopoverSnapshotTests {
         ("popover-loading", .fixture(isModelLoaded: false, loadPhase: .loading(ModelOption.option(ModelOption.whisperTurboID)))),
         ("popover-microphone-missing", .fixture(isModelLoaded: false, microphoneGranted: false)),
         ("popover-accessibility-missing", .fixture(accessibilityGranted: false)),
+        ("popover-accessibility-missing-macos27", .fixture(accessibilityGranted: false, accessibilityName: .deviceControlAndDataAccess)),
         ("popover-restart", .fixture(needsRelaunch: true)),
         ("popover-error", .fixture(state: .error("Could not insert the text in this app"), lastTranscription: text)),
         ("popover-parakeet", .fixture(model: ModelOption.option(ModelOption.parakeetUltraID), language: "it")),

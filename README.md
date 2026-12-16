@@ -56,7 +56,7 @@ swift build
 
 ### Permissions and first launch
 
-On the first launch macOS asks for **Microphone** access, then for **Accessibility** access, which Sottovoce needs to hear the shortcut and insert text. The Accessibility prompt opens **System Settings > Privacy & Security > Accessibility**, where you turn on Sottovoce. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
+On the first launch macOS asks for **Microphone** access, then for **Accessibility** access, which Sottovoce needs to hear the shortcut and insert text. The Accessibility prompt opens **System Settings > Privacy & Security > Accessibility** (on macOS 27: **Device Control and Data Access**), where you turn on Sottovoce. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
 
 Sottovoce reads the permissions again when you come back to it, so a grant shows without restarting. After a Microphone grant the model starts loading. After an Accessibility grant the shortcut starts; if macOS still refuses it, the popover says **Needs a restart**: quit and reopen Sottovoce.
 

@@ -37,9 +37,19 @@ struct PermissionsSettingsViewTests {
     }
 
     @Test func thePermissionsPaneObservesThePermissionsAndTheRecovery() {
-        let view = PermissionsSettingsView(permissions: actions, permissionStatus: permissions, recovery: recovery)
+        let view = PermissionsSettingsView(permissions: actions, permissionStatus: permissions, recovery: recovery, accessibilityName: .accessibility)
 
-        #expect(observedTypes(of: view) == ["PermissionActions", "ObservedObject<PermissionsService>", "ObservedObject<PermissionRecovery>"])
+        #expect(observedTypes(of: view) == ["PermissionActions", "ObservedObject<PermissionsService>", "ObservedObject<PermissionRecovery>", "AccessibilityPermissionName"])
+    }
+
+    @Test(arguments: [
+        (AccessibilityPermissionName.accessibility, "Accessibility"),
+        (.deviceControlAndDataAccess, "Device Control and Data Access"),
+    ])
+    func thePermissionsPaneTitlesTheRowAsSystemSettingsDoes(_ name: AccessibilityPermissionName, _ title: String) {
+        let view = PermissionsSettingsView(permissions: actions, permissionStatus: permissions, recovery: recovery, accessibilityName: name)
+
+        #expect((view.body as? PermissionsPane)?.accessibilityTitle == title)
     }
 
     @Test func thePopoverObservesThePermissionsAndTheRecovery() {
@@ -49,6 +59,7 @@ struct PermissionsSettingsViewTests {
             permissions: actions,
             indicator: OverlayModel(),
             shortcuts: shortcuts,
+            accessibilityName: .accessibility,
             copyToClipboard: { _ in .copied },
             openSettings: {},
             quit: {}
@@ -66,6 +77,7 @@ struct PermissionsSettingsViewTests {
             permissions: actions,
             indicator: OverlayModel(),
             shortcuts: shortcuts,
+            accessibilityName: .accessibility,
             copyToClipboard: { _ in .copied },
             openSettings: {},
             quit: {}

@@ -12,6 +12,8 @@ struct MenuBarView: View {
     let indicator: OverlayModel
     /// The shortcut in use, shared with Settings.
     @ObservedObject var shortcuts: ShortcutController
+    /// The name System Settings shows for the Accessibility permission.
+    let accessibilityName: AccessibilityPermissionName
     /// Puts the given text on the clipboard.
     let copyToClipboard: (String) -> CopyFeedback
     /// Opens the Settings window.
@@ -21,7 +23,7 @@ struct MenuBarView: View {
 
     var body: some View {
         PopoverContent(
-            status: MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissionStatus, recovery: recovery),
+            status: MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissionStatus, recovery: recovery, accessibilityName: accessibilityName),
             keycaps: shortcuts.keycaps,
             indicator: indicator,
             permissions: permissions,

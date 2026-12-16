@@ -71,8 +71,16 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
 
         #expect(harness.state == .error("Permissions needed"))
-        #expect(harness.session.errorMessage == "Please grant microphone and accessibility permissions")
+        #expect(harness.session.errorMessage == "Please grant the Microphone and Accessibility permissions")
         #expect(await harness.calls() == [])
+    }
+
+    @Test func aRefusedStartNamesThePermissionAsSystemSettingsDoes() async {
+        let harness = DictationHarness(accessibilityName: .deviceControlAndDataAccess)
+        harness.permissionsService.accessibilityGranted = false
+        await harness.coordinator.startRecordingIfIdle()
+
+        #expect(harness.session.errorMessage == "Please grant the Microphone and Device Control and Data Access permissions")
     }
 
     @Test func failedStartRestoresTheSpeakersAndShowsTheError() async {

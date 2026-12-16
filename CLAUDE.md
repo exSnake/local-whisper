@@ -102,8 +102,8 @@ Edit `defaultID(language:)` and `fallbackID(for:)` in `Models/ModelOption.swift`
 
 | Issue | Solution |
 |-------|----------|
-| Hotkey not working | Check Accessibility permission in System Settings; if the popover says Needs a restart, quit and reopen |
+| Hotkey not working | Check Accessibility permission in System Settings (on macOS 27: Device Control and Data Access); if the popover says Needs a restart, quit and reopen |
 | No audio captured | Check Microphone permission |
-| Text not injected | Check Accessibility access and try Simulate keypresses |
+| Text not injected | Check Accessibility access (on macOS 27: Device Control and Data Access) and try Simulate keypresses |
 | Text kept back with an error | Focus or the clipboard changed before delivery; copy the text from Last transcription in the menu bar |
 | Model load fails | Check network for first download, then cached locally; the fallback model loads in its place |

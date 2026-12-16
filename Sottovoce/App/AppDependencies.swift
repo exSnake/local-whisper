@@ -21,14 +21,19 @@ final class AppDependencies {
     let permissionRecovery: PermissionRecovery
     /// Writes the general pasteboard for the dictation paste and the menu's copy command.
     let clipboard: ClipboardWriter
+    /// The name System Settings shows for the Accessibility permission on the running system.
+    let accessibilityPermissionName: AccessibilityPermissionName
     
     private let proxyEnvironment: ProxyEnvironment
     private var cancellables = Set<AnyCancellable>()
     
     /// `defaults` holds the settings, `environment` receives the proxy variables and `log` receives the
     /// diagnostics of the engines, the model controller and the proxy; the app passes the standard domain, the process environment and `DiagnosticLog.app`.
-    init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog) {
+    /// `systemMajorVersion` is the macOS major version, which decides how the Accessibility permission is named.
+    init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog, systemMajorVersion: Int) {
         self.log = log
+        let accessibilityPermissionName = AccessibilityPermissionName(majorVersion: systemMajorVersion)
+        self.accessibilityPermissionName = accessibilityPermissionName
         self.preferences = Preferences(defaults: defaults)
         self.proxyEnvironment = ProxyEnvironment(environment: environment, console: log.console)
         
@@ -65,7 +70,8 @@ final class AppDependencies {
             transcriptionEngine: transcriptionEngine,
             textInjectionService: TextInjectionService(clipboard: clipboard),
             audioMuteService: AudioMuteService(devices: CoreAudioOutputDevices()),
-            destinationProbe: FocusedDestinationProbe()
+            destinationProbe: FocusedDestinationProbe(),
+            accessibilityName: accessibilityPermissionName
         )
         
         preferences.proxyEdits

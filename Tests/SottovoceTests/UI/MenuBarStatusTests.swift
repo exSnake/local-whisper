@@ -53,6 +53,17 @@ struct MenuBarStatusTests {
         #expect(missing.showsPermissions)
     }
 
+    @Test func theAccessibilityRowAndStatusUseTheNameSystemSettingsShows() {
+        let before = MenuBarStatus.fixture(accessibilityGranted: false, accessibilityName: .accessibility)
+        let renamed = MenuBarStatus.fixture(accessibilityGranted: false, accessibilityName: .deviceControlAndDataAccess)
+
+        #expect(before.statusLine == "Needs Accessibility access")
+        #expect(before.accessibilityTitle == "Accessibility")
+        #expect(renamed.statusLine == "Needs Device Control and Data Access")
+        #expect(renamed.accessibilityTitle == "Device Control and Data Access")
+        #expect(renamed.accessibilityLabel == "Sottovoce, Needs Device Control and Data Access")
+    }
+
     @Test func aShortcutWaitingForARelaunchAsksForIt() {
         let restart = MenuBarStatus.fixture(needsRelaunch: true)
 
@@ -81,10 +92,10 @@ struct MenuBarStatusTests {
         let models = ModelController(engine: FakeTranscriptionEngine(log: CallLog()), preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         session.errorMessage = "Too short to transcribe"
         session.state = .error("Too short to transcribe")
-        #expect(MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery).block == .error("Too short to transcribe"))
+        #expect(MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility).block == .error("Too short to transcribe"))
 
         session.state = .idle
-        let idle = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+        let idle = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility)
 
         #expect(idle.block != .error("Too short to transcribe"))
         #expect(idle.statusLine != "Last dictation failed")
@@ -103,7 +114,7 @@ struct MenuBarStatusTests {
         session.lastTranscription = "Ciao"
         session.deliveryFailure = .clipboardRefused
 
-        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility)
 
         #expect(status.statusLine == "Text kept back")
         #expect(status.sessionNotice == "The clipboard refused the text. Copy it from Last transcription.")
@@ -125,7 +136,7 @@ struct MenuBarStatusTests {
         let models = ModelController(engine: engine, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         await models.loadAtLaunch(microphoneGranted: true)
 
-        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility)
 
         #expect(status.statusLine == "No model loaded")
         #expect(status.tone == .attention)
@@ -150,7 +161,7 @@ struct MenuBarStatusTests {
         models.select("openai_whisper-small_216MB")
         models.select(ModelOption.parakeetUltraID)
 
-        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility)
 
         #expect(status.model.notice == nil)
         #expect(status.model.title == "Loading Parakeet Ultra")
@@ -170,7 +181,7 @@ struct MenuBarStatusTests {
         session.state = .recording
         models.select(ModelOption.parakeetUltraID)
 
-        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery, accessibilityName: .accessibility)
 
         #expect(status.model.notice == .pending(modelName: "Parakeet Ultra", afterDictation: true))
         #expect(status.tone == .recording)

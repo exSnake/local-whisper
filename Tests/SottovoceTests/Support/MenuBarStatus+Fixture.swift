@@ -1,7 +1,7 @@
 @testable import Sottovoce
 
 extension MenuBarStatus {
-    /// A status with the default model loaded, English, both permissions and no transcription,
+    /// A status with the default model loaded, English, both permissions, the Accessibility name of macOS 26 and no transcription,
     /// changed by the arguments a test names.
     static func fixture(
         state: TranscriptionState = .idle,
@@ -11,6 +11,7 @@ extension MenuBarStatus {
         language: String = "en",
         microphoneGranted: Bool = true,
         accessibilityGranted: Bool = true,
+        accessibilityName: AccessibilityPermissionName = .accessibility,
         needsRelaunch: Bool = false,
         lastTranscription: String = "",
         deliveryFailure: DeliveryFailure? = nil,
@@ -24,6 +25,7 @@ extension MenuBarStatus {
             language: language,
             microphoneGranted: microphoneGranted,
             accessibilityGranted: accessibilityGranted,
+            accessibilityName: accessibilityName,
             needsRelaunch: needsRelaunch,
             lastTranscription: lastTranscription,
             deliveryFailure: deliveryFailure,
