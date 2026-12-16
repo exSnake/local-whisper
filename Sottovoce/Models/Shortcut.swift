@@ -25,6 +25,12 @@ struct Shortcut: Equatable {
         return chord == modifiers && count >= 2
     }
 
+    /// The keys F1 to F20, which can be a shortcut without modifiers.
+    static let functionKeys: Set<UInt16> = Set([
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20,
+    ].map { UInt16($0) })
+
     /// Whether `keyCode` is the Fn key or the Globe key of newer keyboards.
     static func isGlobeKey(_ keyCode: UInt16?) -> Bool {
         keyCode == 63 || keyCode == 179
