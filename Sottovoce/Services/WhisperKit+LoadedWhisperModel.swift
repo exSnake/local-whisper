@@ -1,4 +1,4 @@
-@preconcurrency import WhisperKit
+import WhisperKit
 
 extension WhisperKit: LoadedWhisperModel {
     var folderPath: String? {

@@ -1,5 +1,5 @@
 import Foundation
-@preconcurrency import WhisperKit
+import WhisperKit
 
 /// Transcribes with a Whisper model from `argmaxinc/whisperkit-coreml`, run on device by WhisperKit.
 ///
