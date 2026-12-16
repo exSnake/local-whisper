@@ -278,9 +278,9 @@ final class TranscriptionCoordinator: DictationCommands {
         }
     }
     
-    /// Restore system audio if we muted it
-    private func restoreSystemAudio() async {
-        guard settings.mutesOutputWhileRecording() else { return }
+    /// Unmutes the output the mute service muted, whatever the mute preference says now.
+    /// The app calls it before it quits; with no mute owned it does nothing.
+    func restoreSystemAudio() async {
         do {
             try await audioMuteService.restoreSystemAudio()
         } catch {

@@ -53,7 +53,7 @@ final class AppDependencies {
             audioService: audioService,
             transcriptionEngine: transcriptionEngine,
             textInjectionService: TextInjectionService(clipboard: clipboard),
-            audioMuteService: AudioMuteService(),
+            audioMuteService: AudioMuteService(devices: CoreAudioOutputDevices()),
             destinationProbe: FocusedDestinationProbe()
         )
         

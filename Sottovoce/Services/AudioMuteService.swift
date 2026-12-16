@@ -1,121 +1,31 @@
-import Foundation
 import CoreAudio
 
-/// Service to mute/unmute system audio output during recording
-/// This prevents the microphone from picking up speaker audio during transcription
+/// Mutes the default output device while recording and unmutes that same device afterwards.
+/// It owns a mute only when it changed the device's state, and restoring touches only the device it muted.
 actor AudioMuteService: SystemAudioMuting {
-    private var previousMuteState: Bool = false
-    private var isMutedByUs: Bool = false
-    
-    /// Mute the system audio output and save the previous state
-    func muteSystemAudio() async throws {
-        let deviceID = try getDefaultOutputDevice()
-        
-        // Save current mute state so we can restore it later
-        previousMuteState = try getMuteState(deviceID: deviceID)
-        
-        // Only mute if not already muted
-        if !previousMuteState {
-            try setMuteState(deviceID: deviceID, muted: true)
-            isMutedByUs = true
-            print("[AudioMuteService] System audio muted")
-        } else {
-            print("[AudioMuteService] System was already muted, skipping")
-        }
+    private let devices: any AudioOutputDevices
+    private var mutedDevice: AudioDeviceID?
+
+    init(devices: any AudioOutputDevices) {
+        self.devices = devices
     }
-    
-    /// Restore the system audio to its previous state
-    func restoreSystemAudio() async throws {
-        guard isMutedByUs else {
-            print("[AudioMuteService] We didn't mute, skipping restore")
+
+    func muteSystemAudio() async throws {
+        guard mutedDevice == nil else { return }
+        let device = try devices.defaultOutputDevice()
+        guard try !devices.isMuted(device) else {
+            print("[AudioMuteService] Output already muted, left as it is")
             return
         }
-        
-        let deviceID = try getDefaultOutputDevice()
-        
-        // Restore to previous state (unmute if it wasn't muted before)
-        try setMuteState(deviceID: deviceID, muted: previousMuteState)
-        isMutedByUs = false
-        print("[AudioMuteService] System audio restored to previous state (muted: \(previousMuteState))")
+        try devices.setMuted(true, device: device)
+        mutedDevice = device
+        print("[AudioMuteService] Output muted")
     }
-    
-    // MARK: - Private CoreAudio Methods
-    
-    private func getDefaultOutputDevice() throws -> AudioDeviceID {
-        var deviceID = AudioDeviceID(0)
-        var propertySize = UInt32(MemoryLayout<AudioDeviceID>.size)
-        
-        var propertyAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &propertyAddress,
-            0,
-            nil,
-            &propertySize,
-            &deviceID
-        )
-        
-        guard status == noErr else {
-            throw AudioMuteError.failedToGetDevice(status)
-        }
-        
-        return deviceID
-    }
-    
-    private func getMuteState(deviceID: AudioDeviceID) throws -> Bool {
-        var muted: UInt32 = 0
-        var propertySize = UInt32(MemoryLayout<UInt32>.size)
-        
-        var propertyAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let status = AudioObjectGetPropertyData(
-            deviceID,
-            &propertyAddress,
-            0,
-            nil,
-            &propertySize,
-            &muted
-        )
-        
-        guard status == noErr else {
-            throw AudioMuteError.failedToGetMuteState(status)
-        }
-        
-        return muted != 0
-    }
-    
-    private func setMuteState(deviceID: AudioDeviceID, muted: Bool) throws {
-        var muteValue: UInt32 = muted ? 1 : 0
-        let propertySize = UInt32(MemoryLayout<UInt32>.size)
-        
-        var propertyAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let status = AudioObjectSetPropertyData(
-            deviceID,
-            &propertyAddress,
-            0,
-            nil,
-            propertySize,
-            &muteValue
-        )
-        
-        guard status == noErr else {
-            throw AudioMuteError.failedToSetMuteState(status)
-        }
+
+    func restoreSystemAudio() async throws {
+        guard let device = mutedDevice else { return }
+        mutedDevice = nil
+        try devices.setMuted(false, device: device)
+        print("[AudioMuteService] Output unmuted")
     }
 }
-
-// MARK: - Errors

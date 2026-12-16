@@ -32,7 +32,22 @@ struct TranscriptionCoordinatorTests {
         await harness.coordinator.startRecordingIfIdle()
         await harness.coordinator.stopRecordingAndTranscribe()
 
-        #expect(await harness.calls() == ["start", "stop", "transcribe", "inject"])
+        #expect(await harness.calls() == ["start", "stop", "restore", "transcribe", "inject"])
+    }
+
+    @Test func stopRestoresTheSpeakersWhenTheSettingIsTurnedOffWhileRecording() async {
+        await harness.coordinator.startRecordingIfIdle()
+        harness.preferences.muteAudioWhileRecording = false
+        await harness.coordinator.stopRecordingAndTranscribe()
+
+        #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
+    }
+
+    @Test func quittingWhileRecordingRestoresTheSpeakers() async {
+        await harness.coordinator.startRecordingIfIdle()
+        await harness.coordinator.restoreSystemAudio()
+
+        #expect(await harness.calls() == ["mute", "start", "restore"])
     }
 
     @Test func startIsIgnoredWhileRecording() async {
