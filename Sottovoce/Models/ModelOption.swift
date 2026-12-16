@@ -12,16 +12,34 @@ struct ModelOption: Identifiable, Equatable, Sendable {
     /// of each recording.
     let acceptsLanguageChoice: Bool
 
-    /// The model chosen when none is saved, and the one loaded when another fails to load.
-    static let defaultID = "openai_whisper-large-v3-v20240930_turbo_632MB"
-
     /// Parakeet TDT Ultra, run by FluidAudio.
     static let parakeetUltraID = "fluidaudio_parakeet-tdt-ultra"
 
+    /// Whisper Large v3 Turbo, compressed.
+    static let whisperTurboID = "openai_whisper-large-v3-v20240930_turbo_632MB"
+
+    /// The language codes Parakeet Ultra transcribes.
+    static let parakeetLanguages: Set<String> = [
+        "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
+        "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+    ]
+
+    /// The model chosen when none is saved: Parakeet Ultra, or Whisper Turbo when `language` is a code
+    /// Parakeet Ultra does not transcribe. An empty `language` asks for detection.
+    static func defaultID(language: String) -> String {
+        language.isEmpty || parakeetLanguages.contains(language) ? parakeetUltraID : whisperTurboID
+    }
+
+    /// The model loaded once in place of `id` when `id` fails to load: Parakeet Ultra for Whisper Turbo,
+    /// Whisper Turbo for every other model.
+    static func fallbackID(for id: String) -> String {
+        id == whisperTurboID ? parakeetUltraID : whisperTurboID
+    }
+
     /// The models offered in Settings, in display order.
     static let all: [ModelOption] = [
-        whisper(id: "openai_whisper-large-v3-v20240930_turbo_632MB", name: "Whisper Large v3 Turbo", size: "632 MB", description: "Fast and multilingual. The default."),
-        ModelOption(id: parakeetUltraID, engine: .parakeet, name: "Parakeet Ultra", size: "630 MB", description: "Fastest. 25 European languages, detected automatically.", acceptsLanguageChoice: false),
+        ModelOption(id: parakeetUltraID, engine: .parakeet, name: "Parakeet Ultra", size: "630 MB", description: "The default. Fastest, 25 European languages detected automatically.", acceptsLanguageChoice: false),
+        whisper(id: whisperTurboID, name: "Whisper Large v3 Turbo", size: "632 MB", description: "Fast and multilingual, in the language you pick."),
         whisper(id: "openai_whisper-large-v3-v20240930_turbo", name: "Whisper Large v3 Turbo Full", size: "1.6 GB", description: "Turbo uncompressed. Same speed, more memory."),
         whisper(id: "openai_whisper-large-v3-v20240930_626MB", name: "Whisper Large v3", size: "626 MB", description: "Most accurate. Slower than Turbo."),
         whisper(id: "openai_whisper-large-v3-v20240930", name: "Whisper Large v3 Full", size: "1.6 GB", description: "Large v3 uncompressed. Uses the most memory."),

@@ -3,7 +3,7 @@ import Testing
 @testable import Sottovoce
 
 struct MenuBarStatusTests {
-    private let turbo = ModelOption.all[0]
+    private let turbo = ModelOption.option(ModelOption.whisperTurboID)
     private let parakeet = ModelOption.all.first { $0.id == ModelOption.parakeetUltraID }!
 
     @Test func readyShowsTheHintAndTheLoadedModel() {
@@ -121,7 +121,7 @@ struct MenuBarStatusTests {
         let session = DictationSession()
         let engine = FakeTranscriptionEngine(log: CallLog())
         await engine.setModelLoaded(false)
-        await engine.failLoads(of: ModelOption.defaultID)
+        await engine.failLoads(of: ModelOption.parakeetUltraID)
         let models = ModelController(engine: engine, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
         await models.loadAtLaunch(microphoneGranted: true)
 
@@ -148,12 +148,12 @@ struct MenuBarStatusTests {
         let launch = Task { await models.loadAtLaunch(microphoneGranted: true) }
         #expect(await gate.waitForArrival())
         models.select("openai_whisper-small_216MB")
-        models.select(ModelOption.defaultID)
+        models.select(ModelOption.parakeetUltraID)
 
         let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
 
         #expect(status.model.notice == nil)
-        #expect(status.model.title == "Loading Whisper Large v3 Turbo")
+        #expect(status.model.title == "Loading Parakeet Ultra")
         await gate.open()
         await launch.value
     }
@@ -177,7 +177,7 @@ struct MenuBarStatusTests {
     }
 
     @Test func aDownloadShowsItsProgress() {
-        let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadPhase: .downloading(ModelOption.all[0], progress: 0.339))
+        let downloading = MenuBarStatus.fixture(isModelLoaded: false, loadPhase: .downloading(ModelOption.option(ModelOption.whisperTurboID), progress: 0.339))
 
         #expect(downloading.statusLine == "Downloading model")
         #expect(downloading.tone == .busy)

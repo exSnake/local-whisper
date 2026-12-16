@@ -79,6 +79,9 @@ open Package.swift
 ### Changing the default shortcut
 Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
+### Changing the default or fallback model
+Edit `defaultID(language:)` and `fallbackID(for:)` in `Models/ModelOption.swift`, and keep the default first in `ModelOption.all`. The default is Parakeet Ultra, or Whisper Large v3 Turbo for a saved language Parakeet does not transcribe. A failed load falls back to Whisper Large v3 Turbo, or to Parakeet Ultra when Turbo failed, once.
+
 ### Debugging transcription
 `WhisperEngine` creates WhisperKit with `verbose: false` and `logLevel: .none`, since the SDK logs prompts and decoded text publicly. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`. Both engines name a failed load by its error domain and code. Dictated text, vocabulary terms and proxy addresses stay out of every diagnostic.
 
@@ -103,4 +106,4 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shif
 | No audio captured | Check Microphone permission |
 | Text not injected | Check Accessibility access and try Simulate keypresses |
 | Text kept back with an error | Focus or the clipboard changed before delivery; copy the text from Last transcription in the menu bar |
-| Model load fails | Check network for first download, then cached locally |
+| Model load fails | Check network for first download, then cached locally; the fallback model loads in its place |

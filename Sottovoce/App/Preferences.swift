@@ -65,8 +65,9 @@ final class Preferences: ObservableObject {
     /// Reads the settings saved in `defaults`, falling back to the defaults of a new install.
     init(defaults: UserDefaults) {
         self.defaults = defaults
-        selectedModel = Self.savedModel(in: defaults)
-        language = defaults.string(forKey: "language") ?? "en"
+        let language = defaults.string(forKey: "language") ?? "en"
+        self.language = language
+        selectedModel = Self.savedModel(in: defaults, language: language)
         useSimulateKeypresses = defaults.object(forKey: "useSimulateKeypresses") as? Bool ?? false
         vocabulary = Vocabulary(terms: defaults.stringArray(forKey: "customVocabulary") ?? [])
         muteAudioWhileRecording = defaults.object(forKey: "muteAudioWhileRecording") as? Bool ?? true
@@ -77,11 +78,11 @@ final class Preferences: ObservableObject {
         proxyType = defaults.string(forKey: "proxyType").flatMap(ProxyType.init(rawValue:)) ?? .http
     }
 
-    /// The saved model, or the default when none is saved or the saved one is no longer offered.
-    private static func savedModel(in defaults: UserDefaults) -> String {
+    /// The saved model, or the default for `language` when none is saved or the saved one is no longer offered.
+    private static func savedModel(in defaults: UserDefaults, language: String) -> String {
         guard let saved = defaults.string(forKey: "selectedModel"),
               ModelOption.isOffered(saved) else {
-            return ModelOption.defaultID
+            return ModelOption.defaultID(language: language)
         }
         return saved
     }

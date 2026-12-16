@@ -26,7 +26,7 @@ struct ModelSelectionDuringDictationTests {
 
         #expect(await harness.injector.injections.map(\.text) == ["hello world"])
         #expect(await gate.waitForArrival())
-        #expect(await harness.transcriber.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(small)"])
+        #expect(await harness.transcriber.modelCalls == ["load \(ModelOption.parakeetUltraID)", "unload", "load \(small)"])
         await gate.open()
         await reload?.value
         #expect(models.loadedModelID == small)

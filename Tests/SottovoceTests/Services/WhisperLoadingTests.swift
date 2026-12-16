@@ -51,35 +51,15 @@ struct WhisperLoadingTests {
         #expect(await !service.isModelLoaded)
     }
 
-    @Test func failedModelFallsBackToTheDefaultOnce() async {
+    @Test func failedLoadLeavesNoModelAndTriesNoOther() async {
         await loader.fail(for: small)
         let service = makeService()
         await service.loadModel(id: small)
-
-        #expect(await progress(of: service, count: 3) == [0, 0, 1])
-        #expect(await service.loadedModelID == turbo)
-        #expect(await loader.requestedIDs == [small, turbo])
-    }
-
-    @Test func failingFallbackEndsAtZeroWithNothingLoaded() async {
-        await loader.fail(for: small)
-        await loader.fail(for: turbo)
-        let service = makeService()
-        await service.loadModel(id: small)
-
-        #expect(await progress(of: service, count: 3) == [0, 0, 0])
-        #expect(await !service.isModelLoaded)
-        #expect(await service.loadedModelID == nil)
-        #expect(await loader.requestedIDs == [small, turbo])
-    }
-
-    @Test func failingDefaultIsNotRetried() async {
-        await loader.fail(for: turbo)
-        let service = makeService()
-        await service.loadModel(id: turbo)
 
         #expect(await progress(of: service, count: 2) == [0, 0])
-        #expect(await loader.requestedIDs == [turbo])
+        #expect(await !service.isModelLoaded)
+        #expect(await service.loadedModelID == nil)
+        #expect(await loader.requestedIDs == [small])
     }
 
     @Test func loadingWhileLoadedIsSkipped() async {
@@ -146,21 +126,5 @@ struct WhisperLoadingTests {
         await service.loadModel(id: small)
 
         #expect(await attempts(of: service, count: 3).map(\.isDownloading) == [false, false, false])
-    }
-
-    @Test func theFallbackIsReportedAsItsOwnAttempt() async {
-        await loader.fail(for: small)
-        await loader.report([0.5])
-        let service = makeService()
-        await service.loadModel(id: small)
-
-        #expect(await attempts(of: service, count: 6) == [
-            ModelLoadActivity(modelID: small, isDownloading: false),
-            ModelLoadActivity(modelID: small, isDownloading: true),
-            ModelLoadActivity(modelID: small, isDownloading: false),
-            ModelLoadActivity(modelID: turbo, isDownloading: false),
-            ModelLoadActivity(modelID: turbo, isDownloading: true),
-            ModelLoadActivity(modelID: turbo, isDownloading: false),
-        ])
     }
 }

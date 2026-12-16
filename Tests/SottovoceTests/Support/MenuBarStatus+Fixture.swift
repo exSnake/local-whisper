@@ -5,7 +5,7 @@ extension MenuBarStatus {
     /// changed by the arguments a test names.
     static func fixture(
         state: TranscriptionState = .idle,
-        model: ModelOption? = ModelOption.all[0],
+        model: ModelOption? = ModelOption.option(ModelOption.whisperTurboID),
         isModelLoaded: Bool = true,
         loadPhase: ModelLoadPhase = .idle,
         language: String = "en",

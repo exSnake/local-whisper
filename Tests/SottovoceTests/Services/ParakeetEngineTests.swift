@@ -166,7 +166,7 @@ struct ParakeetEngineTests {
 
     @Test func realLoaderRefusesAnotherModelWithoutDownloading() async {
         await #expect(throws: TranscriptionError.self) {
-            _ = try await FluidAudioParakeetModel.downloadAndLoad(id: ModelOption.defaultID, into: nil, progress: { _, _ in })
+            _ = try await FluidAudioParakeetModel.downloadAndLoad(id: ModelOption.whisperTurboID, into: nil, progress: { _, _ in })
         }
     }
 
