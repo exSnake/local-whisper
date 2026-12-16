@@ -3,7 +3,9 @@ import WhisperKit
 
 /// Transcribes with a Whisper model from `argmaxinc/whisperkit-coreml`, run on device by WhisperKit.
 ///
-/// When a model fails to load, the engine tries its fallback model once.
+/// When a model fails to load, the engine tries its fallback model once. Load progress gives the download the
+/// bar up to `downloadShare` and reaches 1 when the downloaded model is loaded, since WhisperKit reports no
+/// progress while it loads.
 actor WhisperEngine: TranscriptionEngine {
     private var model: (any LoadedWhisperModel)?
     private var isLoading = false
@@ -14,7 +16,10 @@ actor WhisperEngine: TranscriptionEngine {
     private let fallbackModelID: String
     private let console: @Sendable (String) -> Void
     private let appendToLog: @Sendable (String) -> Void
-    private let loadWhisperModel: @Sendable (String) async throws -> any LoadedWhisperModel
+    private let loadWhisperModel: @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel
+
+    /// The part of the load progress the download fills.
+    static let downloadShare = 0.8
     
     var isModelLoaded: Bool {
         model != nil
@@ -22,12 +27,13 @@ actor WhisperEngine: TranscriptionEngine {
     
     /// `fallbackModelID` is loaded when another model fails to. `console` receives progress lines and
     /// `appendToLog` records load outcomes in the diagnostic log. `loadWhisperModel` loads the model with
-    /// the given id, downloading it first when needed.
+    /// the given id, downloading it first when needed, and reports the download progress from 0 to 1 to the
+    /// closure it is given.
     init(
         fallbackModelID: String = ModelOption.defaultID,
         console: @escaping @Sendable (String) -> Void,
         appendToLog: @escaping @Sendable (String) -> Void,
-        loadWhisperModel: @escaping @Sendable (String) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
+        loadWhisperModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedWhisperModel = WhisperEngine.downloadAndLoad
     ) {
         self.fallbackModelID = fallbackModelID
         self.console = console
@@ -51,10 +57,12 @@ actor WhisperEngine: TranscriptionEngine {
             system: CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] ?? [:]
         ).forEach(console)
         
+        let progress = RisingProgress(step: 0.01, ceiling: Self.downloadShare)
         do {
-            progressContinuation.yield(0.1)
             console("[WhisperEngine] ⏳ Loading model: \(modelName)...")
-            let loaded = try await loadWhisperModel(modelName)
+            let loaded = try await loadWhisperModel(modelName) { [progressContinuation] downloaded in
+                progress.report(downloaded * Self.downloadShare) { progressContinuation.yield($0) }
+            }
             model = loaded
             
             let loadTime = CFAbsoluteTimeGetCurrent() - startTime
@@ -136,16 +144,24 @@ actor WhisperEngine: TranscriptionEngine {
         loadedModelID = nil
     }
     
-    /// Loads `modelName` through WhisperKit on the foreground URL session, which honours the system proxy.
-    private static func downloadAndLoad(_ modelName: String) async throws -> any LoadedWhisperModel {
-        try await WhisperKit(
-            model: modelName,
+    /// Downloads `modelName` through WhisperKit on the foreground URL session, which honours the system proxy,
+    /// reporting the download to `progress`, then loads it.
+    private static func downloadAndLoad(
+        _ modelName: String,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> any LoadedWhisperModel {
+        let folder = try await WhisperKit.download(
+            variant: modelName,
+            useBackgroundSession: false,
+            progressCallback: { progress($0.fractionCompleted) }
+        )
+        return try await WhisperKit(
+            modelFolder: folder.path,
             verbose: true,
             logLevel: .debug,
             prewarm: true,
             load: true,
-            download: true,
-            useBackgroundDownloadSession: false
+            download: false
         )
     }
 

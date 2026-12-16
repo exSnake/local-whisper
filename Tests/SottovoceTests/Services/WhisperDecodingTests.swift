@@ -7,7 +7,7 @@ struct WhisperDecodingTests {
     private let oneSecond = AudioData(samples: Array(repeating: 0, count: 16_000))
 
     private func loadedService() async -> WhisperEngine {
-        let service = WhisperEngine(console: { _ in }, appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0) })
+        let service = WhisperEngine(console: { _ in }, appendToLog: { _ in }, loadWhisperModel: { [loader] in try await loader.load($0, progress: $1) })
         await service.loadModel(id: "openai_whisper-small_216MB")
         return service
     }
