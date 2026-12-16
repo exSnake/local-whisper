@@ -8,6 +8,8 @@ extension HotkeyGesture {
         case holding(since: TimeInterval)
         /// `recording` tells whether the first tap started a recording.
         case awaitingSecondTap(until: TimeInterval, recording: Bool)
+        /// The second press of a modifier-only shortcut whose first tap recorded nothing.
+        case confirmingSecondTap(since: TimeInterval)
         case latching
         case latched
         case awaitingRelease

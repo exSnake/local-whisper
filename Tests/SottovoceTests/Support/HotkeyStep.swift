@@ -18,6 +18,8 @@ enum HotkeyStep: Sendable {
     case setHotkey(keyCode: Int?, CGEventFlags)
     /// Time passes beyond the double-tap window. No recording may be left latched or held by then.
     case pause
-    /// Time passes past the chord hold threshold while the keys stay as they are.
+    /// Time passes past the chord hold threshold and the double-tap window while the keys stay as they are.
     case hold
+    /// Monitoring stops, as when the app quits.
+    case stopMonitoring
 }

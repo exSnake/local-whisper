@@ -15,6 +15,8 @@ extension HotkeyMatcher {
         case chordReleased
         case chordCancelledByKey
         case chordCancelledByModifier
+        /// A key was pressed after a modifier-only shortcut was released, before it was pressed again.
+        case chordTapInterruptedByKey
 
         var callback: Callback {
             switch self {
@@ -22,7 +24,7 @@ extension HotkeyMatcher {
                 return .down
             case .keyReleased, .keyModifiersReleased, .globeReleased, .globeModifiersReleased, .chordReleased:
                 return .up
-            case .globeCancelledByModifier, .chordCancelledByKey, .chordCancelledByModifier:
+            case .globeCancelledByModifier, .chordCancelledByKey, .chordCancelledByModifier, .chordTapInterruptedByKey:
                 return .cancel
             }
         }

@@ -162,9 +162,20 @@ struct HotkeyMatcherTests {
         var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         _ = matcher.handle(keyDown(kVK_Space, controlShift))
 
-        matcher.stop()
+        #expect(matcher.stop() == nil)
         #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
         #expect(matcher.resetHeldState() == nil)
+    }
+
+    @Test func stopCancelsAHeldOrJustReleasedChordOnly() {
+        var matcher = HotkeyMatcher(shortcut: chord)
+        #expect(matcher.stop() == nil)
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        #expect(matcher.stop() == .cancel)
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        _ = matcher.handle(flagsChanged(kVK_Shift, .maskControl))
+        #expect(matcher.stop() == .cancel)
+        #expect(matcher.stop() == nil)
     }
 
     @Test func rebindingCancelsTheHoldAndClearsTheChordBlock() {

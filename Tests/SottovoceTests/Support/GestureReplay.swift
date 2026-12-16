@@ -14,6 +14,11 @@ struct GestureReplay {
     /// Whether a recording is running.
     private(set) var isRecording = false
 
+    /// Whether the gesture waits for a moment to pass, so a timer would be pending.
+    var hasPendingDeadline: Bool {
+        gesture.deadline != nil
+    }
+
     /// `modifierOnly` tells whether the replayed shortcut is made only of modifiers.
     init(modifierOnly: Bool = false) {
         self.modifierOnly = modifierOnly

@@ -111,9 +111,12 @@ struct HotkeyGestureControllerTests {
     }
 
     @Test func interruptedHoldCancels() async {
-        press(at: 0, modifierOnly: true)
+        let scheduled = virtualTimeController()
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
         clock.now = HotkeyGesture.chordHoldThreshold
+        scheduled.scheduler.runPending()
         #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+        let controller = scheduled.controller
 
         controller.hotkeyInterrupted()
         #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
@@ -122,13 +125,54 @@ struct HotkeyGestureControllerTests {
     }
 
     @Test func chordInterruptedBeforeItsThresholdNeverMutesOrRecords() async {
-        press(at: 0, modifierOnly: true)
-        controller.hotkeyInterrupted()
+        let scheduled = virtualTimeController()
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
+        scheduled.controller.hotkeyInterrupted()
         clock.now = 1
-        try? await Task.sleep(for: .milliseconds(Int(HotkeyGesture.chordHoldThreshold * 1000) + 100))
+        scheduled.scheduler.runPending()
+        await mainQueueDrained()
 
         #expect(await harness.calls().isEmpty)
         #expect(harness.state == .idle)
+        #expect(!scheduled.scheduler.hasPendingWork)
+    }
+
+    @Test func keyJoiningASecondChordPressNeverMutesOrRecords() async {
+        let scheduled = virtualTimeController()
+        clock.now = 0.07
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
+        clock.now = 0.13
+        scheduled.controller.hotkeyReleased()
+        clock.now = 0.16
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
+        clock.now = 0.22
+        scheduled.controller.hotkeyInterrupted()
+        clock.now = 5
+        scheduled.scheduler.runPending()
+        await mainQueueDrained()
+
+        #expect(await harness.calls().isEmpty)
+        #expect(harness.state == .idle)
+        #expect(!scheduled.scheduler.hasPendingWork)
+    }
+
+    @Test func chordDoubleTapStartsOnTheSecondRelease() async {
+        let scheduled = virtualTimeController()
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
+        clock.now = 0.1
+        scheduled.controller.hotkeyReleased()
+        clock.now = 0.2
+        scheduled.controller.hotkeyPressed(modifierOnly: true)
+        await mainQueueDrained()
+        #expect(await harness.calls().isEmpty)
+
+        clock.now = 0.3
+        scheduled.controller.hotkeyReleased()
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+        clock.now = 5
+        scheduled.scheduler.runPending()
+        #expect(harness.state == .recording)
+        #expect(!scheduled.scheduler.hasPendingWork)
     }
 
     @Test func pressIsIgnoredWhileTranscribing() async {
@@ -219,6 +263,20 @@ struct HotkeyGestureControllerTests {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
+    }
+
+    /// A second controller on the same session whose timers run only through the returned scheduler.
+    private func virtualTimeController() -> (controller: HotkeyGestureController, scheduler: ManualScheduler) {
+        let clock = self.clock
+        let scheduler = ManualScheduler()
+        let controller = HotkeyGestureController(
+            session: harness.session,
+            commands: harness.coordinator,
+            now: { clock.now },
+            schedule: { scheduler.schedule(after: $0, $1) }
+        )
+        controller.start()
+        return (controller, scheduler)
     }
 
     private func press(at time: TimeInterval, modifierOnly: Bool = false) {

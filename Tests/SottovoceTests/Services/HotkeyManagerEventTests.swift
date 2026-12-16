@@ -23,6 +23,7 @@ struct HotkeyManagerEventTests {
             #expect(replay.starts == recordings.starts, "recordings started")
             #expect(replay.isRecording == recordings.runningAtEnd, "recording running at the end")
         }
+        #expect(!replay.hasPendingDeadline, "a gesture timer is left pending")
     }
 
     @Test(arguments: HotkeyScenarios.globeKey)
@@ -129,6 +130,8 @@ struct HotkeyManagerEventTests {
             manager.endShortcutCapture()
         case .tapReset:
             manager.resetHeldState()
+        case .stopMonitoring:
+            manager.stop()
         case .setHotkey(let keyCode, let modifiers):
             manager.setHotkey(keyCode: keyCode.map(UInt16.init), modifiers: modifiers)
         case .keyDown, .keyUp, .flagsChanged, .pause, .hold:

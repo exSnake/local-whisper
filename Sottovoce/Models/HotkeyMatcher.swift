@@ -7,6 +7,8 @@ import CoreGraphics
 /// its repeats and its release, and reports one `down` and one `up`. A release is consumed only
 /// when its press was. Events of a modifier-only shortcut are never consumed; pressing a key or an
 /// extra modifier while it is held reports `cancel` and blocks it until every modifier is released.
+/// After it is released, the next key pressed reports `cancel` once, and so do stopping and
+/// rebinding while it is held or a release is unanswered, so a pending tap is never completed later.
 /// A Globe shortcut claims an Fn press under the same exact modifier rule, from the tap or the Fn/Globe
 /// key monitors; an Fn press refused for its modifiers keeps both from claiming until Fn is released.
 /// While it is held, another modifier pressed reports `cancel` and one of its modifiers released reports
@@ -24,6 +26,8 @@ struct HotkeyMatcher {
     private var hotkeyKeyHeld = false
     /// Set when the held modifiers are part of another shortcut, until every modifier is released.
     private var modifierChordBlocked = false
+    /// Whether a modifier-only shortcut was released and no key or new press has followed.
+    private var chordReleaseUnanswered = false
     /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
     /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
     private var fnKeyHeld = false
@@ -124,19 +128,25 @@ struct HotkeyMatcher {
         return .up
     }
 
-    /// Forget the held state without reporting it, as monitoring stops.
-    mutating func stop() {
+    /// Forget the held state as monitoring stops. Returns `cancel` when a modifier-only shortcut is
+    /// held or its release is unanswered; a held key or Globe shortcut is forgotten without a report.
+    mutating func stop() -> Callback? {
+        let pendingChord = shortcut.keyCode == nil && (isKeyDown || chordReleaseUnanswered)
+        chordReleaseUnanswered = false
         isKeyDown = false
         hotkeyKeyHeld = false
         globePressHidden = false
         modifierChordBlocked = false
         fnKeyHeld = false
         globePressRefused = false
+        return pendingChord ? .cancel : nil
     }
 
-    /// Follow `newShortcut` from now on. Returns `cancel` when a hotkey was held: the hold belongs
-    /// to the old shortcut, whose release no longer matches.
+    /// Follow `newShortcut` from now on. Returns `cancel` when a hotkey was held, or a modifier-only
+    /// release is unanswered: the gesture belongs to the old shortcut.
     mutating func rebind(to newShortcut: Shortcut) -> Callback? {
+        let releaseUnanswered = chordReleaseUnanswered
+        chordReleaseUnanswered = false
         if newShortcut.usesGlobeKey != shortcut.usesGlobeKey {
             fnKeyWasPressed = false
             globePressRefused = false
@@ -145,7 +155,7 @@ struct HotkeyMatcher {
         modifierChordBlocked = false
         hotkeyKeyHeld = false
         globePressHidden = false
-        guard isKeyDown else { return nil }
+        guard isKeyDown else { return releaseUnanswered ? .cancel : nil }
         isKeyDown = false
         return .cancel
     }
@@ -256,7 +266,9 @@ struct HotkeyMatcher {
             if !held.isEmpty {
                 modifierChordBlocked = true
             }
-            return .pass
+            guard chordReleaseUnanswered else { return .pass }
+            chordReleaseUnanswered = false
+            return Outcome(consumed: false, transition: .chordTapInterruptedByKey)
 
         case .flagsChanged:
             if held.isEmpty {
@@ -266,12 +278,14 @@ struct HotkeyMatcher {
                 guard held != required else { return .pass }
                 isKeyDown = false
                 guard held.isSuperset(of: required) else {
+                    chordReleaseUnanswered = true
                     return Outcome(consumed: false, transition: .chordReleased)
                 }
                 modifierChordBlocked = true
                 return Outcome(consumed: false, transition: .chordCancelledByModifier)
             }
             guard held == required && !modifierChordBlocked else { return .pass }
+            chordReleaseUnanswered = false
             isKeyDown = true
             return Outcome(consumed: false, transition: .chordPressed)
 

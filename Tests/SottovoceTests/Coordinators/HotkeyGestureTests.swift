@@ -188,12 +188,12 @@ struct HotkeyGestureTests {
         #expect(gesture.press(at: 6, modifierOnly: true) == [])
     }
 
-    @Test func chordDoubleTapStartsOnTheSecondPressAndLatches() {
+    @Test func chordDoubleTapStartsOnTheSecondReleaseAndLatches() {
         var gesture = HotkeyGesture()
         _ = gesture.press(at: 0, modifierOnly: true)
         _ = gesture.release(at: 0.1)
-        #expect(gesture.press(at: 0.3, modifierOnly: true) == [.start])
-        #expect(gesture.release(at: 0.4) == nil)
+        #expect(gesture.press(at: 0.3, modifierOnly: true) == [])
+        #expect(gesture.release(at: 0.4) == .start)
         #expect(gesture.tick(at: 5) == nil)
         #expect(gesture.press(at: 6, modifierOnly: true) == [])
         #expect(gesture.release(at: 6.1) == .stopAndTranscribe)
@@ -214,6 +214,50 @@ struct HotkeyGestureTests {
         _ = gesture.press(at: 0, modifierOnly: true)
         #expect(gesture.press(at: 0.5, modifierOnly: true) == [.start])
         #expect(gesture.release(at: 2) == .stopAndTranscribe)
+    }
+
+    @Test func keyJoiningTheSecondChordPressRecordsNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0.07, modifierOnly: true)
+        _ = gesture.release(at: 0.13)
+        #expect(gesture.press(at: 0.16, modifierOnly: true) == [])
+        #expect(gesture.deadline == 0.16 + HotkeyGesture.chordHoldThreshold)
+        #expect(gesture.interrupt() == nil)
+        #expect(gesture.deadline == nil)
+        #expect(gesture.tick(at: 5) == nil)
+    }
+
+    @Test func secondChordPressHeldPastTheThresholdStartsAndLatches() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        _ = gesture.release(at: 0.1)
+        _ = gesture.press(at: 0.2, modifierOnly: true)
+        #expect(gesture.tick(at: 0.4) == .start)
+        #expect(gesture.release(at: 1) == nil)
+        #expect(gesture.tick(at: 5) == nil)
+        #expect(gesture.press(at: 6, modifierOnly: true) == [])
+        #expect(gesture.release(at: 6.1) == .stopAndTranscribe)
+    }
+
+    @Test func keyBetweenTwoChordTapsForgetsTheFirst() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        _ = gesture.release(at: 0.1)
+        #expect(gesture.interrupt() == nil)
+        #expect(gesture.deadline == nil)
+        #expect(gesture.press(at: 0.2, modifierOnly: true) == [])
+        #expect(gesture.release(at: 0.3) == nil)
+        #expect(gesture.tick(at: 5) == nil)
+    }
+
+    @Test func resetKeepsAChordTapThatRecordedNothing() {
+        var gesture = HotkeyGesture()
+        _ = gesture.press(at: 0, modifierOnly: true)
+        _ = gesture.release(at: 0.1)
+        gesture.reset()
+        _ = gesture.press(at: 0.2, modifierOnly: true)
+        gesture.reset()
+        #expect(gesture.release(at: 0.3) == .start)
     }
 
     @Test func resetKeepsAChordWaitingForItsThreshold() {

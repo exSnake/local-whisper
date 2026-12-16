@@ -94,12 +94,15 @@ final class HotkeyManager: ShortcutCaptureControl {
         dispatch(callback)
     }
 
-    /// Stop monitoring and forget a held hotkey without reporting it.
+    /// Stop monitoring. A held key or Globe hotkey is forgotten without a report; a modifier-only
+    /// one held or just tapped is reported cancelled, after any callback already queued.
     func stop() {
         eventTap.remove()
         tapLocation = nil
         fnMonitor.stop()
-        matcher.stop()
+        if let callback = matcher.stop() {
+            dispatch(callback)
+        }
         print("[HotkeyManager] Stopped monitoring")
     }
 
@@ -208,6 +211,8 @@ final class HotkeyManager: ShortcutCaptureControl {
             hotkeyLogger.info("Modifier-only hotkey CANCELLED by a key press")
         case .chordCancelledByModifier:
             hotkeyLogger.info("Modifier-only hotkey CANCELLED by an extra modifier")
+        case .chordTapInterruptedByKey:
+            hotkeyLogger.info("Modifier-only hotkey tap forgotten after a key press")
         }
     }
 
