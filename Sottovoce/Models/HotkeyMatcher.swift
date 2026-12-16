@@ -1,0 +1,239 @@
+import CoreGraphics
+
+/// Follows the dictation shortcut through tap events, the Fn/Globe key monitors, shortcut capture
+/// and tap resets, and decides what each input means for the hotkey.
+///
+/// A key shortcut claims its key press when the required modifiers are held, consumes that press,
+/// its repeats and its release, and reports one `down` and one `up`. A release is consumed only
+/// when its press was. Events of a modifier-only shortcut are never consumed; pressing a key or an
+/// extra modifier while it is held reports `cancel` and blocks it until every modifier is released.
+/// While a shortcut is being captured nothing is consumed and nothing is reported.
+struct HotkeyMatcher {
+    /// The shortcut followed. Assigning keeps every held state; `rebind(to:)` is the user's change.
+    var shortcut: Shortcut
+    /// Whether a new shortcut is being recorded.
+    private(set) var isCapturing = false
+
+    private var isKeyDown = false
+    /// Whether the shortcut key's last fresh press was claimed and its release is still due.
+    private var hotkeyKeyHeld = false
+    /// Set when the held modifiers are part of another shortcut, until every modifier is released.
+    private var modifierChordBlocked = false
+    /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
+    /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
+    private var fnKeyHeld = false
+    /// Whether the Fn/Globe key monitors saw Fn pressed alone and not yet released.
+    private var fnKeyWasPressed = false
+
+    init(shortcut: Shortcut) {
+        self.shortcut = shortcut
+    }
+
+    /// Whether `event` must be consumed, and the transition it caused. Decided at once, so the tap
+    /// can answer synchronously.
+    mutating func handle(_ event: HotkeyEvent) -> Outcome {
+        guard !isCapturing else { return .pass }
+        if event.kind == .flagsChanged {
+            trackFnKey(event)
+        }
+        guard let keyCode = shortcut.keyCode else {
+            return handleModifierChord(event)
+        }
+
+        switch event.kind {
+        case .keyDown:
+            return keyDown(event, shortcutKey: keyCode)
+        case .keyUp:
+            return keyUp(event, shortcutKey: keyCode)
+        case .flagsChanged:
+            return modifiersChanged(event)
+        }
+    }
+
+    /// The callback for a flagsChanged event seen by the Fn/Globe key monitors. `fnPressed` tells
+    /// whether Fn is held and `otherModifiersHeld` whether Control, Option, Shift or Command are.
+    /// Only Fn pressed alone counts, and a press already reported by the tap is not reported again.
+    mutating func handleFnMonitor(fnPressed: Bool, otherModifiersHeld: Bool) -> Callback? {
+        guard !isCapturing else { return nil }
+        if fnPressed && !otherModifiersHeld && !fnKeyWasPressed {
+            fnKeyWasPressed = true
+            guard !isKeyDown else { return nil }
+            isKeyDown = true
+            return .down
+        }
+        if !fnPressed && fnKeyWasPressed {
+            fnKeyWasPressed = false
+            guard isKeyDown else { return nil }
+            isKeyDown = false
+            return .up
+        }
+        return nil
+    }
+
+    /// Stop acting on the hotkey while a new shortcut is recorded. Returns `cancel` when a hotkey was held.
+    mutating func beginCapture() -> Callback? {
+        guard !isCapturing else { return nil }
+        isCapturing = true
+        hotkeyKeyHeld = false
+        modifierChordBlocked = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        guard isKeyDown else { return nil }
+        isKeyDown = false
+        return .cancel
+    }
+
+    /// Act on the hotkey again. `heldModifiers` are the modifiers down on the keyboard at this moment:
+    /// they belong to the shortcut just recorded, so they block a modifier-only shortcut until released.
+    mutating func endCapture(heldModifiers: CGEventFlags) {
+        guard isCapturing else { return }
+        isCapturing = false
+        hotkeyKeyHeld = false
+        fnKeyHeld = false
+        fnKeyWasPressed = false
+        modifierChordBlocked = !heldModifiers.intersection(Shortcut.chordModifiers).isEmpty
+    }
+
+    /// Drop the held state after the tap was disabled, since events may have been missed.
+    /// Returns `up` when a hotkey was held.
+    mutating func resetHeldState() -> Callback? {
+        hotkeyKeyHeld = false
+        modifierChordBlocked = false
+        fnKeyHeld = false
+        guard isKeyDown else { return nil }
+        isKeyDown = false
+        return .up
+    }
+
+    /// Forget the held state without reporting it, as monitoring stops.
+    mutating func stop() {
+        isKeyDown = false
+        hotkeyKeyHeld = false
+        modifierChordBlocked = false
+        fnKeyHeld = false
+    }
+
+    /// Follow `newShortcut` from now on. A hold in progress stays held.
+    mutating func rebind(to newShortcut: Shortcut) {
+        if newShortcut.usesGlobeKey != shortcut.usesGlobeKey {
+            fnKeyWasPressed = false
+        }
+        shortcut = newShortcut
+        modifierChordBlocked = false
+    }
+
+    private mutating func keyDown(_ event: HotkeyEvent, shortcutKey: UInt16) -> Outcome {
+        guard event.keyCode == shortcutKey else { return .pass }
+        if event.isAutorepeat {
+            return hotkeyKeyHeld ? .consume : .pass
+        }
+        guard hasRequiredModifiers(event.flags) else {
+            hotkeyKeyHeld = false
+            return .pass
+        }
+        hotkeyKeyHeld = true
+        guard !isKeyDown else { return .consume }
+        isKeyDown = true
+        return Outcome(consumed: true, transition: .keyPressed)
+    }
+
+    private mutating func keyUp(_ event: HotkeyEvent, shortcutKey: UInt16) -> Outcome {
+        guard event.keyCode == shortcutKey && hotkeyKeyHeld else { return .pass }
+        hotkeyKeyHeld = false
+        guard isKeyDown else { return .consume }
+        isKeyDown = false
+        return Outcome(consumed: true, transition: .keyReleased)
+    }
+
+    private mutating func modifiersChanged(_ event: HotkeyEvent) -> Outcome {
+        if shortcut.usesGlobeKey {
+            let fnPressed = event.flags.contains(.maskSecondaryFn)
+            if fnPressed && !isKeyDown {
+                isKeyDown = true
+                return Outcome(consumed: true, transition: .globePressed)
+            }
+            if !fnPressed && isKeyDown {
+                isKeyDown = false
+                return Outcome(consumed: true, transition: .globeReleased)
+            }
+        }
+        guard isKeyDown && !hasRequiredModifiers(event.flags) else { return .pass }
+        isKeyDown = false
+        return Outcome(consumed: false, transition: .keyModifiersReleased)
+    }
+
+    /// Follow the physical Fn/Globe key from a flagsChanged event.
+    private mutating func trackFnKey(_ event: HotkeyEvent) {
+        let hasFn = event.flags.contains(.maskSecondaryFn)
+        if Shortcut.isGlobeKey(event.keyCode) {
+            fnKeyHeld = hasFn
+        } else if !hasFn {
+            fnKeyHeld = false
+        }
+    }
+
+    /// Track a modifier-only shortcut. A held Fn/Globe key counts as an extra modifier.
+    private mutating func handleModifierChord(_ event: HotkeyEvent) -> Outcome {
+        var held = event.flags.intersection(Shortcut.chordModifiers)
+        if fnKeyHeld {
+            held.insert(.maskSecondaryFn)
+        }
+        let required = shortcut.modifiers.intersection(Shortcut.chordModifiers)
+
+        switch event.kind {
+        case .keyDown:
+            if isKeyDown {
+                isKeyDown = false
+                modifierChordBlocked = true
+                return Outcome(consumed: false, transition: .chordCancelledByKey)
+            }
+            if !held.isEmpty {
+                modifierChordBlocked = true
+            }
+            return .pass
+
+        case .flagsChanged:
+            if held.isEmpty {
+                modifierChordBlocked = false
+            }
+            if isKeyDown {
+                guard held != required else { return .pass }
+                isKeyDown = false
+                guard held.isSuperset(of: required) else {
+                    return Outcome(consumed: false, transition: .chordReleased)
+                }
+                modifierChordBlocked = true
+                return Outcome(consumed: false, transition: .chordCancelledByModifier)
+            }
+            guard held == required && !modifierChordBlocked else { return .pass }
+            isKeyDown = true
+            return Outcome(consumed: false, transition: .chordPressed)
+
+        case .keyUp:
+            return .pass
+        }
+    }
+
+    /// Whether `flags` hold the shortcut's modifiers. No modifiers, or Fn alone, accept any;
+    /// otherwise Control, Option, Shift and Command must be exactly the required ones, and Fn is ignored.
+    private func hasRequiredModifiers(_ flags: CGEventFlags) -> Bool {
+        let modifiers = shortcut.modifiers
+        if modifiers.isEmpty || modifiers == .maskSecondaryFn {
+            return true
+        }
+
+        let hasControl = !modifiers.contains(.maskControl) || flags.contains(.maskControl)
+        let hasShift = !modifiers.contains(.maskShift) || flags.contains(.maskShift)
+        let hasOption = !modifiers.contains(.maskAlternate) || flags.contains(.maskAlternate)
+        let hasCommand = !modifiers.contains(.maskCommand) || flags.contains(.maskCommand)
+
+        let flagsWithoutFn = CGEventFlags(rawValue: flags.rawValue & ~CGEventFlags.maskSecondaryFn.rawValue)
+        let controlMatch = modifiers.contains(.maskControl) == flagsWithoutFn.contains(.maskControl)
+        let shiftMatch = modifiers.contains(.maskShift) == flagsWithoutFn.contains(.maskShift)
+        let optionMatch = modifiers.contains(.maskAlternate) == flagsWithoutFn.contains(.maskAlternate)
+        let commandMatch = modifiers.contains(.maskCommand) == flagsWithoutFn.contains(.maskCommand)
+
+        return hasControl && hasShift && hasOption && hasCommand &&
+               controlMatch && shiftMatch && optionMatch && commandMatch
+    }
+}

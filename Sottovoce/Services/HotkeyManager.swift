@@ -5,12 +5,15 @@ import os.log
 
 private let hotkeyLogger = Logger(subsystem: "com.exsnake.sottovoce", category: "HotkeyManager")
 
-/// Manages global keyboard shortcuts using CGEvent API
+/// Owns the global event tap and the Fn/Globe key monitors, turns their events into
+/// `HotkeyMatcher` inputs and reports the hotkey through `onKeyDown`, `onKeyUp` and `onCancel`.
+///
+/// Whether a tap event is consumed is decided synchronously; callbacks run later on the main queue.
 final class HotkeyManager: @unchecked Sendable {
     static let shared = HotkeyManager()
 
     /// The shortcut in use, `Shortcut.default` until one is set or loaded.
-    private(set) var shortcut: Shortcut = .default
+    var shortcut: Shortcut { matcher.shortcut }
 
     /// The key of the shortcut, or `nil` for a shortcut made only of modifiers.
     var keyCode: UInt16? { shortcut.keyCode }
@@ -19,24 +22,14 @@ final class HotkeyManager: @unchecked Sendable {
     fileprivate var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var fnKeyMonitor: Any?
-    private var fnKeyWasPressed = false
-    
+
     var onKeyDown: (() -> Void)?
     var onKeyUp: (() -> Void)?
     /// Called instead of `onKeyUp` when a held modifier-only shortcut turns out to be
-    /// the start of another shortcut: a key or an extra modifier was pressed.
+    /// the start of another shortcut, or a held hotkey is interrupted by a shortcut capture.
     var onCancel: (() -> Void)?
-    
-    private var isKeyDown = false
-    private var hotkeyKeyHeld = false
-    /// Set when the held modifiers are part of another shortcut, until every modifier is released.
-    private var modifierChordBlocked = false
-    /// Whether Fn/Globe is physically held. Set only by the Fn key's own flagsChanged events,
-    /// because keys on the Fn layer, such as arrows and function keys, also carry the Fn flag.
-    private var fnKeyHeld = false
-    /// Set while a new shortcut is being recorded.
-    private var isCapturing = false
-    
+
+    private var matcher = HotkeyMatcher(shortcut: .default)
     private let store: ShortcutStore
     private let formatter: ShortcutFormatter
     private let modifierFlags: () -> CGEventFlags
@@ -52,34 +45,30 @@ final class HotkeyManager: @unchecked Sendable {
         self.formatter = formatter
         self.modifierFlags = modifierFlags
     }
-    
-    /// Start monitoring for global hotkey
+
+    /// Start monitoring for the global hotkey. Needs the Accessibility permission.
     func start() {
         guard eventTap == nil else { return }
-        
-        // Check accessibility permission
+
         guard AXIsProcessTrusted() else {
             print("[HotkeyManager] Accessibility permission not granted")
             return
         }
-        
+
         let eventMask: CGEventMask = (1 << CGEventType.keyDown.rawValue) |
                                       (1 << CGEventType.keyUp.rawValue) |
                                       (1 << CGEventType.flagsChanged.rawValue)
-        
-        // Create event tap at HID level to intercept before system handlers (like dictation)
-        // Using .cghidEventTap captures events at the lowest level, before macOS processes them
-        // This allows us to override system shortcuts like F5 (dictation)
+
+        // The HID level sees events before system shortcuts such as F5 dictation.
         guard let tap = CGEvent.tapCreate(
-            tap: .cghidEventTap,  // HID level - intercepts before system
-            place: .headInsertEventTap,  // Insert at head to get first priority
-            options: .defaultTap,  // Can modify/consume events
+            tap: .cghidEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
             eventsOfInterest: eventMask,
             callback: hotkeyCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
             print("[HotkeyManager] Failed to create HID event tap, falling back to session tap")
-            // Fallback to session tap if HID tap fails
             guard let sessionTap = CGEvent.tapCreate(
                 tap: .cgSessionEventTap,
                 place: .headInsertEventTap,
@@ -100,346 +89,195 @@ final class HotkeyManager: @unchecked Sendable {
             }
             return
         }
-        
+
         eventTap = tap
         runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        
+
         if let source = runLoopSource {
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
             print("[HotkeyManager] Started monitoring with HID event tap (can override system shortcuts)")
         }
-        
-        // Also add NSEvent monitor for Globe/Fn key detection (flagsChanged)
-        // This can sometimes catch modifier keys that CGEvent misses
+
         startFnKeyMonitor()
     }
-    
-    /// Start monitoring for Globe/Fn key using NSEvent
+
+    /// Watch flagsChanged events for the Globe/Fn key, both while another app is active and while this one is.
     private func startFnKeyMonitor() {
         guard shortcut.usesGlobeKey else { return }
-        
-        // Use BOTH global and local monitors to catch the Fn key
-        // Global monitor catches events when app is not focused
+
         fnKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.handleFnKeyFlags(event.modifierFlags)
         }
-        
-        // Also add local monitor for when our app has focus
+
         let localMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.handleFnKeyFlags(event.modifierFlags)
             return event
         }
-        
-        // Store local monitor reference (we'll clean it up with the global one)
+
         objc_setAssociatedObject(self, "localFnMonitor", localMonitor, .OBJC_ASSOCIATION_RETAIN)
-        
+
         print("[HotkeyManager] Started NSEvent monitors for Globe/Fn key")
     }
-    
+
     /// Handle the modifiers of a flagsChanged event seen by the Fn/Globe key monitors.
     func handleFnKeyFlags(_ modifierFlags: NSEvent.ModifierFlags) {
-        guard !isCapturing else { return }
-        let fnPressed = modifierFlags.contains(.function)
-        
-        // Only check Fn flag - the Globe key sets the .function modifier
-        // Also check that NO other modifiers are pressed (pure Globe key press)
         let otherModifiers: NSEvent.ModifierFlags = [.shift, .control, .option, .command]
-        let hasOtherModifiers = !modifierFlags.intersection(otherModifiers).isEmpty
-        
-        // Detect Globe/Fn key press and release (only when no other modifiers)
-        if fnPressed && !hasOtherModifiers && !fnKeyWasPressed {
-            // Fn key just pressed alone
-            fnKeyWasPressed = true
-            if !isKeyDown {
-                isKeyDown = true
-                print("[HotkeyManager] Globe/Fn key DOWN - starting recording")
-                DispatchQueue.main.async { [weak self] in
-                    self?.onKeyDown?()
-                }
-            }
-        } else if !fnPressed && fnKeyWasPressed {
-            // Fn key just released
-            fnKeyWasPressed = false
-            if isKeyDown {
-                isKeyDown = false
-                print("[HotkeyManager] Globe/Fn key UP - stopping recording")
-                DispatchQueue.main.async { [weak self] in
-                    self?.onKeyUp?()
-                }
-            }
+        guard let callback = matcher.handleFnMonitor(
+            fnPressed: modifierFlags.contains(.function),
+            otherModifiersHeld: !modifierFlags.intersection(otherModifiers).isEmpty
+        ) else { return }
+
+        if callback == .down {
+            print("[HotkeyManager] Globe/Fn key DOWN - starting recording")
+        } else {
+            print("[HotkeyManager] Globe/Fn key UP - stopping recording")
         }
+        dispatch(callback)
     }
-    
-    /// Stop monitoring
+
+    /// Stop monitoring and forget a held hotkey without reporting it.
     func stop() {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
-        
+
         if let source = runLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
         }
-        
+
         if let monitor = fnKeyMonitor {
             NSEvent.removeMonitor(monitor)
             fnKeyMonitor = nil
         }
-        
-        // Also remove local monitor
+
         if let localMonitor = objc_getAssociatedObject(self, "localFnMonitor") {
             NSEvent.removeMonitor(localMonitor)
             objc_setAssociatedObject(self, "localFnMonitor", nil, .OBJC_ASSOCIATION_RETAIN)
         }
-        
+
         eventTap = nil
         runLoopSource = nil
-        isKeyDown = false
-        hotkeyKeyHeld = false
-        modifierChordBlocked = false
-        fnKeyHeld = false
+        matcher.stop()
         print("[HotkeyManager] Stopped monitoring")
     }
-    
+
     /// Stop acting on the hotkey while a new shortcut is being recorded: no event is consumed
     /// and no callback fires, so the recorder sees every key. A hotkey held at this moment is cancelled.
     func beginShortcutCapture() {
-        guard !isCapturing else { return }
-        isCapturing = true
-        hotkeyKeyHeld = false
-        modifierChordBlocked = false
-        fnKeyHeld = false
-        fnKeyWasPressed = false
-        if isKeyDown {
-            isKeyDown = false
-            DispatchQueue.main.async { [weak self] in
-                self?.onCancel?()
-            }
+        if let callback = matcher.beginCapture() {
+            dispatch(callback)
         }
     }
-    
-    /// Act on the hotkey again after `beginShortcutCapture()`.
+
+    /// Act on the hotkey again after `beginShortcutCapture()`. Modifiers still held then block a
+    /// modifier-only shortcut until they are released.
     func endShortcutCapture() {
-        guard isCapturing else { return }
-        isCapturing = false
-        hotkeyKeyHeld = false
-        fnKeyHeld = false
-        fnKeyWasPressed = false
-        // Modifiers still down belong to the shortcut just recorded, so they must not start one.
-        modifierChordBlocked = !modifierFlags().intersection(Shortcut.chordModifiers).isEmpty
+        matcher.endCapture(heldModifiers: modifierFlags())
     }
-    
-    /// Drop any held-hotkey state after the tap was disabled, since events may have been missed
+
+    /// Drop any held-hotkey state after the tap was disabled, since events may have been missed.
+    /// A held hotkey is reported released.
     func resetHeldState() {
-        hotkeyKeyHeld = false
-        modifierChordBlocked = false
-        fnKeyHeld = false
-        if isKeyDown {
-            isKeyDown = false
+        if let callback = matcher.resetHeldState() {
+            dispatch(callback)
+        }
+    }
+
+    /// Handle a tap event. Returns whether the event must be consumed.
+    func handleEvent(_ event: CGEvent) -> Bool {
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        let flags = event.flags
+        if !matcher.isCapturing {
+            logTapEvent(event.type, keyCode: keyCode, flags: flags)
+        }
+        guard let kind = Self.kind(of: event.type) else { return false }
+
+        let outcome = matcher.handle(HotkeyEvent(
+            kind: kind,
+            keyCode: keyCode,
+            isAutorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+            flags: flags
+        ))
+        if let transition = outcome.transition {
+            report(transition)
+        }
+        return outcome.consumed
+    }
+
+    private static func kind(of type: CGEventType) -> HotkeyEvent.Kind? {
+        switch type {
+        case .keyDown: return .keyDown
+        case .keyUp: return .keyUp
+        case .flagsChanged: return .flagsChanged
+        default: return nil
+        }
+    }
+
+    private func logTapEvent(_ type: CGEventType, keyCode: UInt16, flags: CGEventFlags) {
+        if Shortcut.isGlobeKey(keyCode) || flags.contains(.maskSecondaryFn) {
+            NSLog("[HotkeyManager] Fn/Globe key detected - keyCode: %d, flags: %llu", keyCode, flags.rawValue)
+        }
+        guard type == .flagsChanged && shortcut.keyCode != nil else { return }
+        let logMsg = "[HotkeyManager] Flags changed: rawValue=\(flags.rawValue), keyCode=\(keyCode), hasFn=\(flags.contains(.maskSecondaryFn))"
+        print(logMsg)
+        NSLog("%@", logMsg)
+        hotkeyLogger.debug("Flags changed: \(flags.rawValue), keyCode: \(keyCode)")
+    }
+
+    private func report(_ transition: HotkeyMatcher.Transition) {
+        logTransition(transition)
+        switch transition {
+        case .keyPressed:
             DispatchQueue.main.async { [weak self] in
+                hotkeyLogger.info("Calling onKeyDown callback")
+                self?.onKeyDown?()
+            }
+        case .keyReleased:
+            DispatchQueue.main.async { [weak self] in
+                hotkeyLogger.info("Calling onKeyUp callback")
                 self?.onKeyUp?()
             }
+        default:
+            dispatch(transition.callback)
         }
     }
-    
-    /// Handle keyboard event. Returns whether the event must be consumed.
-    func handleEvent(_ event: CGEvent) -> Bool {
-        guard !isCapturing else { return false }
-        let type = event.type
-        let currentKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-        let currentFlags = event.flags
-        
-        if Shortcut.isGlobeKey(currentKeyCode) || currentFlags.contains(.maskSecondaryFn) {
-            NSLog("[HotkeyManager] Fn/Globe key detected - keyCode: %d, flags: %llu", currentKeyCode, currentFlags.rawValue)
-        }
-        
-        if type == .flagsChanged {
-            trackFnKey(keyCode: currentKeyCode, flags: currentFlags)
-        }
-        
-        guard let keyCode else {
-            handleModifierChord(type: type, flags: currentFlags)
-            return false
-        }
-        
-        // Check if our hotkey modifiers are pressed
-        let hasRequiredModifiers = checkModifiers(currentFlags)
-        
-        switch type {
-        case .keyDown:
-            // A repeat only belongs to the hotkey if its fresh press was claimed
-            if currentKeyCode == keyCode && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-                return hotkeyKeyHeld
-            }
 
-            // Check if this is our hotkey
-            if currentKeyCode == keyCode && hasRequiredModifiers {
-                hotkeyKeyHeld = true
-                if !isKeyDown {
-                    hotkeyLogger.info("Hotkey DOWN detected!")
-                    isKeyDown = true
-                    DispatchQueue.main.async { [weak self] in
-                        hotkeyLogger.info("Calling onKeyDown callback")
-                        self?.onKeyDown?()
-                    }
-                }
-                return true // Always consume the event to prevent character input
-            }
-            
-            if currentKeyCode == keyCode {
-                hotkeyKeyHeld = false
-            }
-            
-        case .keyUp:
-            // Only consume the release of a key whose press we consumed
-            if currentKeyCode == keyCode && hotkeyKeyHeld {
-                hotkeyKeyHeld = false
-                if isKeyDown {
-                    hotkeyLogger.info("Hotkey UP detected!")
-                    isKeyDown = false
-                    DispatchQueue.main.async { [weak self] in
-                        hotkeyLogger.info("Calling onKeyUp callback")
-                        self?.onKeyUp?()
-                    }
-                }
-                return true // Always consume to prevent any residual character input
-            }
-            
-        case .flagsChanged:
-            // Log all flag changes for debugging Globe key
-            let logMsg = "[HotkeyManager] Flags changed: rawValue=\(currentFlags.rawValue), keyCode=\(currentKeyCode), hasFn=\(currentFlags.contains(.maskSecondaryFn))"
-            print(logMsg)
-            NSLog("%@", logMsg)
-            hotkeyLogger.debug("Flags changed: \(currentFlags.rawValue), keyCode: \(currentKeyCode)")
-            
-            // Check if Globe/Fn key is the trigger (no other key, just the modifier)
-            // Globe key sets maskSecondaryFn when pressed
-            if Shortcut.isGlobeKey(keyCode) {
-                let fnPressed = currentFlags.contains(.maskSecondaryFn)
-                if fnPressed && !isKeyDown {
-                    hotkeyLogger.info("Globe/Fn key DOWN detected via flagsChanged!")
-                    isKeyDown = true
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onKeyDown?()
-                    }
-                    return true
-                } else if !fnPressed && isKeyDown {
-                    hotkeyLogger.info("Globe/Fn key UP detected via flagsChanged!")
-                    isKeyDown = false
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onKeyUp?()
-                    }
-                    return true
-                }
-            }
-            
-            // Handle case where modifiers are released before the key
-            if isKeyDown && !hasRequiredModifiers {
-                isKeyDown = false
-                DispatchQueue.main.async { [weak self] in
-                    self?.onKeyUp?()
-                }
-            }
-            
-        default:
+    private func logTransition(_ transition: HotkeyMatcher.Transition) {
+        switch transition {
+        case .keyPressed:
+            hotkeyLogger.info("Hotkey DOWN detected!")
+        case .keyReleased:
+            hotkeyLogger.info("Hotkey UP detected!")
+        case .keyModifiersReleased:
             break
+        case .globePressed:
+            hotkeyLogger.info("Globe/Fn key DOWN detected via flagsChanged!")
+        case .globeReleased:
+            hotkeyLogger.info("Globe/Fn key UP detected via flagsChanged!")
+        case .chordPressed:
+            hotkeyLogger.info("Modifier-only hotkey DOWN detected!")
+        case .chordReleased:
+            hotkeyLogger.info("Modifier-only hotkey UP detected!")
+        case .chordCancelledByKey:
+            hotkeyLogger.info("Modifier-only hotkey CANCELLED by a key press")
+        case .chordCancelledByModifier:
+            hotkeyLogger.info("Modifier-only hotkey CANCELLED by an extra modifier")
         }
-        
-        return false // Don't consume the event
     }
-    
-    /// Follow the physical Fn/Globe key from a flagsChanged event.
-    private func trackFnKey(keyCode: UInt16, flags: CGEventFlags) {
-        let hasFn = flags.contains(.maskSecondaryFn)
-        if Shortcut.isGlobeKey(keyCode) {
-            fnKeyHeld = hasFn
-        } else if !hasFn {
-            fnKeyHeld = false
-        }
-    }
-    
-    /// Track a modifier-only shortcut. Its events are never consumed, so other apps still see the modifiers.
-    /// A held Fn/Globe key counts as an extra modifier.
-    private func handleModifierChord(type: CGEventType, flags: CGEventFlags) {
-        var held = flags.intersection(Shortcut.chordModifiers)
-        if fnKeyHeld {
-            held.insert(.maskSecondaryFn)
-        }
-        let required = modifiers.intersection(Shortcut.chordModifiers)
-        
-        switch type {
-        case .keyDown:
-            if isKeyDown {
-                hotkeyLogger.info("Modifier-only hotkey CANCELLED by a key press")
-                isKeyDown = false
-                modifierChordBlocked = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.onCancel?()
-                }
-            } else if !held.isEmpty {
-                modifierChordBlocked = true
+
+    private func dispatch(_ callback: HotkeyMatcher.Callback) {
+        DispatchQueue.main.async { [weak self] in
+            switch callback {
+            case .down: self?.onKeyDown?()
+            case .up: self?.onKeyUp?()
+            case .cancel: self?.onCancel?()
             }
-            
-        case .flagsChanged:
-            if held.isEmpty {
-                modifierChordBlocked = false
-            }
-            
-            if isKeyDown {
-                guard held != required else { return }
-                isKeyDown = false
-                if held.isSuperset(of: required) {
-                    hotkeyLogger.info("Modifier-only hotkey CANCELLED by an extra modifier")
-                    modifierChordBlocked = true
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onCancel?()
-                    }
-                } else {
-                    hotkeyLogger.info("Modifier-only hotkey UP detected!")
-                    DispatchQueue.main.async { [weak self] in
-                        self?.onKeyUp?()
-                    }
-                }
-            } else if held == required && !modifierChordBlocked {
-                hotkeyLogger.info("Modifier-only hotkey DOWN detected!")
-                isKeyDown = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.onKeyDown?()
-                }
-            }
-            
-        default:
-            break
         }
     }
-    
-    /// Check if current flags match required modifiers
-    private func checkModifiers(_ flags: CGEventFlags) -> Bool {
-        // Special case: if no modifiers required (e.g., for function keys or Globe key)
-        if modifiers.isEmpty || modifiers == .maskSecondaryFn {
-            // For function keys/Globe, we accept with or without Fn modifier
-            return true
-        }
-        
-        // Check that all required modifiers are present
-        let hasControl = !modifiers.contains(.maskControl) || flags.contains(.maskControl)
-        let hasShift = !modifiers.contains(.maskShift) || flags.contains(.maskShift)
-        let hasOption = !modifiers.contains(.maskAlternate) || flags.contains(.maskAlternate)
-        let hasCommand = !modifiers.contains(.maskCommand) || flags.contains(.maskCommand)
-        
-        // Also check we don't have extra modifiers we don't want (ignore Fn modifier)
-        let flagsWithoutFn = CGEventFlags(rawValue: flags.rawValue & ~CGEventFlags.maskSecondaryFn.rawValue)
-        let controlMatch = modifiers.contains(.maskControl) == flagsWithoutFn.contains(.maskControl)
-        let shiftMatch = modifiers.contains(.maskShift) == flagsWithoutFn.contains(.maskShift)
-        let optionMatch = modifiers.contains(.maskAlternate) == flagsWithoutFn.contains(.maskAlternate)
-        let commandMatch = modifiers.contains(.maskCommand) == flagsWithoutFn.contains(.maskCommand)
-        
-        return hasControl && hasShift && hasOption && hasCommand &&
-               controlMatch && shiftMatch && optionMatch && commandMatch
-    }
-    
+
     /// Update the hotkey. Pass a `nil` key code for a modifier-only shortcut; one with fewer
-    /// than two modifiers is rejected.
+    /// than two modifiers is rejected. A hotkey held at this moment stays held.
     func setHotkey(keyCode: UInt16?, modifiers: CGEventFlags) {
         let newShortcut = Shortcut(keyCode: keyCode, modifiers: modifiers)
         guard newShortcut.isValid else {
@@ -447,11 +285,10 @@ final class HotkeyManager: @unchecked Sendable {
             return
         }
         let wasGlobeKey = shortcut.usesGlobeKey
-        
-        shortcut = newShortcut
-        modifierChordBlocked = false
+
+        matcher.rebind(to: newShortcut)
         store.save(newShortcut)
-        
+
         if wasGlobeKey != newShortcut.usesGlobeKey {
             if let monitor = fnKeyMonitor {
                 NSEvent.removeMonitor(monitor)
@@ -461,21 +298,20 @@ final class HotkeyManager: @unchecked Sendable {
                 NSEvent.removeMonitor(localMonitor)
                 objc_setAssociatedObject(self, "localFnMonitor", nil, .OBJC_ASSOCIATION_RETAIN)
             }
-            fnKeyWasPressed = false
-            
+
             if newShortcut.usesGlobeKey {
                 startFnKeyMonitor()
             }
         }
-        
+
         hotkeyLogger.info("Hotkey updated to: \(self.shortcutString)")
     }
-    
+
     /// Replace the shortcut with the one saved in the store.
     func loadSavedHotkey() {
-        shortcut = store.load(over: shortcut)
+        matcher.shortcut = store.load(over: shortcut)
     }
-    
+
     /// The shortcut as shown to the user, such as `⌃⇧Space`.
     var shortcutString: String {
         formatter.string(for: shortcut)
@@ -489,8 +325,6 @@ private func hotkeyCallback(
     event: CGEvent,
     userInfo: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
-    
-    // Handle tap disabled event
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         if let tap = HotkeyManager.shared.eventTap {
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -512,7 +346,7 @@ private func hotkeyCallback(
     let manager = Unmanaged<HotkeyManager>.fromOpaque(userInfo).takeUnretainedValue()
     
     if manager.handleEvent(event) {
-        return nil // Consume the event
+        return nil
     }
     
     return Unmanaged.passUnretained(event)
