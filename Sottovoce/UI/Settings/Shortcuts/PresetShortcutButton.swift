@@ -2,21 +2,17 @@ import SwiftUI
 
 struct PresetShortcutButton: View {
     let label: String
-    /// `nil` for a modifier-only shortcut.
-    let keyCode: UInt16?
-    let modifiers: CGEventFlags
-    @Binding var currentShortcut: String
+    let shortcut: Shortcut
+    @ObservedObject var shortcuts: ShortcutController
     var isRecommended: Bool = false
-    
-    var isSelected: Bool {
-        HotkeyManager.shared.keyCode == keyCode &&
-        HotkeyManager.shared.modifiers == modifiers
+
+    private var isSelected: Bool {
+        shortcuts.isCurrent(shortcut)
     }
-    
+
     var body: some View {
         Button {
-            HotkeyManager.shared.setHotkey(keyCode: keyCode, modifiers: modifiers)
-            currentShortcut = HotkeyManager.shared.shortcutString
+            shortcuts.apply(shortcut)
         } label: {
             HStack(spacing: 4) {
                 Text(label)

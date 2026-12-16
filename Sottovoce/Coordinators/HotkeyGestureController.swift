@@ -1,28 +1,34 @@
 import Combine
 import Foundation
 
-/// Feeds hotkey events to a `HotkeyGesture` and carries out its actions on the coordinator.
+/// Feeds hotkey events to a `HotkeyGesture` and carries out its actions through `commands`.
 /// It keeps the gesture in step with recordings started or stopped elsewhere, such as from
 /// the on-screen indicator.
 @MainActor
 final class HotkeyGestureController {
-    private let appState: AppState
+    private let session: DictationSession
+    private let commands: any DictationCommands
     private let now: () -> TimeInterval
     private var gesture = HotkeyGesture()
     private var deadlineWork: DispatchWorkItem?
-    /// Action sequences from `perform` that contain a start and are still running on the coordinator.
+    /// Action sequences from `perform` that contain a start and are still running.
     private var startsInFlight = 0
     private var cancellables = Set<AnyCancellable>()
     
     /// `now` must be monotonic and in seconds.
-    init(appState: AppState, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.appState = appState
+    init(
+        session: DictationSession,
+        commands: any DictationCommands,
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    ) {
+        self.session = session
+        self.commands = commands
         self.now = now
     }
     
     /// Start following the transcription state.
     func start() {
-        appState.$transcriptionState
+        session.$state
             .removeDuplicates()
             .sink { [weak self] state in
                 self?.transcriptionStateChanged(to: state)
@@ -33,7 +39,7 @@ final class HotkeyGestureController {
     /// The hotkey went down. Ignored while a transcription is running.
     /// `modifierOnly` tells whether the shortcut is made only of modifiers.
     func hotkeyPressed(modifierOnly: Bool) {
-        guard appState.transcriptionState != .transcribing else { return }
+        guard session.state != .transcribing else { return }
         perform(gesture.press(at: now(), modifierOnly: modifierOnly))
     }
     
@@ -67,7 +73,7 @@ final class HotkeyGestureController {
         scheduleDeadline()
         guard !actions.isEmpty else { return }
         
-        let coordinator = appState.coordinator
+        let commands = self.commands
         let startsRecording = actions.contains(.start)
         if startsRecording {
             startsInFlight += 1
@@ -76,11 +82,11 @@ final class HotkeyGestureController {
             for action in actions {
                 switch action {
                 case .start:
-                    await coordinator.startRecordingIfIdle()
+                    await commands.startRecordingIfIdle()
                 case .stopAndTranscribe:
-                    await coordinator.stopRecordingAndTranscribe()
+                    await commands.stopRecordingAndTranscribe()
                 case .cancel:
-                    await coordinator.cancel()
+                    await commands.cancel()
                 }
             }
             if startsRecording {
@@ -94,7 +100,7 @@ final class HotkeyGestureController {
     private func startFinished() {
         startsInFlight -= 1
         if startsInFlight == 0 {
-            transcriptionStateChanged(to: appState.transcriptionState)
+            transcriptionStateChanged(to: session.state)
         }
     }
     

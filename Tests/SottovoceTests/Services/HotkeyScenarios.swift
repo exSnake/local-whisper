@@ -1,0 +1,326 @@
+import Carbon.HIToolbox
+import CoreGraphics
+@testable import Sottovoce
+
+/// Scripts for `HotkeyManagerEventTests`, grouped by the kind of shortcut they exercise.
+enum HotkeyScenarios {
+    private static let cs: CGEventFlags = [.maskControl, .maskShift]
+    private static let fn: CGEventFlags = .maskSecondaryFn
+
+    private static let controlShiftSpace = Shortcut.default
+    private static let bareF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])
+    private static let fnF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: .maskSecondaryFn)
+    private static let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
+    private static let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
+
+    static let keyShortcut: [HotkeyScenario] = [
+        HotkeyScenario("unclaimed Space press, repeats and release pass", controlShiftSpace, [
+            (.keyDown(kVK_Space), false, []),
+            (.keyDown(kVK_Space, autorepeat: true), false, []),
+            (.keyDown(kVK_Space, cs, autorepeat: true), false, []),
+            (.keyUp(kVK_Space), false, []),
+        ]),
+        HotkeyScenario("claimed press, repeats and release are consumed with one down and one up", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.keyDown(kVK_Space, cs, autorepeat: true), true, []),
+            (.keyDown(kVK_Space, cs, autorepeat: true), true, []),
+            (.keyUp(kVK_Space, cs), true, [.up]),
+        ]),
+        HotkeyScenario("modifiers lifted before the key report the release once", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.flagsChanged(kVK_Shift, .maskControl), false, [.up]),
+            (.keyDown(kVK_Space, .maskControl, autorepeat: true), true, []),
+            (.flagsChanged(kVK_Control, []), false, []),
+            (.keyUp(kVK_Space), true, []),
+        ]),
+        HotkeyScenario("an extra modifier passes", controlShiftSpace, [
+            (.keyDown(kVK_Space, [.maskControl, .maskShift, .maskCommand]), false, []),
+            (.keyUp(kVK_Space, [.maskControl, .maskShift, .maskCommand]), false, []),
+        ]),
+        HotkeyScenario("a missing modifier passes", controlShiftSpace, [
+            (.keyDown(kVK_Space, .maskControl), false, []),
+            (.keyUp(kVK_Space, .maskControl), false, []),
+        ]),
+        HotkeyScenario("the Fn flag is ignored", controlShiftSpace, [
+            (.keyDown(kVK_Space, [.maskControl, .maskShift, .maskSecondaryFn]), true, [.down]),
+            (.keyUp(kVK_Space, [.maskControl, .maskShift, .maskSecondaryFn]), true, [.up]),
+        ]),
+        HotkeyScenario("another key with the shortcut modifiers passes", controlShiftSpace, [
+            (.keyDown(kVK_ANSI_A, cs), false, []),
+            (.keyUp(kVK_ANSI_A, cs), false, []),
+        ]),
+        HotkeyScenario("an unclaimed press while held forgets the claim and keeps the hold", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.keyDown(kVK_Space), false, []),
+            (.keyUp(kVK_Space), false, []),
+            (.keyDown(kVK_Space, cs), true, []),
+            (.keyUp(kVK_Space, cs), true, [.up]),
+        ]),
+        HotkeyScenario("a second fresh press while down is consumed silently", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.keyDown(kVK_Space, cs), true, []),
+            (.keyUp(kVK_Space, cs), true, [.up]),
+        ]),
+        HotkeyScenario("a shortcut without modifiers matches whatever is held", bareF5, [
+            (.keyDown(kVK_F5, .maskCommand), true, [.down]),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.keyUp(kVK_F5), true, [.up]),
+            (.keyDown(kVK_F5, [.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]), true, [.down]),
+            (.keyUp(kVK_F5), true, [.up]),
+        ]),
+        HotkeyScenario("a shortcut with only Fn matches whatever is held", fnF5, [
+            (.keyDown(kVK_F5), true, [.down]),
+            (.keyUp(kVK_F5, .maskControl), true, [.up]),
+            (.keyDown(kVK_F5, [.maskCommand, .maskControl]), true, [.down]),
+            (.keyUp(kVK_F5), true, [.up]),
+        ]),
+    ]
+
+    static let modifierChord: [HotkeyScenario] = [
+        HotkeyScenario("chord events pass and a lifted modifier reports up", chord, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+            (.flagsChanged(kVK_Shift, .maskControl), false, [.up]),
+            (.flagsChanged(kVK_Control, []), false, []),
+        ]),
+        HotkeyScenario("an extra modifier cancels and blocks until every modifier lifts", chord, [
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+            (.flagsChanged(kVK_Command, [.maskControl, .maskShift, .maskCommand]), false, [.cancel]),
+            (.flagsChanged(kVK_Command, cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Control, []), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a key while held cancels and blocks until every modifier lifts", chord, [
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+            (.keyDown(kVK_ANSI_A, cs), false, [.cancel]),
+            (.keyUp(kVK_ANSI_A, cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+            (.flagsChanged(kVK_Control, .maskShift), false, []),
+            (.flagsChanged(kVK_Shift, []), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a key under part of the chord blocks it", chord, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.keyDown(kVK_ANSI_C, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Control, []), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a key with no modifier held does not block", chord, [
+            (.keyDown(kVK_ANSI_A), false, []),
+            (.keyUp(kVK_ANSI_A), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("the physical Fn key counts as an extra modifier until it lifts", chord, [
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Function, cs), false, [.down]),
+        ]),
+        HotkeyScenario("the physical Fn key pressed while held cancels", chord, [
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+            (.flagsChanged(kVK_Function, [.maskControl, .maskShift, .maskSecondaryFn]), false, [.cancel]),
+            (.flagsChanged(kVK_Function, cs), false, []),
+        ]),
+        HotkeyScenario("the Fn flag of an arrow key does not count", chord, [
+            (.keyDown(kVK_LeftArrow, fn), false, []),
+            (.flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]), false, [.down]),
+        ]),
+        HotkeyScenario("a modifier event without the Fn flag forgets the physical Fn key", chord, [
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+    ]
+
+    static let globeKey: [HotkeyScenario] = [
+        HotkeyScenario("Globe press and release are consumed", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+        ]),
+        HotkeyScenario("the Fn flag of another modifier triggers the Globe shortcut", globe, [
+            (.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn]), true, [.down]),
+            (.flagsChanged(kVK_Shift, fn), false, []),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+        ]),
+        HotkeyScenario("a modifier event without the Fn flag passes while Globe is up", globe, [
+            (.flagsChanged(kVK_Shift, .maskShift), false, []),
+            (.flagsChanged(kVK_Shift, []), false, []),
+        ]),
+        HotkeyScenario("a key on the Fn layer passes", globe, [
+            (.keyDown(kVK_LeftArrow, fn), false, []),
+            (.keyUp(kVK_LeftArrow, fn), false, []),
+        ]),
+        HotkeyScenario("the monitor reports Fn pressed and released alone", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.fnMonitor([]), false, [.up]),
+        ]),
+        HotkeyScenario("the monitor ignores Fn pressed with another modifier", globe, [
+            (.fnMonitor([.function, .shift]), false, []),
+            (.fnMonitor(.shift), false, []),
+            (.fnMonitor([]), false, []),
+        ]),
+        HotkeyScenario("the monitor reports the release after a modifier joins the held Fn", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.fnMonitor([.function, .command]), false, []),
+            (.fnMonitor(.command), false, [.up]),
+        ]),
+        HotkeyScenario("tap first then monitor: one down and one up", globe, [
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, []), true, [.up]),
+            (.fnMonitor([]), false, []),
+        ]),
+        HotkeyScenario("monitor first then tap: one down and one up, tap events pass", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.fnMonitor([]), false, [.up]),
+            (.flagsChanged(kVK_Function, []), false, []),
+        ]),
+    ]
+
+    static let capture: [HotkeyScenario] = [
+        HotkeyScenario("capture passes every event and cancels a held hotkey", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.beginCapture, false, [.cancel]),
+            (.keyUp(kVK_Space, cs), false, []),
+            (.keyDown(kVK_Space, cs), false, []),
+            (.keyUp(kVK_Space, cs), false, []),
+            (.endCapture(held: []), false, []),
+            (.keyDown(kVK_Space, cs), true, [.down]),
+        ]),
+        HotkeyScenario("beginning capture twice cancels once", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.beginCapture, false, [.cancel]),
+            (.beginCapture, false, []),
+        ]),
+        HotkeyScenario("residual modifiers do not block a key shortcut", controlShiftSpace, [
+            (.beginCapture, false, []),
+            (.endCapture(held: .maskControl), false, []),
+            (.keyDown(kVK_Space, cs), true, [.down]),
+        ]),
+        HotkeyScenario("residual modifiers block the chord until every modifier lifts", chord, [
+            (.beginCapture, false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+            (.endCapture(held: cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+            (.flagsChanged(kVK_Control, []), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a residual Fn alone does not block the chord", chord, [
+            (.beginCapture, false, []),
+            (.endCapture(held: fn), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("ending a capture never begun changes nothing", chord, [
+            (.endCapture(held: cs), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("capture forgets the physical Fn key", chord, [
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.beginCapture, false, []),
+            (.endCapture(held: []), false, []),
+            (.flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]), false, [.down]),
+        ]),
+        HotkeyScenario("the monitor is ignored during capture", globe, [
+            (.beginCapture, false, []),
+            (.fnMonitor(.function), false, []),
+            (.endCapture(held: []), false, []),
+            (.fnMonitor([]), false, []),
+            (.fnMonitor(.function), false, [.down]),
+        ]),
+        HotkeyScenario("capture cancels and forgets a monitor Fn press", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.beginCapture, false, [.cancel]),
+            (.endCapture(held: []), false, []),
+            (.fnMonitor([]), false, []),
+        ]),
+    ]
+
+    static let tapReset: [HotkeyScenario] = [
+        HotkeyScenario("a tap reset while held reports up and forgets the claim", controlShiftSpace, [
+            (.keyDown(kVK_Space, cs), true, [.down]),
+            (.tapReset, false, [.up]),
+            (.keyDown(kVK_Space, cs, autorepeat: true), false, []),
+            (.keyUp(kVK_Space, cs), false, []),
+        ]),
+        HotkeyScenario("a tap reset while up reports nothing", controlShiftSpace, [
+            (.tapReset, false, []),
+        ]),
+        HotkeyScenario("a tap reset while the chord is held reports up", chord, [
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+            (.tapReset, false, [.up]),
+            (.flagsChanged(kVK_Shift, .maskControl), false, []),
+        ]),
+        HotkeyScenario("a tap reset unblocks the chord", chord, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.keyDown(kVK_ANSI_C, .maskControl), false, []),
+            (.tapReset, false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a tap reset forgets the physical Fn key", chord, [
+            (.flagsChanged(kVK_Function, fn), false, []),
+            (.tapReset, false, []),
+            (.flagsChanged(kVK_Control, [.maskControl, .maskSecondaryFn]), false, []),
+            (.flagsChanged(kVK_Shift, [.maskControl, .maskShift, .maskSecondaryFn]), false, [.down]),
+        ]),
+        HotkeyScenario("a tap reset keeps the monitor Fn press", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.tapReset, false, [.up]),
+            (.fnMonitor(.function), false, []),
+        ]),
+    ]
+
+    /// A new shortcut leaves a hold in progress as it was.
+    static let rebinding: [HotkeyScenario] = [
+        HotkeyScenario("rebinding while held keeps the hold and the claim", bareF5, [
+            (.keyDown(kVK_F5), true, [.down]),
+            (.setHotkey(keyCode: kVK_F6, []), false, []),
+            (.keyUp(kVK_F5), false, []),
+            (.keyDown(kVK_F6, autorepeat: true), true, []),
+            (.keyDown(kVK_F6), true, []),
+            (.keyUp(kVK_F6), true, [.up]),
+        ]),
+        HotkeyScenario("rebinding a held key shortcut to a chord ends it on the next modifier event", bareF5, [
+            (.keyDown(kVK_F5), true, [.down]),
+            (.setHotkey(keyCode: nil, cs), false, []),
+            (.flagsChanged(kVK_Control, .maskControl), false, [.up]),
+        ]),
+        HotkeyScenario("rebinding unblocks the chord", chord, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.keyDown(kVK_ANSI_C, .maskControl), false, []),
+            (.setHotkey(keyCode: nil, cs), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, [.down]),
+        ]),
+        HotkeyScenario("a rejected shortcut leaves the chord blocked", chord, [
+            (.flagsChanged(kVK_Control, .maskControl), false, []),
+            (.keyDown(kVK_ANSI_C, .maskControl), false, []),
+            (.setHotkey(keyCode: nil, .maskCommand), false, []),
+            (.flagsChanged(kVK_Shift, cs), false, []),
+        ]),
+        HotkeyScenario("rebinding away from Globe forgets the monitor Fn press and keeps the hold", globe, [
+            (.fnMonitor(.function), false, [.down]),
+            (.setHotkey(keyCode: kVK_F5, []), false, []),
+            (.fnMonitor([]), false, []),
+            (.keyUp(kVK_F5), false, []),
+            (.keyDown(kVK_F5), true, []),
+            (.keyUp(kVK_F5), true, [.up]),
+        ]),
+    ]
+}

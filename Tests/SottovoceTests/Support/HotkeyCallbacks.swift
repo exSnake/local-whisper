@@ -13,9 +13,9 @@ final class HotkeyCallbacks {
     private(set) var received: [Callback] = []
 
     init(observing manager: HotkeyManager) {
-        manager.onKeyDown = { [weak self] in MainActor.assumeIsolated { self?.received.append(.down) } }
-        manager.onKeyUp = { [weak self] in MainActor.assumeIsolated { self?.received.append(.up) } }
-        manager.onCancel = { [weak self] in MainActor.assumeIsolated { self?.received.append(.cancel) } }
+        manager.onKeyDown = { [weak self] in self?.received.append(.down) }
+        manager.onKeyUp = { [weak self] in self?.received.append(.up) }
+        manager.onCancel = { [weak self] in self?.received.append(.cancel) }
     }
 
     /// The callbacks fired so far, once those already queued on the main queue have run.

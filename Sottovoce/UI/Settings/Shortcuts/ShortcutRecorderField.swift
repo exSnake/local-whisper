@@ -2,13 +2,12 @@ import SwiftUI
 
 struct ShortcutRecorderField: NSViewRepresentable {
     @Binding var isRecording: Bool
-    @Binding var currentShortcut: String
-    
+    let shortcuts: ShortcutController
+
     func makeNSView(context: Context) -> ShortcutRecorderNSView {
-        let view = ShortcutRecorderNSView()
+        let view = ShortcutRecorderNSView(session: ShortcutRecordingSession(capture: shortcuts.capture))
         view.onShortcutRecorded = { keyCode, modifiers in
-            HotkeyManager.shared.setHotkey(keyCode: keyCode, modifiers: modifiers)
-            currentShortcut = HotkeyManager.shared.shortcutString
+            shortcuts.apply(Shortcut(keyCode: keyCode, modifiers: modifiers))
             isRecording = false
         }
         view.onCancel = {
@@ -16,14 +15,13 @@ struct ShortcutRecorderField: NSViewRepresentable {
         }
         return view
     }
-    
+
     static func dismantleNSView(_ nsView: ShortcutRecorderNSView, coordinator: ()) {
-        nsView.stopMonitoring()
+        nsView.tearDown()
     }
-    
+
     func updateNSView(_ nsView: ShortcutRecorderNSView, context: Context) {
         if isRecording {
-            // Ensure the view becomes first responder and starts monitoring
             DispatchQueue.main.async {
                 nsView.window?.makeFirstResponder(nsView)
                 nsView.startMonitoring()

@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
+    let permissionStatus: PermissionsService
+    let shortcuts: ShortcutController
     @State private var selectedTab = 0
     
     var body: some View {
@@ -31,9 +33,9 @@ struct SettingsView: View {
                 case 1:
                     VocabularySettingsView()
                 case 2:
-                    ShortcutSettingsView()
+                    ShortcutSettingsView(shortcuts: shortcuts)
                 case 3:
-                    PermissionsSettingsView(permissions: permissions)
+                    PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus)
                 case 4:
                     AboutView()
                 default:
@@ -45,7 +47,7 @@ struct SettingsView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 600, minHeight: 500)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .environmentObject(appState)
+        .environmentObject(session)
         .environmentObject(preferences)
         .environmentObject(models)
     }

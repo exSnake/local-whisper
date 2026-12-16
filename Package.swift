@@ -26,10 +26,6 @@ let package = Package(
             exclude: ["Sottovoce.entitlements"],
             resources: [
                 .copy("Resources/AppIcon.icns")
-            ],
-            swiftSettings: [
-                // Disable strict concurrency for compatibility
-                .unsafeFlags(["-Xfrontend", "-strict-concurrency=minimal"])
             ]
         ),
         .testTarget(
@@ -38,10 +34,7 @@ let package = Package(
                 "Sottovoce",
                 .product(name: "WhisperKit", package: "argmax-oss-swift"),
             ],
-            path: "Tests/SottovoceTests",
-            swiftSettings: [
-                .unsafeFlags(["-Xfrontend", "-strict-concurrency=minimal"])
-            ]
+            path: "Tests/SottovoceTests"
         )
     ]
 )

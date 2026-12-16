@@ -24,7 +24,7 @@ actor ParakeetEngine: TranscriptionEngine {
     /// given id, downloading it first when needed, and reports its progress from 0 to 1 to the closure it is given,
     /// once per component of the load. The engine forwards it as one rising series that reaches 1 when the load succeeds.
     init(
-        appendToLog: @escaping @Sendable (String) -> Void = DiagnosticLog.app.append,
+        appendToLog: @escaping @Sendable (String) -> Void,
         loadParakeetModel: @escaping @Sendable (String, @escaping @Sendable (Double) -> Void) async throws -> any LoadedParakeetModel = {
             try await FluidAudioParakeetModel.downloadAndLoad(id: $0, into: nil, progress: $1)
         }

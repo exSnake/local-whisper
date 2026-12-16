@@ -9,7 +9,8 @@ Sottovoce/
 ├── App/                 # Launch, composition and app-level controllers
 │   ├── SottovoceApp.swift              # SwiftUI entry point, empty MenuBarExtra scene
 │   ├── AppDelegate.swift               # Status item, popover, launch sequence, hotkey wiring
-│   ├── AppState.swift                  # Dictation state and the services, created once
+│   ├── AppDependencies.swift           # The object graph, built once at launch
+│   ├── DictationSession.swift          # Published dictation state, error detail and last result
 │   ├── Preferences.swift               # User settings read from and written to UserDefaults
 │   ├── ProxyEnvironment.swift          # Proxy settings as environment variables
 │   ├── EnvironmentWriting.swift        # Seam for writing environment variables
@@ -17,18 +18,28 @@ Sottovoce/
 │   ├── LegacySettingsMigration.swift   # One-shot import from the previous app name
 │   ├── ModelController.swift           # The only owner of model loading
 │   ├── PermissionActions.swift         # Grant and refresh commands for the permission rows
+│   ├── ShortcutController.swift        # Current shortcut, its keycaps and the apply action
 │   ├── SettingsWindowController.swift  # Shows and reuses the Settings window
 │   └── SettingsWindow.swift            # Seam over NSWindow for the controller
 ├── Coordinators/        # Workflow orchestration
 │   ├── HotkeyGesture.swift             # Pure hold, tap and latch state machine
+│   ├── DictationCommands.swift         # Start, toggle, stop and cancel, as the gesture and the pill see them
+│   ├── DictationSettings.swift         # Live readers of the settings dictation uses
 │   ├── HotkeyGestureController.swift   # Feeds hotkey events and deadlines to the gesture
 │   └── TranscriptionCoordinator.swift  # Record, mute, transcribe, deliver, cancel
 ├── Models/              # Values
 │   ├── AudioData.swift                 # 16 kHz mono samples
+│   ├── LevelMeter.swift                # Smoothed, throttled microphone level
 │   ├── TranscriptionRequest.swift      # Audio, language and vocabulary for one transcription
 │   ├── TranscriptionState.swift        # Idle, recording, transcribing, error
 │   ├── Vocabulary.swift                # Custom terms, duplicate rule and prompt
 │   ├── ProxySettings.swift             # Proxy as the user set it
+│   ├── ProxyType.swift                 # Proxy scheme saved by raw value
+│   ├── Shortcut.swift                  # Dictation shortcut, its rules and default
+│   ├── HotkeyEvent.swift               # Tap event reduced to kind, key, repeat and modifiers
+│   ├── HotkeyMatcher.swift             # Hotkey state: consume decisions and callbacks per input
+│   ├── ShortcutCapture.swift           # Recorder decisions for each key event
+│   ├── USKeyMap.swift                  # US key code and Shift for each typeable character
 │   ├── ModelOption.swift               # Model catalog, its engines and the default model id
 │   └── ModelEngine.swift               # Whisper or Parakeet
 ├── Services/            # System and engine adapters
@@ -40,15 +51,27 @@ Sottovoce/
 │   ├── FluidAudioParakeetModel.swift   # Parakeet Ultra download, load and decoding
 │   ├── EngineSwitch.swift              # Routes each catalog model to its engine
 │   ├── RisingProgress.swift            # One rising progress series from restarting reports
-│   ├── AudioCaptureService.swift       # AVAudioEngine capture and level stream
+│   ├── AudioCaptureService.swift       # One recording at a time and the level stream
+│   ├── AudioInput.swift                # Seam for the source of captured chunks
+│   ├── MicrophoneInput.swift           # AVAudioEngine input tap
+│   ├── AudioConverter.swift            # Tap buffers as 16 kHz mono samples
 │   ├── AudioMuteService.swift          # Default output mute and restore
 │   ├── TextInjectionService.swift      # Clipboard paste or simulated keypresses
-│   ├── HotkeyManager.swift             # Global event tap and shortcut storage
+│   ├── ClipboardWriter.swift           # Clears a pasteboard and writes a string to it
+│   ├── WritablePasteboard.swift        # The pasteboard calls the writer makes
+│   ├── KeyEventPoster.swift            # Tagged key-down and key-up pair with blocking pauses
+│   ├── HotkeyManager.swift             # Feeds tap events and Fn flags to the matcher, dispatches callbacks
+│   ├── EventTap.swift                  # HID or session keyboard tap with synchronous consume decisions
+│   ├── FnMonitor.swift                 # Global and local flagsChanged monitors for the Globe key
+│   ├── ShortcutCaptureControl.swift    # Begin and end of a shortcut capture, as the recorder sees the manager
+│   ├── ShortcutStore.swift             # Saved shortcut and its fallback rules
+│   ├── KeyboardLayout.swift            # Character a key types on the current layout
 │   ├── PermissionsService.swift        # Microphone and Accessibility state
 │   └── DiagnosticLog.swift             # ~/Library/Logs/Sottovoce.log
 ├── UI/                  # SwiftUI and AppKit views
 │   ├── MenuBarView.swift               # Popover
 │   ├── SettingsView.swift              # Settings sidebar
+│   ├── ShortcutFormatter.swift         # Shortcut as display text
 │   ├── Settings/                       # Model, Vocabulary, Permissions and About tabs
 │   │   └── Shortcuts/                  # Shortcut tab and recorder
 │   └── Overlay/                        # Floating dictation pill
@@ -57,18 +80,19 @@ Sottovoce/
 
 ## Composition
 
-`AppState.shared` builds the object graph once, on first access. `AppDelegate` runs `LegacySettingsMigration` in `applicationWillFinishLaunching`, before anything reads a setting, and touches `AppState` from `applicationDidFinishLaunching` on.
-
-`AppState` owns:
+`AppDelegate` runs `LegacySettingsMigration` in `applicationWillFinishLaunching`, before anything reads a setting, and creates the one `AppDependencies` at the start of `applicationDidFinishLaunching`. `AppDependencies` builds the object graph and holds:
 
 - `preferences` (`Preferences`): every user setting as a published property. Creating it writes nothing; each change is stored at once. `selectedModel` falls back to the default when the saved id is no longer offered, and the saved id is left as it was.
 - `modelController` (`ModelController`), described below.
-- `permissionsService`, `audioService`, `transcriptionEngine` (an `EngineSwitch` over a `WhisperEngine` and a `ParakeetEngine`), `textInjectionService`, `audioMuteService` and the `coordinator`.
-- The dictation state the views and controllers follow: `transcriptionState`, `errorMessage`, `lastTranscription`.
+- `hotkeyManager` (`HotkeyManager`), the one owner of the shortcut and the keyboard tap, reading and saving the shortcut in the defaults the graph was built with.
+- `clipboard` (`ClipboardWriter`) on the general pasteboard, shared by the text injection service and the menu's copy command.
+- `permissionsService`, `audioService` and the `coordinator`. The engine is an `EngineSwitch` over a `WhisperEngine` and a `ParakeetEngine`, built here and nowhere else. It goes to `ModelController` and the coordinator; the text injection and mute services go to the coordinator only.
+- `session` (`DictationSession`): the dictation state the views and controllers follow, `state`, `errorMessage` and `lastTranscription`.
+- `log` (`DiagnosticLog`), passed to `WhisperEngine`, `ParakeetEngine`, `ModelController` and `AppDelegate`.
 
 It applies the proxy through `ProxyEnvironment` once at creation and again after every stored proxy edit (`Preferences.proxyEdits`).
 
-Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions` and the Settings and Quit commands to the views that use them.
+Views receive their dependencies explicitly. `AppDelegate` injects `DictationSession`, `Preferences` and `ModelController` as environment objects, and passes `PermissionActions`, `PermissionsService`, `ShortcutController` and the copy, Settings and Quit commands to the views that use them. `MenuBarView` and `OverlayController` read the shortcut label through a reader of `HotkeyManager.shortcutString`. The permission rows read `PermissionsService` on each redraw and redraw with the views observing `DictationSession`.
 
 ## Transcription engine
 
@@ -81,7 +105,7 @@ Views receive their dependencies explicitly. `AppDelegate` injects `AppState`, `
 
 `WhisperEngine` implements it on WhisperKit. Download options, prompt token encoding, decoding flags, segment joining and the single fallback to `ModelOption.defaultID` are private to it. It reaches WhisperKit through an injected loader returning a `LoadedWhisperModel`, so tests run it on a fake model.
 
-`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. It forwards FluidAudio's download and load progress as one series that rises in whole percents and reaches 1 only when the load succeeds, ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
+`ParakeetEngine` implements it on FluidAudio for Parakeet Ultra. It reaches FluidAudio through an injected loader returning a `LoadedParakeetModel`; the real one is `FluidAudioParakeetModel`. FluidAudio reports progress once per component of a load, and `RisingProgress` turns it into one series that rises in whole percents and reaches 1 only when the load succeeds. The engine ignores the language of the request because the model detects it, and passes the vocabulary to FluidAudio's decode-time biasing. A failed load leaves it empty.
 
 `EngineSwitch` implements the contract over both engines. It loads each id on the engine its catalog entry names, sends unloads and transcriptions to the engine of the last load, and loads `ModelOption.defaultID` when a model of another engine fails to load. `ModelController` and `TranscriptionCoordinator` hold the switch as their only engine.
 
@@ -98,19 +122,28 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 
 ## Dictation
 
-`HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline and keeps the gesture in step with recordings started elsewhere.
+`EventTap` creates the keyboard tap at the HID level, which sees events before system shortcuts, or at the session level when that fails, and needs the Accessibility permission. Inside the tap callback it lets events tagged by `KeyEventPoster` through, asks its handler whether to consume each other event, and enables itself again after the system disables it. `FnMonitor` holds a global and a local flagsChanged monitor and removes both together. The three are main actor types: the tap is installed on the main run loop, and its C callback is the one place that assumes main isolation. `HotkeyManager` owns one of each: `start()` installs the tap and, only with a HID tap and a Globe shortcut, the Fn monitors; switching to or from a Globe shortcut restarts them; `stop()` removes both and forgets a held hotkey. It turns each tap event into a `HotkeyEvent`, and the monitors' modifier flags into whether Fn and other modifiers are held, and passes them to `HotkeyMatcher`, together with capture start and end, tap resets and new shortcuts. The matcher answers synchronously whether a tap event is consumed and which transition it caused; the manager logs the transition and runs `onKeyDown`, `onKeyUp` or `onCancel` later on the main queue, unless it has been released by then. `AppDelegate` sets the callbacks with weak references to the manager and the gesture controller, loads the saved shortcut, starts the manager one second after launch and stops it when the app terminates. A key shortcut consumes its claimed press, repeats and release, and a release only when its press was. A modifier-only shortcut never consumes; a key or an extra modifier pressed while it is held cancels it and blocks it until every modifier is released. During a capture nothing is consumed or reported, and modifiers still held when it ends block a modifier-only shortcut. A new shortcut leaves a hold in progress as it was.
 
-`TranscriptionCoordinator` checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. `OverlayController` routes pill clicks to the same coordinator and reads microphone levels from `AudioCaptureService.levelStream`.
+`HotkeyGesture` maps presses, releases and timeouts to start, stop and cancel actions. `HotkeyGestureController` schedules the double-tap deadline, carries out the actions through `DictationCommands` and follows `DictationSession.state` to keep the gesture in step with recordings started elsewhere.
+
+`TranscriptionCoordinator` implements `DictationCommands`. It is created with the session, `DictationSettings` (readers for language, vocabulary, mute and delivery mode), a permission query, the engine, capture, mute and delivery services, and the sleep that times the error reset. It checks that a model is loaded and both permissions are granted, mutes the output when the preference asks for it, records, transcribes with the language and vocabulary read at that moment, and delivers the text with the delivery mode read after decoding. It is the only writer of `DictationSession`: it publishes `state` before clearing `errorMessage`, sets `errorMessage` before an error `state`, and returns an error state to idle after 3 seconds while the detail stays. The session counter, the request made while a start is running, the transcription task and the error reset stay inside the coordinator. `OverlayController` receives the session, the same commands for pill clicks, the microphone levels from `AudioCaptureService.levelStream` and the preferences.
+
+`AudioCaptureService` records one dictation at a time from an injected `AudioInput` and timestamps chunks with an injected clock reading. `MicrophoneInput`, the app's input, installs a 4096-frame tap on the `AVAudioEngine` input node and converts each buffer synchronously on the audio thread with `AudioConverter`, which copies 16 kHz mono input as it is and converts anything else; only `[Float]` leaves the tap. Each chunk reaches the actor in its own task and is dropped unless a recording is in progress. `LevelMeter` turns the chunks into a level between -55 dB and -15 dB that rises at once, decays by 0.7 and is emitted at most every 40 ms. `levelStream` keeps only the newest unread level; stopping resets the meter and publishes 0.
+
+`TextInjectionService` delivers the text. In paste mode it writes it through `ClipboardWriter`, waits 100 ms on its injected sleep and has `KeyEventPoster` press Command-V for 5 ms. In keypress mode it looks up each character in `USKeyMap`, skips those the US layout cannot type, and presses each key for 2 ms with a 2 ms pause after it. `KeyEventPoster` builds both events before posting either, tags them with `syntheticEventTag`, posts them to the HID tap and pauses with a blocking sleeper; when an event cannot be built it posts nothing for that key. Cancellation is checked before the copy, after the wait and before each character, never between a key-down and its key-up. Delivery goes to whatever has focus, and nothing checks the write or the board before Command-V.
 
 ## Settings, permissions and logs
 
 - `SettingsWindowController` shows the Settings window and reuses it while it is visible.
+- `ShortcutController` gives the Shortcuts tab the shortcut in use from `HotkeyManager`, its keycaps from `ShortcutFormatter`, `apply(_:)`, which the presets and the recorder both call, and the manager as the recorder's `ShortcutCaptureControl`. `HotkeyManager` rejects a modifier-only shortcut with fewer than two modifiers and keeps the current one.
+- `ShortcutRecordingSession` holds one recording: `start` puts the manager in capture mode and installs the local key monitor, `stop` removes the monitor and ends the capture, each once per recording, and no decision is reported after `stop`. It turns each event into a `ShortcutCapture.Input` and reports the `ShortcutCapture.Decision`: pass, beep, cancel or accept a shortcut. Modifier events always reach the rest of the app; key events are consumed.
+- `ShortcutRecorderNSView` draws the recorder and acts on the decisions. Leaving its window stops the recording, closing the window also cancels it, and `ShortcutRecorderField` tears it down when SwiftUI dismantles it, after which it starts no recording.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also prints them to standard output.
 
 ## Tests
 
-`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows, WhisperKit or FluidAudio model loading. `SOTTOVOCE_E2E=1 swift test --filter ParakeetEndToEndTests` downloads Parakeet Ultra into a temporary directory and transcribes an Italian and an English sentence spoken by the system voices. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes.
+`swift test` runs the suite in `Tests/SottovoceTests/`. Tests use the fakes in `Support/` and never touch the real defaults domain, the process environment, the pasteboard, event taps, output mute, on-screen windows, WhisperKit or FluidAudio model loading. `SOTTOVOCE_E2E=1 swift test --filter ParakeetEndToEndTests` downloads Parakeet Ultra into a temporary directory and transcribes an Italian and an English sentence spoken by the system voices. `IsolatedDefaults` gives each test a defaults suite in a temporary directory, and `DictationHarness` runs the coordinator on fakes, with `ManualSleeper` in place of the error reset delay. `HotkeyScenarios` scripts tap events, Fn monitor flags, captures, tap resets and rebinding through `HotkeyManager`, and `HeldModifiers` stands in for the keyboard state read when a capture ends. Delivery tests write a private named pasteboard or a `FakePasteboard`, and record key events, blocking pauses and the paste wait in `PostedKeyEvents` instead of posting or sleeping. `FakeInputSystem` gives `EventTap` and `FnMonitor` a fake trust check, Mach ports in place of taps and numbered monitor tokens, and runs the tap callback as the system would. `FakeAudioInput` hands chunks to `AudioCaptureService` in place of the microphone, and `SteppingClock` gives it clock readings that move only when a test advances them and announces each one, so a test waits for a chunk to be handled without sleeping. `AudioConverter` tests convert synthetic PCM buffers and never open an audio device. `FakeLocalMonitor` and `CaptureControlSpy` stand in for the recorder's key monitor and the manager's capture mode.
 
 ## Dependencies
 
@@ -142,11 +175,11 @@ open Package.swift
 
 1. Add a published property to `Preferences`, read it in `init(defaults:)` and store it in `didSet`.
 2. Bind it in the Settings view through `@EnvironmentObject var preferences: Preferences`.
-3. Read it where it is used through `AppState.preferences`.
+3. Read it where it is used through `AppDependencies.preferences`; for dictation, add a reader to `DictationSettings`.
 
 ### Changing the Default Shortcut
 
-Edit the default key code and modifiers in `Services/HotkeyManager.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging Transcription
 

@@ -1,10 +1,16 @@
 import SwiftUI
 
 struct MenuBarView: View {
-    @EnvironmentObject var appState: AppState
+    @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
+    /// Read on each redraw for the permission rows.
+    let permissionStatus: PermissionsService
+    /// The shortcut as shown to the user, read on each redraw.
+    let shortcutLabel: () -> String
+    /// Puts the given text on the clipboard.
+    let copyToClipboard: (String) -> Void
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -18,14 +24,14 @@ struct MenuBarView: View {
             
             statusSection
             
-            if !appState.permissionsService.allPermissionsGranted {
+            if !permissionStatus.allPermissionsGranted {
                 Divider()
                 permissionsSection
             }
             
             Divider()
             
-            if !appState.lastTranscription.isEmpty {
+            if !session.lastTranscription.isEmpty {
                 lastTranscriptionSection
                 Divider()
             }
@@ -61,14 +67,14 @@ struct MenuBarView: View {
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
             
-            Text(appState.transcriptionState.description)
+            Text(session.state.description)
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
     }
     
     private var statusColor: Color {
-        switch appState.transcriptionState {
+        switch session.state {
         case .idle:
             return models.isModelLoaded ? .green : .yellow
         case .recording:
@@ -106,7 +112,7 @@ struct MenuBarView: View {
                 Spacer()
             }
             
-            if let error = appState.errorMessage {
+            if let error = session.errorMessage {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.orange)
@@ -128,14 +134,14 @@ struct MenuBarView: View {
             MenuPermissionRow(
                 icon: "mic.fill",
                 title: "Microphone",
-                granted: appState.permissionsService.microphoneGranted,
+                granted: permissionStatus.microphoneGranted,
                 action: permissions.grantMicrophone
             )
             
             MenuPermissionRow(
                 icon: "accessibility",
                 title: "Accessibility",
-                granted: appState.permissionsService.accessibilityGranted,
+                granted: permissionStatus.accessibilityGranted,
                 action: permissions.grantAccessibility
             )
         }
@@ -162,7 +168,7 @@ struct MenuBarView: View {
             }
             
             Button(action: copyTranscriptionToClipboard) {
-                Text(appState.lastTranscription)
+                Text(session.lastTranscription)
                     .font(.body)
                     .lineLimit(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -180,9 +186,7 @@ struct MenuBarView: View {
     }
     
     private func copyTranscriptionToClipboard() {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(appState.lastTranscription, forType: .string)
+        copyToClipboard(session.lastTranscription)
         
         withAnimation {
             showCopiedFeedback = true
@@ -203,7 +207,7 @@ struct MenuBarView: View {
                 .foregroundColor(.secondary)
             
             HStack {
-                Text(HotkeyManager.shared.shortcutString)
+                Text(shortcutLabel())
                     .font(.system(.body, design: .monospaced))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)

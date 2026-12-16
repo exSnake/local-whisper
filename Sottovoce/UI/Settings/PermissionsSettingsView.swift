@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct PermissionsSettingsView: View {
-    @EnvironmentObject var appState: AppState
-    // Unread: their publications redraw the grant rows, which read the permission state through AppState.
+    // Unread: their publications redraw the rows, which read the permission state on each redraw.
+    @EnvironmentObject var session: DictationSession
     @EnvironmentObject var preferences: Preferences
     @EnvironmentObject var models: ModelController
     let permissions: PermissionActions
+    /// Read on each redraw for the permission rows.
+    let permissionStatus: PermissionsService
     
     var body: some View {
         ScrollView {
@@ -25,7 +27,7 @@ struct PermissionsSettingsView: View {
                         iconColor: .red,
                         title: "Microphone",
                         description: "Required to capture your voice for transcription",
-                        isGranted: appState.permissionsService.microphoneGranted,
+                        isGranted: permissionStatus.microphoneGranted,
                         action: permissions.grantMicrophone
                     )
                     
@@ -37,7 +39,7 @@ struct PermissionsSettingsView: View {
                         iconColor: .blue,
                         title: "Accessibility",
                         description: "Required for global shortcuts and auto-paste",
-                        isGranted: appState.permissionsService.accessibilityGranted,
+                        isGranted: permissionStatus.accessibilityGranted,
                         action: permissions.grantAccessibility
                     )
                 }
