@@ -18,7 +18,7 @@ struct SettingsSnapshotTests {
     nonisolated static let cases: [(String, SettingsPane, @MainActor @Sendable () -> AnyView)] = [
         ("settings-dictation", .dictation, { dictation(.default) }),
         ("settings-dictation-globe", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])) }),
-        ("settings-dictation-modifiers", .dictation, { dictation(Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])) }),
+        ("settings-dictation-key", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])) }),
         ("settings-dictation-function-key", .dictation, { dictation(Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])) }),
         ("settings-dictation-capturing", .dictation, { dictation(.default, isCapturing: true) }),
         ("settings-model-whisper", .model, { model(selected: turbo, loaded: turbo) }),

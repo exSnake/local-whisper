@@ -11,15 +11,15 @@
 
 ## Dictate
 
-Click in a text field and wait for the model to load. The default shortcut is **Control + Shift + Space**.
+Click in a text field and wait for the model to load. The default shortcut is **Command + Option** held together. Recording starts after 0.2 seconds of holding, so shortcuts such as Command + Option + Esc still reach their app.
 
 | Gesture | Action |
 | --- | --- |
 | Hold to talk | Hold the shortcut while speaking. Release it to transcribe and insert the text. |
 | Double-tap | Tap the shortcut twice to record hands-free. Press it again to finish. |
-| Single quick tap | Recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. |
+| Single quick tap | With a key shortcut, recording starts on the first press and cancels if a second press does not follow within 0.4 seconds. With a modifier-only shortcut, a quick tap records nothing. |
 
-To change the shortcut, open **Settings > Dictation** from the menu bar. A function key such as **F5** works alone. For a modifier-only shortcut, press and release two or more modifiers together, such as **Option + Command**.
+To change the shortcut, open **Settings > Dictation** from the menu bar. A function key such as **F5** works alone. For a modifier-only shortcut, press and release two or more modifiers together, such as **Control + Shift**. **Control + Shift + Space**, the default before 1.2, is in **Presets**; a shortcut you chose yourself stays as it is.
 
 The text goes to the app and text field that had focus when the recording stopped. If focus moves, or something else changes the clipboard before the paste, the text is kept back and you can copy it from **Last transcription** in the menu bar.
 
@@ -56,7 +56,7 @@ swift build
 
 ### Permissions and first launch
 
-On the first launch macOS asks for **Microphone** access. Sottovoce also needs **Accessibility** access to hear the shortcut and insert text. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
+On the first launch macOS asks for **Microphone** access, then for **Accessibility** access, which Sottovoce needs to hear the shortcut and insert text. The Accessibility prompt opens **System Settings > Privacy & Security > Accessibility**, where you turn on Sottovoce. The menu bar popover and **Settings > Permissions** list both, with **Open Settings** next to each one still missing. In **System Settings > Privacy & Security** the app is listed as **Sottovoce**.
 
 Sottovoce reads the permissions again when you come back to it, so a grant shows without restarting. After a Microphone grant the model starts loading. After an Accessibility grant the shortcut starts; if macOS still refuses it, the popover says **Needs a restart**: quit and reopen Sottovoce.
 

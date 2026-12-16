@@ -18,8 +18,9 @@ struct ShortcutTests {
         #expect(Shortcut.chordModifiers == [.maskControl, .maskAlternate, .maskShift, .maskCommand])
     }
 
-    @Test func defaultIsControlShiftSpace() {
-        #expect(Shortcut.default == Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift]))
+    @Test func defaultIsCommandOptionHeldTogether() {
+        #expect(Shortcut.default == Shortcut(keyCode: nil, modifiers: [.maskCommand, .maskAlternate]))
+        #expect(Shortcut.default.isValid)
     }
 
     @Test func modifierOnlyStorageValueIsTheLargestKeyCode() {

@@ -20,7 +20,7 @@ struct ShortcutControllerTests {
     @Test func startsWithTheManagersShortcut() {
         let controller = makeController()
         #expect(controller.shortcut == .default)
-        #expect(controller.keycaps == [.label("⌃"), .label("⇧"), .label("Space")])
+        #expect(controller.keycaps == [.label("⌥"), .label("⌘")])
     }
 
     @Test func applyingAValidShortcutMakesItCurrentAndSavesIt() {

@@ -228,7 +228,7 @@ open Package.swift
 
 ### Changing the Default Shortcut
 
-Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`, and keep it first in `ShortcutPreset.all`. The default is `Command+Option` held together, a modifier-only shortcut. It applies to users with no saved shortcut; a shortcut chosen in Settings is saved and kept.
 
 ### Debugging Transcription
 

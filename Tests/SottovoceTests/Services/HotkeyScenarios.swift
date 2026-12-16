@@ -8,14 +8,14 @@ enum HotkeyScenarios {
     private static let fn: CGEventFlags = .maskSecondaryFn
     private static let shiftFn: CGEventFlags = [.maskShift, .maskSecondaryFn]
 
-    private static let controlShiftSpace = Shortcut.default
+    private static let controlShiftSpace = Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])
     private static let bareF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])
     private static let fnF5 = Shortcut(keyCode: UInt16(kVK_F5), modifiers: .maskSecondaryFn)
     private static let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
     private static let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
     private static let controlGlobe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: .maskControl)
     private static let co: CGEventFlags = [.maskCommand, .maskAlternate]
-    private static let commandOptionChord = Shortcut(keyCode: nil, modifiers: co)
+    private static let commandOptionChord = Shortcut.default
 
     /// Command and Option pressed in that order, then `key` with `flags`, pressed and released while both
     /// are held, before the chord's hold threshold. The key always reaches the app and nothing records.

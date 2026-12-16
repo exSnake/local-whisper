@@ -10,11 +10,18 @@ struct HotkeyManagerTests {
 
     // MARK: Saved shortcut
 
-    @Test func defaultShortcutIsControlShiftSpace() {
+    @Test func withNothingSavedTheShortcutIsCommandOption() {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.loadSavedHotkey()
-        #expect(manager.keyCode == UInt16(kVK_Space))
-        #expect(manager.modifiers == controlShift)
+        #expect(manager.keyCode == nil)
+        #expect(manager.modifiers == [.maskCommand, .maskAlternate])
+        #expect(manager.shortcutString == "⌥⌘")
+    }
+
+    @Test func aSavedControlShiftSpaceIsKept() {
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: UInt16(kVK_Space), modifiers: controlShift))
+        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        manager.loadSavedHotkey()
         #expect(manager.shortcutString == "⌃⇧Space")
     }
 
@@ -49,8 +56,7 @@ struct HotkeyManagerTests {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.setHotkey(keyCode: nil, modifiers: .maskCommand)
 
-        #expect(manager.keyCode == UInt16(kVK_Space))
-        #expect(manager.modifiers == controlShift)
+        #expect(manager.shortcut == .default)
         #expect(store.defaults.object(forKey: "hotkeyKeyCode") == nil)
     }
 
@@ -61,15 +67,14 @@ struct HotkeyManagerTests {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.loadSavedHotkey()
 
-        #expect(manager.keyCode == UInt16(kVK_Space))
-        #expect(manager.modifiers == controlShift)
+        #expect(manager.shortcut == .default)
     }
 
     @Test func savedKeyCodeOutOfRangeKeepsTheCurrentKey() {
+        let manager = controlShiftSpaceManager()
         store.defaults.set(70_000, forKey: "hotkeyKeyCode")
         store.defaults.set(CGEventFlags.maskCommand.rawValue, forKey: "hotkeyModifiers")
 
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.loadSavedHotkey()
 
         #expect(manager.keyCode == UInt16(kVK_Space))
@@ -83,7 +88,7 @@ struct HotkeyManagerTests {
         manager.loadSavedHotkey()
 
         #expect(manager.keyCode == UInt16(kVK_F6))
-        #expect(manager.modifiers == controlShift)
+        #expect(manager.modifiers == [.maskCommand, .maskAlternate])
     }
 
     @Test func malformedSavedKeyCodeKeepsTheKeyAlreadySet() {
@@ -105,8 +110,7 @@ struct HotkeyManagerTests {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
         manager.loadSavedHotkey()
 
-        #expect(manager.keyCode == UInt16(kVK_Space))
-        #expect(manager.modifiers == controlShift)
+        #expect(manager.shortcut == .default)
     }
 
     @Test func savedModifierOnlyCodeWithoutModifiersUsesTheDefaultModifiers() {
@@ -116,8 +120,8 @@ struct HotkeyManagerTests {
         manager.loadSavedHotkey()
 
         #expect(manager.keyCode == nil)
-        #expect(manager.modifiers == controlShift)
-        #expect(manager.shortcutString == "⌃⇧")
+        #expect(manager.modifiers == [.maskCommand, .maskAlternate])
+        #expect(manager.shortcutString == "⌥⌘")
     }
 
     // MARK: Shortcut text
@@ -188,7 +192,7 @@ struct HotkeyManagerTests {
     // MARK: Key shortcut events
 
     @Test func pressWithTheShortcutModifiersIsConsumedAndReported() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
@@ -197,7 +201,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func pressWithoutTheModifiersPassesThroughAndSoDoesItsRelease() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space)))
@@ -206,7 +210,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func pressWithAnExtraModifierPassesThrough() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, [.maskControl, .maskShift, .maskCommand])))
@@ -214,18 +218,18 @@ struct HotkeyManagerTests {
     }
 
     @Test func fnFlagDoesNotSpoilAMatch() {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, [.maskControl, .maskShift, .maskSecondaryFn])))
     }
 
     @Test func otherKeysWithTheSameModifiersPassThrough() {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_ANSI_A, controlShift)))
         #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_ANSI_A, controlShift)))
     }
 
     @Test func releaseIsConsumedWhenItsPressWasEvenWithoutModifiers() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -234,7 +238,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func autorepeatIsConsumedOnlyWhenTheFreshPressWas() {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
 
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift, autorepeat: true)))
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -244,7 +248,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func secondFreshPressWhileDownIsConsumedButNotReportedAgain() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -253,7 +257,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func releasingTheModifiersFirstReportsTheReleaseOnce() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -264,7 +268,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func unclaimedPressRepeatAndReleaseAllPassThroughSilently() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_Space)))
@@ -275,7 +279,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func claimedPressWithRepeatsReportsExactlyOnePressAndRelease() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
@@ -287,7 +291,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func unclaimedPressOfTheKeyForgetsTheHeldState() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -297,14 +301,14 @@ struct HotkeyManagerTests {
     }
 
     @Test func shortcutWithoutModifiersLetsCommandF5Through() {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
         #expect(!manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskCommand)))
         #expect(!manager.handleEvent(KeyEvents.keyUp(kVK_F5, .maskCommand)))
     }
 
     @Test func shortcutWithoutModifiersMatchesFnF5() {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         manager.setHotkey(keyCode: UInt16(kVK_F5), modifiers: [])
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_F5, .maskSecondaryFn)))
         #expect(manager.handleEvent(KeyEvents.keyUp(kVK_F5, .maskSecondaryFn)))
@@ -313,7 +317,7 @@ struct HotkeyManagerTests {
     // MARK: Shortcut capture
 
     @Test func captureLetsEveryEventThroughAndCancelsAHeldHotkey() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         _ = manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -324,7 +328,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func hotkeyWorksAgainAfterCapture() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         manager.beginShortcutCapture()
@@ -336,7 +340,7 @@ struct HotkeyManagerTests {
     // MARK: Callback delivery
 
     @Test func callbacksRunOnTheMainQueueAfterTheConsumeDecision() async {
-        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        let manager = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager)
 
         #expect(manager.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift)))
@@ -346,7 +350,7 @@ struct HotkeyManagerTests {
     }
 
     @Test func callbacksQueuedBeforeTheManagerIsReleasedNeverRun() async {
-        var manager: HotkeyManager? = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        var manager: HotkeyManager? = controlShiftSpaceManager()
         let callbacks = HotkeyCallbacks(observing: manager!)
 
         _ = manager?.handleEvent(KeyEvents.keyDown(kVK_Space, controlShift))
@@ -458,6 +462,14 @@ struct HotkeyManagerTests {
     }
 
     // MARK: Helpers
+
+    /// Loaded from defaults, so the shortcut is Control, Shift and Space whatever the default is.
+    private func controlShiftSpaceManager() -> HotkeyManager {
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: UInt16(kVK_Space), modifiers: controlShift))
+        let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
+        manager.loadSavedHotkey()
+        return manager
+    }
 
     private func modifierOnlyManager() -> HotkeyManager {
         let manager = HotkeyManager(store: ShortcutStore(defaults: store.defaults))
