@@ -29,12 +29,16 @@ final class FakeInputSystem {
     func manager(store: ShortcutStore) -> HotkeyManager {
         HotkeyManager(
             store: store,
-            isTrusted: { self.trusted },
-            createTap: { self.createTap(at: $0, mask: $1, callback: $2, userInfo: $3) },
-            enableTap: { _, enable in self.enables.append(enable) },
-            addGlobalMonitor: { handler in self.addMonitor { self.globalMonitors[$0] = handler } },
-            addLocalMonitor: { handler in self.addMonitor { self.localMonitors[$0] = handler } },
-            removeMonitor: { self.removeMonitor($0) }
+            eventTap: EventTap(
+                isTrusted: { self.trusted },
+                createTap: { self.createTap(at: $0, mask: $1, callback: $2, userInfo: $3) },
+                enableTap: { _, enable in self.enables.append(enable) }
+            ),
+            fnMonitor: FnMonitor(
+                addGlobal: { handler in self.addMonitor { self.globalMonitors[$0] = handler } },
+                addLocal: { handler in self.addMonitor { self.localMonitors[$0] = handler } },
+                removeMonitor: { self.removeMonitor($0) }
+            )
         )
     }
 
