@@ -141,7 +141,7 @@ The model catalog and its default live in `ModelOption`. Each option names its e
 - `ShortcutRecorderNSView` draws the recorder and acts on the decisions. Leaving its window stops the recording, closing the window also cancels it, and `ShortcutRecorderField` tears it down when SwiftUI dismantles it, after which it starts no recording.
 - `PermissionsService` checks the microphone and Accessibility permissions through injected system calls and publishes the result. `PermissionActions` offers the grant commands (System Settings link, Accessibility prompt) and the refresh.
 - `DiagnosticLog` appends timestamped lines to `~/Library/Logs/Sottovoce.log`; `report` also writes them to its injected console, which the app prints to standard output. `WhisperEngine` and `ProxyEnvironment` write their console lines through it too.
-- Diagnostics carry counts, durations, model ids, categories and error types. Dictated text, vocabulary terms and proxy addresses stay out of the console, the log file and the unified log; `ProxyDiagnostics` names each proxy in use without its address.
+- Diagnostics carry counts, durations, model ids, categories and error types. Dictated text, vocabulary terms and proxy addresses stay out of the console, the log file and the unified log; `ProxyDiagnostics` names each proxy in use without its address. Each line starts with the name of the type that writes it.
 
 ## Tests
 

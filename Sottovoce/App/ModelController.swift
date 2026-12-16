@@ -48,13 +48,13 @@ final class ModelController: ObservableObject {
     /// Returns once the load has ended.
     func loadAtLaunch(microphoneGranted: Bool) async {
         guard microphoneGranted else {
-            report("[AppDelegate] ⚠️ Skipping model load - microphone permission not granted")
+            report("[ModelController] ⚠️ Skipping model load - microphone permission not granted")
             return
         }
-        report("[AppDelegate] 🚀 Starting model load: \(preferences.selectedModel)")
+        report("[ModelController] 🚀 Starting model load: \(preferences.selectedModel)")
         await engine.loadModel(id: preferences.selectedModel)
         await publishLoadState()
-        report("[AppDelegate] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
+        report("[ModelController] ✅ Model load complete - isModelLoaded: \(isModelLoaded)")
     }
 
     /// Saves `id` as the selected model and replaces the model in memory with it, unless `id` is already

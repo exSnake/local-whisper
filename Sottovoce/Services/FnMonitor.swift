@@ -41,7 +41,7 @@ final class FnMonitor {
             onFlags(event.modifierFlags)
             return event
         }
-        print("[HotkeyManager] Started NSEvent monitors for Globe/Fn key")
+        print("[FnMonitor] Started NSEvent monitors for Globe/Fn key")
     }
 
     /// Removes the monitors that are installed.
