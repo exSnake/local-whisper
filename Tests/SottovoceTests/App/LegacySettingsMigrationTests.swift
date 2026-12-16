@@ -73,10 +73,15 @@ struct LegacySettingsMigrationTests {
         let current = IsolatedDefaults()
         let legacy = IsolatedDefaults()
         legacy.defaults.set("it", forKey: "language")
+        legacy.defaults.set(true, forKey: "proxyEnabled")
+        legacy.defaults.set("something", forKey: "unrelatedKey")
+        let before = NSDictionary(dictionary: current.defaults.persistentDomain(forName: legacy.name) ?? [:])
 
         LegacySettingsMigration.runIfNeeded(into: current.defaults, legacyDomains: [legacy.name])
 
-        #expect(current.defaults.persistentDomain(forName: legacy.name)?.keys.sorted() == ["language"])
+        let after = NSDictionary(dictionary: current.defaults.persistentDomain(forName: legacy.name) ?? [:])
+        #expect(before.count == 3)
+        #expect(after == before)
     }
 
     @Test func runsOnlyOnce() {

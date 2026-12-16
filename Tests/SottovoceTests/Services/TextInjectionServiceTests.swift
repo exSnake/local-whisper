@@ -2,6 +2,7 @@ import AppKit
 import Testing
 @testable import Sottovoce
 
+@Suite(.timeLimit(.minutes(1)))
 final class TextInjectionServiceTests {
     private let pasteboardName = NSPasteboard.Name("sottovoce-tests.\(UUID().uuidString)")
     private let pasteboard: NSPasteboard
@@ -82,6 +83,24 @@ final class TextInjectionServiceTests {
         pasteboard.setString("old", forType: .string)
         await service.copyToClipboard("new")
         #expect(pasteboard.string(forType: .string) == "new")
+    }
+
+    @Test func cancellingDuringThePasteDelayKeepsTheCopiedTextAndSendsNoKeys() async {
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        let service = self.service
+        let task = Task {
+            try await service.injectText("dictated", useClipboardFallback: true, useSimulateKeypresses: false)
+        }
+        let deadline = Date().addingTimeInterval(2)
+        while pasteboard.string(forType: .string) != "dictated", Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        task.cancel()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(pasteboard.string(forType: .string) == "dictated")
+        #expect(posted.all.isEmpty)
     }
 
     @Test func cancellingWhileTypingReleasesTheKeyDownAndStops() async {

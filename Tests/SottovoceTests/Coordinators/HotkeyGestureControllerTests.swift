@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import Sottovoce
 
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct HotkeyGestureControllerTests {
     private let harness = DictationHarness()
@@ -44,6 +45,17 @@ struct HotkeyGestureControllerTests {
 
         #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
         #expect(harness.state == .idle)
+    }
+
+    @Test func lateSecondPressBeforeTheTimerFiresCancelsThenStartsAgain() async {
+        press(at: 0)
+        release(at: 0.1)
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+
+        press(at: 1.0)
+
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore", "mute", "start"] })
+        #expect(harness.state == .recording)
     }
 
     @Test func tapWindowEndingWhileTheStartIsHeldCancelsOnceStarted() async {
