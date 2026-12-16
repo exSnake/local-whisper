@@ -14,7 +14,7 @@ extension MenuBarStatus {
             lastTranscription: session.lastTranscription,
             deliveryFailure: session.deliveryFailure,
             modelNotice: ModelNotice(
-                pendingID: models.pendingModelID,
+                pendingID: models.queuedModelID,
                 catalog: models.catalog,
                 dictationIsBusy: session.isBusy,
                 loadFailure: models.loadFailure

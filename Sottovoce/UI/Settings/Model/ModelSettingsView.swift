@@ -14,10 +14,10 @@ struct ModelSettingsView: View {
                 loadedID: models.loadedModelID,
                 isModelLoaded: models.isModelLoaded,
                 loadPhase: models.loadPhase,
-                pendingID: models.pendingModelID,
+                pendingID: models.queuedModelID,
                 current: models.currentOption,
                 notice: ModelNotice(
-                    pendingID: models.pendingModelID,
+                    pendingID: models.queuedModelID,
                     catalog: models.catalog,
                     dictationIsBusy: session.isBusy,
                     loadFailure: models.loadFailure

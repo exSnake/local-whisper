@@ -69,6 +69,12 @@ final class ModelController: ObservableObject {
         }
     }
 
+    /// The selection waiting to load, or nil when none waits or it is the model of the load in flight. A wait for
+    /// that model stays in `pendingModelID`, so a failed load is tried again.
+    var queuedModelID: String? {
+        pendingModelID == loadingModelID ? nil : pendingModelID
+    }
+
     /// The load in flight: idle, loading, or downloading with its progress.
     var loadPhase: ModelLoadPhase {
         guard let loadingModelID, let option = catalog.first(where: { $0.id == loadingModelID }) else { return .idle }

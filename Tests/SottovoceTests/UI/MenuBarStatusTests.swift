@@ -133,6 +133,32 @@ struct MenuBarStatusTests {
     }
 
     @MainActor
+    @Test func theLiveStatusPromisesNoSecondLoadOfTheModelBeingLoaded() async {
+        let store = IsolatedDefaults()
+        let preferences = Preferences(defaults: store.defaults)
+        let permissions = PermissionsService(microphoneStatus: { .authorized }, requestMicrophoneAccess: { true }, isAccessibilityTrusted: { true })
+        permissions.recheck()
+        let recovery = PermissionRecovery(permissions: permissions, isModelMissing: { false }, loadModel: {}, isShortcutActive: { true }, startShortcut: { true })
+        let session = DictationSession()
+        let engine = FakeTranscriptionEngine(log: CallLog())
+        await engine.setModelLoaded(false)
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let models = ModelController(engine: engine, preferences: preferences, dictation: session, catalog: ModelOption.all, report: { _ in })
+        let launch = Task { await models.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+        models.select("openai_whisper-small_216MB")
+        models.select(ModelOption.defaultID)
+
+        let status = MenuBarStatus(session: session, models: models, preferences: preferences, permissions: permissions, recovery: recovery)
+
+        #expect(status.model.notice == nil)
+        #expect(status.model.title == "Loading Whisper Large v3 Turbo")
+        await gate.open()
+        await launch.value
+    }
+
+    @MainActor
     @Test func theLiveStatusNamesASelectionHeldByTheDictation() {
         let store = IsolatedDefaults()
         let preferences = Preferences(defaults: store.defaults)

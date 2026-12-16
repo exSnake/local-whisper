@@ -529,6 +529,38 @@ final class ModelControllerTests {
         await launch.value
     }
 
+    @Test func returningToTheModelBeingLoadedShowsNoWaitAndLoadsItOnce() async {
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        controller.select(small)
+        controller.select(ModelOption.defaultID)
+
+        #expect(controller.queuedModelID == nil)
+        #expect(controller.loadPhase == .loading(ModelOption.all[0]))
+        await gate.open()
+        await launch.value
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)"])
+    }
+
+    @Test func returningToAModelWhoseLoadFailsStillRetriesIt() async {
+        await engine.failLoads(of: ModelOption.defaultID)
+        let gate = Gate()
+        await engine.holdLoads(at: gate)
+        let launch = Task { await controller.loadAtLaunch(microphoneGranted: true) }
+        #expect(await gate.waitForArrival())
+
+        controller.select(small)
+        let retry = controller.select(ModelOption.defaultID)
+        await gate.open()
+        await launch.value
+        await retry?.value
+
+        #expect(await engine.modelCalls == ["load \(ModelOption.defaultID)", "unload", "load \(ModelOption.defaultID)"])
+    }
+
     @Test func currentOptionIsTheSelectedModelWhileNothingIsLoaded() {
         #expect(controller.currentOption?.id == ModelOption.defaultID)
         preferences.selectedModel = ModelOption.parakeetUltraID
