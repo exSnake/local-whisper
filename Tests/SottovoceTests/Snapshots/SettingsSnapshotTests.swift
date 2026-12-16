@@ -36,7 +36,9 @@ struct SettingsSnapshotTests {
         ("settings-permissions-accessibility-missing", .permissions, { permissions(microphone: true, accessibility: false) }),
         ("settings-permissions-accessibility-missing-macos27", .permissions, { permissions(microphone: true, accessibility: false, name: .deviceControlAndDataAccess) }),
         ("settings-permissions-restart", .permissions, { permissions(microphone: true, accessibility: true, needsRelaunch: true) }),
-        ("settings-about", .about, { AnyView(AboutPane(logo: logo, version: AppVersion(info: ["CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "12"]))) }),
+        ("settings-about", .about, { about(updates: nil) }),
+        ("settings-about-updates", .about, { about(updates: UpdateControls(canCheck: true, checksAutomatically: true)) }),
+        ("settings-about-updates-checking", .about, { about(updates: UpdateControls(canCheck: false, checksAutomatically: false)) }),
     ]
 
     @Test(arguments: cases.map(\.0))
@@ -103,6 +105,16 @@ struct SettingsSnapshotTests {
             accessibilityTitle: name.title,
             needsRelaunch: needsRelaunch,
             actions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {})
+        ))
+    }
+
+    private static func about(updates: UpdateControls?) -> AnyView {
+        AnyView(AboutPane(
+            logo: logo,
+            version: AppVersion(info: ["CFBundleShortVersionString": "0.4.0", "CFBundleVersion": "12"]),
+            updates: updates,
+            checksAutomatically: .constant(updates?.checksAutomatically ?? false),
+            checkForUpdates: {}
         ))
     }
 

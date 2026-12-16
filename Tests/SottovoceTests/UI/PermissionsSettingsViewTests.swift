@@ -32,6 +32,22 @@ struct PermissionsSettingsViewTests {
         PermissionActions(permissions: permissions, openURL: { _ in }, promptForAccessibility: {})
     }
 
+    private var popover: MenuBarView {
+        MenuBarView(
+            permissionStatus: permissions,
+            recovery: recovery,
+            permissions: actions,
+            indicator: OverlayModel(),
+            shortcuts: shortcuts,
+            accessibilityName: .accessibility,
+            updates: UpdateController(updater: FakeSoftwareUpdater()),
+            copyToClipboard: { _ in .copied },
+            checkForUpdates: {},
+            openSettings: {},
+            quit: {}
+        )
+    }
+
     private func observedTypes(of view: Any) -> [String] {
         Mirror(reflecting: view).children.map { String(describing: type(of: $0.value)) }
     }
@@ -53,17 +69,7 @@ struct PermissionsSettingsViewTests {
     }
 
     @Test func thePopoverObservesThePermissionsAndTheRecovery() {
-        let view = MenuBarView(
-            permissionStatus: permissions,
-            recovery: recovery,
-            permissions: actions,
-            indicator: OverlayModel(),
-            shortcuts: shortcuts,
-            accessibilityName: .accessibility,
-            copyToClipboard: { _ in .copied },
-            openSettings: {},
-            quit: {}
-        )
+        let view = popover
 
         let observed = observedTypes(of: view)
         #expect(observed.contains("ObservedObject<PermissionsService>"))
@@ -71,18 +77,15 @@ struct PermissionsSettingsViewTests {
     }
 
     @Test func thePopoverObservesTheShortcutTheSettingsChange() {
-        let view = MenuBarView(
-            permissionStatus: permissions,
-            recovery: recovery,
-            permissions: actions,
-            indicator: OverlayModel(),
-            shortcuts: shortcuts,
-            accessibilityName: .accessibility,
-            copyToClipboard: { _ in .copied },
-            openSettings: {},
-            quit: {}
-        )
+        let view = popover
 
         #expect(observedTypes(of: view).contains("ObservedObject<ShortcutController>"))
+    }
+
+    @Test func thePopoverAndAboutObserveTheUpdater() {
+        let about = AboutView(version: AppVersion(info: [:]), updates: UpdateController(updater: FakeSoftwareUpdater()))
+
+        #expect(observedTypes(of: popover).contains("ObservedObject<UpdateController>"))
+        #expect(observedTypes(of: about).contains("ObservedObject<UpdateController>"))
     }
 }

@@ -14,8 +14,12 @@ struct MenuBarView: View {
     @ObservedObject var shortcuts: ShortcutController
     /// The name System Settings shows for the Accessibility permission.
     let accessibilityName: AccessibilityPermissionName
+    /// The update check and its setting.
+    @ObservedObject var updates: UpdateController
     /// Puts the given text on the clipboard.
     let copyToClipboard: (String) -> CopyFeedback
+    /// Checks for updates.
+    let checkForUpdates: () -> Void
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.
@@ -27,7 +31,9 @@ struct MenuBarView: View {
             keycaps: shortcuts.keycaps,
             indicator: indicator,
             permissions: permissions,
+            updates: updates.controls,
             copyToClipboard: copyToClipboard,
+            checkForUpdates: checkForUpdates,
             openSettings: openSettings,
             quit: quit
         )

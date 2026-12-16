@@ -9,6 +9,7 @@ struct SettingsView: View {
     /// The name System Settings shows for the Accessibility permission.
     let accessibilityName: AccessibilityPermissionName
     let version: AppVersion
+    let updates: UpdateController
     @State private var pane: SettingsPane = .dictation
 
     var body: some View {
@@ -22,7 +23,7 @@ struct SettingsView: View {
         case .model: ModelSettingsView()
         case .vocabulary: VocabularySettingsView()
         case .permissions: PermissionsSettingsView(permissions: permissions, permissionStatus: permissionStatus, recovery: recovery, accessibilityName: accessibilityName)
-        case .about: AboutView(version: version)
+        case .about: AboutView(version: version, updates: updates)
         }
     }
 }

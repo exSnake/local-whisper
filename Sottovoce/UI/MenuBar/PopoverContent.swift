@@ -8,7 +8,10 @@ struct PopoverContent: View {
     /// The indicator model, whose levels, start time and cancel command the dictation strip shows.
     let indicator: OverlayModel
     let permissions: PermissionActions
+    /// The update controls, or nil to leave out the update row.
+    let updates: UpdateControls?
     let copyToClipboard: (String) -> CopyFeedback
+    let checkForUpdates: () -> Void
     let openSettings: () -> Void
     let quit: () -> Void
 
@@ -31,6 +34,10 @@ struct PopoverContent: View {
             }
             VStack(spacing: 0) {
                 Divider().padding(.bottom, 4)
+                if let updates {
+                    PopoverMenuRow(title: "Check for Updates…", action: checkForUpdates)
+                        .disabled(!updates.canCheck)
+                }
                 PopoverMenuRow(title: "Settings…", keyEquivalent: ",", action: openSettings)
                 PopoverMenuRow(title: "Quit Sottovoce", keyEquivalent: "q", action: quit)
             }

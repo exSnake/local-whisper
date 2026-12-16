@@ -23,4 +23,6 @@ enum SettingsMetrics {
     static let aboutLogoSize: CGFloat = 96
     static let aboutNameSize: CGFloat = 22
     static let aboutCreditsSpacing: CGFloat = 46
+    static let aboutUpdatesTop: CGFloat = 20
+    static let aboutUpdatesSpacing: CGFloat = 8
 }

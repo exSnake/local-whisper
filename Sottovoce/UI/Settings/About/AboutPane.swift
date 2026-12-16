@@ -1,11 +1,15 @@
 import AppKit
 import SwiftUI
 
-/// The app's logo, name, version, privacy line and credits.
+/// The app's logo, name, version, privacy line, update controls and credits.
 struct AboutPane: View {
     /// The app icon, or nil to draw the logo when the app runs outside a bundle.
     let logo: NSImage?
     let version: AppVersion
+    /// The update controls, or nil to leave them out.
+    var updates: UpdateControls? = nil
+    var checksAutomatically: Binding<Bool> = .constant(false)
+    var checkForUpdates: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +29,10 @@ struct AboutPane: View {
                 .foregroundStyle(.secondary)
                 .labelStyle(AccentIconLabelStyle())
                 .padding(.top, 8)
+            if let updates {
+                AboutUpdates(controls: updates, checksAutomatically: checksAutomatically, checkForUpdates: checkForUpdates)
+                    .padding(.top, SettingsMetrics.aboutUpdatesTop)
+            }
             Spacer(minLength: SettingsMetrics.aboutCreditsSpacing)
             AboutCredits()
                 .padding(.bottom, 20)

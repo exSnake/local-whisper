@@ -23,6 +23,8 @@ final class AppDependencies {
     let clipboard: ClipboardWriter
     /// The name System Settings shows for the Accessibility permission on the running system.
     let accessibilityPermissionName: AccessibilityPermissionName
+    /// The update check and its setting, without controls when the app has no updater.
+    let updates: UpdateController
     
     private let proxyEnvironment: ProxyEnvironment
     private var cancellables = Set<AnyCancellable>()
@@ -30,8 +32,10 @@ final class AppDependencies {
     /// `defaults` holds the settings, `environment` receives the proxy variables and `log` receives the
     /// diagnostics of the engines, the model controller and the proxy; the app passes the standard domain, the process environment and `DiagnosticLog.app`.
     /// `systemMajorVersion` is the macOS major version, which decides how the Accessibility permission is named.
-    init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog, systemMajorVersion: Int) {
+    /// `updater` is the app's updater, nil when the bundle has no feed.
+    init(defaults: UserDefaults, environment: any EnvironmentWriting, log: DiagnosticLog, systemMajorVersion: Int, updater: (any SoftwareUpdater)?) {
         self.log = log
+        self.updates = UpdateController(updater: updater)
         let accessibilityPermissionName = AccessibilityPermissionName(majorVersion: systemMajorVersion)
         self.accessibilityPermissionName = accessibilityPermissionName
         self.preferences = Preferences(defaults: defaults)

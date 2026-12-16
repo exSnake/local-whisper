@@ -1,14 +1,31 @@
 #!/bin/bash
-# Builds dist/Sottovoce.app and dist/Sottovoce-<version>.dmg.
+# Builds dist/Sottovoce.app and dist/Sottovoce-<version>.dmg, and with a Developer ID
+# signature dist/appcast.xml, the Sparkle feed that offers that DMG as the update.
 #
 # Usage: scripts/release.sh [version]
 #
+# The app embeds Sparkle.framework with its XPC services, signed part by part as
+# Sparkle documents. The feed URL never changes: each release uploads appcast.xml next
+# to the DMG and the app reads it from the latest release.
+#
 # Environment:
-#   SIGN_IDENTITY    codesign identity (name or SHA-1). Defaults to "-", an ad hoc
-#                    signature that Gatekeeper accepts only on the building Mac.
-#   NOTARY_PROFILE   notarytool keychain profile. When set, the app and the DMG are
-#                    notarized and stapled. Requires a Developer ID SIGN_IDENTITY.
-#   NOTARY_KEYCHAIN  keychain holding NOTARY_PROFILE, when it is not in the search list.
+#   SIGN_IDENTITY             codesign identity (name or SHA-1). Defaults to "-", an ad
+#                             hoc signature that Gatekeeper accepts only on the building
+#                             Mac, with no appcast.
+#   NOTARY_PROFILE            notarytool keychain profile. When set, the app and the DMG
+#                             are notarized and stapled. Requires a Developer ID
+#                             SIGN_IDENTITY.
+#   NOTARY_KEYCHAIN           keychain holding NOTARY_PROFILE, when it is not in the
+#                             search list.
+#   SPARKLE_PUBLIC_KEY        EdDSA public key written to Info.plist as SUPublicEDKey.
+#                             Defaults to the key on the SPARKLE_PUBLIC_KEY line below.
+#                             Required with a Developer ID SIGN_IDENTITY; an ad hoc build
+#                             without it has no updater.
+#   SPARKLE_PRIVATE_KEY       EdDSA private key that signs the DMG in the appcast, passed
+#                             to generate_appcast on standard input.
+#   SPARKLE_PRIVATE_KEY_FILE  file holding that private key, when SPARKLE_PRIVATE_KEY is
+#                             unset. Without either, generate_appcast reads the key from
+#                             the login Keychain.
 set -euo pipefail
 
 readonly VERSION="${1:-1.0.0}"
@@ -17,6 +34,12 @@ readonly BUNDLE_ID="com.exsnake.sottovoce"
 readonly SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 readonly NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 readonly NOTARY_KEYCHAIN="${NOTARY_KEYCHAIN:-}"
+readonly SPARKLE_PUBLIC_KEY="${SPARKLE_PUBLIC_KEY:-}"
+readonly SPARKLE_PRIVATE_KEY_FILE="${SPARKLE_PRIVATE_KEY_FILE:-}"
+readonly REPOSITORY_URL="https://github.com/exSnake/sottovoce"
+readonly FEED_URL="$REPOSITORY_URL/releases/latest/download/appcast.xml"
+readonly DOWNLOAD_URL_PREFIX="$REPOSITORY_URL/releases/download/v$VERSION/"
+readonly RELEASE_NOTES_URL="$REPOSITORY_URL/releases/tag/v$VERSION"
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly PROJECT_DIR
@@ -24,6 +47,9 @@ readonly ENTITLEMENTS="$PROJECT_DIR/Sottovoce/Sottovoce.entitlements"
 readonly DIST_DIR="$PROJECT_DIR/dist"
 readonly APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
 readonly DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION.dmg"
+readonly APPCAST_PATH="$DIST_DIR/appcast.xml"
+readonly SPARKLE_BIN="$PROJECT_DIR/.build/artifacts/sparkle/Sparkle/bin"
+readonly SPARKLE_FRAMEWORK="$APP_BUNDLE/Contents/Frameworks/Sparkle.framework"
 WORK_DIR="$(mktemp -d)"
 readonly WORK_DIR
 trap 'rm -rf "$WORK_DIR"' EXIT
@@ -43,10 +69,17 @@ step() { printf '\n==> %s\n' "$*"; }
 fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
 is_ad_hoc() { [[ "$SIGN_IDENTITY" == "-" ]]; }
 notarizing() { [[ -n "$NOTARY_PROFILE" ]]; }
+has_updater() { [[ -n "$SPARKLE_PUBLIC_KEY" ]]; }
 
 check_configuration() {
     if notarizing && is_ad_hoc; then
         fail "NOTARY_PROFILE needs a Developer ID SIGN_IDENTITY"
+    fi
+    if ! is_ad_hoc && ! has_updater; then
+        fail "a Developer ID build needs SPARKLE_PUBLIC_KEY, the EdDSA public key of the update feed"
+    fi
+    if [[ -n "$SPARKLE_PRIVATE_KEY_FILE" && ! -f "$SPARKLE_PRIVATE_KEY_FILE" ]]; then
+        fail "SPARKLE_PRIVATE_KEY_FILE names no file"
     fi
     [[ -f "$ENTITLEMENTS" ]] || fail "missing $ENTITLEMENTS"
 }
@@ -54,6 +87,18 @@ check_configuration() {
 build_binary() {
     step "Building $APP_NAME $VERSION"
     (cd "$PROJECT_DIR" && swift build -c release)
+}
+
+updater_plist_keys() {
+    has_updater || return 0
+    cat <<EOF
+    <key>SUFeedURL</key>
+    <string>$FEED_URL</string>
+    <key>SUPublicEDKey</key>
+    <string>$SPARKLE_PUBLIC_KEY</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+EOF
 }
 
 write_info_plist() {
@@ -92,6 +137,7 @@ write_info_plist() {
     <string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+$(updater_plist_keys)
 </dict>
 </plist>
 EOF
@@ -103,22 +149,37 @@ assemble_bundle() {
     local bin_dir
     bin_dir="$(cd "$PROJECT_DIR" && swift build -c release --show-bin-path)"
     rm -rf "$DIST_DIR"
-    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" "$APP_BUNDLE/Contents/Frameworks"
     cp "$bin_dir/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/"
+    [[ -d "$bin_dir/Sparkle.framework" ]] || fail "missing $bin_dir/Sparkle.framework"
+    ditto "$bin_dir/Sparkle.framework" "$SPARKLE_FRAMEWORK"
     cp "$PROJECT_DIR/Sottovoce/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/"
     write_info_plist "$APP_BUNDLE/Contents/Info.plist"
     printf 'APPL????' > "$APP_BUNDLE/Contents/PkgInfo"
 }
 
+# Nested code outside Sparkle.framework, which sign_sparkle covers.
 nested_code_deepest_first() {
-    find "$APP_BUNDLE/Contents" -mindepth 1 \
+    find "$APP_BUNDLE/Contents" -mindepth 1 -path "$SPARKLE_FRAMEWORK" -prune -o \
         \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.xpc' -o -name '*.app' \) \
         -print | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2-
+}
+
+# Signs Sparkle in the order and with the options its documentation gives outside Xcode.
+sign_sparkle() {
+    local version="$SPARKLE_FRAMEWORK/Versions/B"
+    echo "Signing nested code: Contents/Frameworks/Sparkle.framework, part by part"
+    codesign "${CODESIGN_OPTIONS[@]}" "$version/XPCServices/Installer.xpc"
+    codesign "${CODESIGN_OPTIONS[@]}" --preserve-metadata=entitlements "$version/XPCServices/Downloader.xpc"
+    codesign "${CODESIGN_OPTIONS[@]}" "$version/Autoupdate"
+    codesign "${CODESIGN_OPTIONS[@]}" "$version/Updater.app"
+    codesign "${CODESIGN_OPTIONS[@]}" "$SPARKLE_FRAMEWORK"
 }
 
 # Signed inside out because a container's seal covers the signatures of what it holds.
 sign_app() {
     step "Signing $APP_NAME.app with identity $SIGN_IDENTITY"
+    sign_sparkle
     local nested
     while IFS= read -r nested; do
         echo "Signing nested code: ${nested#"$APP_BUNDLE/"}"
@@ -174,6 +235,49 @@ create_dmg() {
     fi
 }
 
+# Writes the appcast for the final DMG, signed with the EdDSA private key; never echoes the key.
+generate_appcast() {
+    step "Writing $(basename "$APPCAST_PATH")"
+    local archives="$WORK_DIR/appcast"
+    local options=(
+        --download-url-prefix "$DOWNLOAD_URL_PREFIX"
+        --full-release-notes-url "$RELEASE_NOTES_URL"
+        --maximum-deltas 0
+        -o "$APPCAST_PATH"
+    )
+    mkdir -p "$archives"
+    cp "$DMG_PATH" "$archives/"
+    if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
+        printf '%s' "$SPARKLE_PRIVATE_KEY" | "$SPARKLE_BIN/generate_appcast" --ed-key-file - "${options[@]}" "$archives"
+    elif [[ -n "$SPARKLE_PRIVATE_KEY_FILE" ]]; then
+        "$SPARKLE_BIN/generate_appcast" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "${options[@]}" "$archives"
+    else
+        "$SPARKLE_BIN/generate_appcast" "${options[@]}" "$archives"
+    fi
+    validate_appcast "$APPCAST_PATH"
+}
+
+appcast_value() {
+    xmllint --xpath "$2" "$1" 2>/dev/null || true
+}
+
+# Fails unless the appcast is well-formed and offers exactly this version's signed DMG.
+validate_appcast() {
+    local appcast="$1"
+    local name items url signature version
+    name="$(basename "$appcast")"
+    xmllint --noout "$appcast" || fail "$name is not well-formed XML"
+    items="$(appcast_value "$appcast" 'count(/rss/channel/item)')"
+    [[ "$items" == "1" ]] || fail "$name has ${items:-no} items, expected 1"
+    url="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@url)')"
+    [[ "$url" == "$DOWNLOAD_URL_PREFIX$(basename "$DMG_PATH")" ]] || fail "$name enclosure URL is '$url'"
+    signature="$(appcast_value "$appcast" 'string(/rss/channel/item/enclosure/@*[local-name()="edSignature"])')"
+    [[ -n "$signature" ]] || fail "$name enclosure has no sparkle:edSignature"
+    version="$(appcast_value "$appcast" 'string(/rss/channel/item/*[local-name()="version"])')"
+    [[ "$version" == "$VERSION" ]] || fail "$name sparkle:version is '$version', expected $VERSION"
+    echo "$name: one item, $url, EdDSA signed, version $version"
+}
+
 verify_gatekeeper() {
     step "Gatekeeper verdicts"
     spctl -a -t open --context context:primary-signature -v "$DMG_PATH"
@@ -193,6 +297,16 @@ print_summary() {
     step "Done: $mode"
     echo "App: $APP_BUNDLE ($(du -sh "$APP_BUNDLE" | cut -f1))"
     echo "DMG: $DMG_PATH ($(du -sh "$DMG_PATH" | cut -f1))"
+    if [[ -f "$APPCAST_PATH" ]]; then
+        echo "Appcast: $APPCAST_PATH"
+    else
+        echo "Appcast: skipped, an ad hoc build has no EdDSA private key to sign the update"
+    fi
+    if has_updater; then
+        echo "Updater: reads $FEED_URL"
+    else
+        echo "Updater: none, SPARKLE_PUBLIC_KEY is empty"
+    fi
 }
 
 main() {
@@ -208,6 +322,9 @@ main() {
         notarize "$DMG_PATH"
         staple "$DMG_PATH"
         verify_gatekeeper
+    fi
+    if ! is_ad_hoc; then
+        generate_appcast
     fi
     print_summary
 }

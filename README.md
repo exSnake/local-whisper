@@ -43,6 +43,10 @@ Sottovoce runs on Apple silicon Macs with macOS 15 or later.
 
 The app is signed with a Developer ID and notarized by Apple, so it opens with a double click.
 
+### Updates
+
+Sottovoce checks for a new version once a day and asks before installing it. To check now, choose **Check for Updates…** in the menu bar, or in **Settings > About**, where **Check for updates automatically** turns the daily check off. Builds from source have no updater.
+
 ### Build from source
 
 Building needs Xcode 26 or later (Swift 6.2 or later). Run these commands from the repository root.
@@ -100,14 +104,16 @@ Then build and publish:
 
 ```sh
 SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=notary ./scripts/release.sh X.Y.Z
-gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg --generate-notes
+gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg dist/appcast.xml --generate-notes
 ```
 
-The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.entitlements`, notarizes and staples the app, builds the DMG, notarizes and staples the DMG, and runs the Gatekeeper checks. It stops at the first step that fails and prints the notary log of a rejected submission. Without `SIGN_IDENTITY` it signs ad hoc and skips notarization.
+The build needs the EdDSA key pair of the update feed: the public key in `SPARKLE_PUBLIC_KEY` in `scripts/release.sh`, the private key in the login Keychain, where Sparkle's `generate_keys` stores it, or in `SPARKLE_PRIVATE_KEY` or `SPARKLE_PRIVATE_KEY_FILE`. The script writes `dist/appcast.xml`, the feed every installed copy reads from the latest release.
+
+The script signs the app with the hardened runtime and `Sottovoce/Sottovoce.entitlements`, notarizes and staples the app, builds the DMG, notarizes and staples the DMG, runs the Gatekeeper checks and writes the appcast. It stops at the first step that fails and prints the notary log of a rejected submission. Without `SIGN_IDENTITY` it signs ad hoc and skips notarization and the appcast.
 
 ### From CI
 
-With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG.
+With the secrets listed at the top of `.github/workflows/release.yml`, pushing a `vX.Y.Z` tag is the whole release: the Release workflow notarizes and publishes the DMG and `appcast.xml`.
 
 The workflow publishes only when every secret is set and the release for the tag has no DMG yet. The tag that `gh release create` pushes in the Mac flow arrives with the DMG already attached, so the workflow builds ad hoc as a check, keeps that DMG as a workflow artifact and leaves the release as it is. It never replaces or deletes a release asset.
 
@@ -119,4 +125,5 @@ Third-party components:
 
 - [FluidAudio](https://github.com/FluidInference/FluidAudio) by FluidInference, Apache License 2.0.
 - [WhisperKit](https://github.com/argmaxinc/argmax-oss-swift) by Argmax, MIT.
+- [Sparkle](https://github.com/sparkle-project/Sparkle), MIT.
 - Parakeet Ultra, downloaded on first use: [NVIDIA Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), post-trained by [moondream](https://huggingface.co/moondream/parakeet-ultra) and converted to CoreML by [FluidInference](https://huggingface.co/FluidInference/parakeet-ultra-coreml), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

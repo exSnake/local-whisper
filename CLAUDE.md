@@ -32,6 +32,7 @@ open Package.swift
 2. **Preferences** (`App/Preferences.swift`): user settings, read from and written to UserDefaults
 3. **ModelController** (`App/ModelController.swift`): the only owner of model loading and load progress; a model chosen during a load or a dictation waits in `pendingModelID`, and a load that leaves no model publishes `loadFailure`
    - `PermissionRecovery` (`App/PermissionRecovery.swift`): loads the model and starts the shortcut after a late grant; `PermissionRechecks` reads the permissions again when the app becomes active or a window becomes key
+   - `UpdateController` (`App/UpdateController.swift`): the update check and its automatic setting over a `SoftwareUpdater`; `SparkleUpdater` exists only in a bundle whose Info.plist has a feed and a public key, so `swift run` and tests have no updater
 4. **TranscriptionCoordinator** (`Coordinators/`): hotkey → record → transcribe → deliver; the gesture controller and the overlay reach it through `DictationCommands`
 5. **Services** (`Services/`):
    - `TranscriptionEngine`: the contract a speech engine implements; `WhisperEngine` is the WhisperKit implementation, `ParakeetEngine` the FluidAudio one, and `EngineSwitch` routes each model to its engine
@@ -41,6 +42,7 @@ open Package.swift
    - `HotkeyManager`: turns tap events and Fn flags into hotkey callbacks through `HotkeyMatcher`; the recorder suspends it through `ShortcutCaptureControl`
    - `EventTap` and `FnMonitor`: the keyboard event tap and the Globe key monitors `HotkeyManager` owns
    - `PermissionsService`: microphone and Accessibility state
+   - `SoftwareUpdater` and `SparkleUpdater`: the updater seam and its Sparkle implementation
 6. **UI** (`UI/`): `MenuBar/` (popover, `MenuBarStatus`, glyph), `Settings/` (one folder per pane, each with a layout view, a wired view and its state value), `Components/` and `Theme/` (shared parts and colour tokens), `Overlay/` (the on-screen pill)
 
 ### Key Patterns
@@ -54,12 +56,13 @@ open Package.swift
 
 | File | Purpose |
 |------|---------|
-| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift, FluidAudio) |
+| `Package.swift` | SPM manifest (WhisperKit from argmax-oss-swift, FluidAudio, Sparkle), and the rpath to the bundled frameworks |
 | `App/AppDelegate.swift` | Menu bar setup, launch sequence, hotkey wiring |
 | `App/PermissionRecovery.swift` | Model load and shortcut start after a permission is granted |
 | `UI/MenuBar/MenuBarStatus.swift` | What the popover and the status item show |
 | `UI/Settings/Window/SettingsView.swift` | Settings window content and pane wiring |
-| `scripts/release.sh` | Builds the .app bundle and DMG; signs with Developer ID and notarizes when `SIGN_IDENTITY` and `NOTARY_PROFILE` are set |
+| `scripts/release.sh` | Builds the .app bundle with Sparkle embedded and the DMG; signs with Developer ID and notarizes when `SIGN_IDENTITY` and `NOTARY_PROFILE` are set; then writes `dist/appcast.xml`, which needs `SPARKLE_PUBLIC_KEY` and the EdDSA private key |
+| `Services/SparkleUpdater.swift` | Sparkle's standard updater, started only with an `UpdateFeed` |
 | `App/Preferences.swift` | Persisted settings |
 | `Services/AudioCaptureService.swift` | Microphone recording in Whisper format |
 | `Services/MicrophoneInput.swift` | AVAudioEngine tap, converted on the audio thread by `AudioConverter` |
@@ -89,12 +92,20 @@ Edit `defaultID(language:)` and `fallbackID(for:)` in `Models/ModelOption.swift`
 
 - **WhisperKit** (Argmax SDK 1.1.1+): on-device Whisper transcription with CoreML
 - **FluidAudio** (0.18.7+): on-device Parakeet transcription with CoreML
+- **Sparkle** (2.11.0+): in-place updates; the feed is `appcast.xml` on the latest GitHub release, and `generate_appcast` ships in `.build/artifacts/sparkle/Sparkle/bin`
+
+### Releasing
+```bash
+SIGN_IDENTITY="Developer ID Application" NOTARY_PROFILE=notary ./scripts/release.sh X.Y.Z
+gh release create vX.Y.Z dist/Sottovoce-X.Y.Z.dmg dist/appcast.xml --generate-notes
+```
+The appcast is signed with the EdDSA private key from the login Keychain, `SPARKLE_PRIVATE_KEY` or `SPARKLE_PRIVATE_KEY_FILE`. Never commit the private key.
 
 ## Testing Notes
 
 - Test text injection in various apps: TextEdit, Safari, VS Code, Terminal
 - Paste works where Command + V does; Simulate keypresses covers apps that do not accept it
-- Tests run on fakes and never load a model, post events or touch the real defaults domain
+- Tests run on fakes and never load a model, post events, start Sparkle or touch the real defaults domain
 - Model loading takes ~30s for large-v3 on first run
 - Snapshots: `SOTTOVOCE_SNAPSHOTS=/tmp/snapshots swift test --filter Snapshot` writes light and dark PNGs of the popover and Settings states
 

@@ -24,7 +24,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             defaults: .standard,
             environment: ProcessEnvironment(),
             log: .app,
-            systemMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+            systemMajorVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+            updater: SparkleUpdater(bundle: .main)
         )
         NSApp.setActivationPolicy(.accessory)
         
@@ -70,7 +71,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 indicator: indicator,
                 shortcuts: shortcutController,
                 accessibilityName: dependencies.accessibilityPermissionName,
+                updates: dependencies.updates,
                 copyToClipboard: { [clipboard = dependencies.clipboard] in CopyFeedback(writing: $0, to: clipboard) },
+                checkForUpdates: { [weak self] in self?.checkForUpdates() },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -138,7 +141,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                     recovery: dependencies.permissionRecovery,
                     shortcuts: shortcutController,
                     accessibilityName: dependencies.accessibilityPermissionName,
-                    version: AppVersion(info: Bundle.main.infoDictionary ?? [:])
+                    version: AppVersion(info: Bundle.main.infoDictionary ?? [:]),
+                    updates: dependencies.updates
                 )
                 .environmentObject(dependencies.session)
                 .environmentObject(dependencies.preferences)
@@ -152,6 +156,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         print("[AppDelegate] showSettings called")
         popover.performClose(nil)
         settingsWindowController.show()
+    }
+    
+    private func checkForUpdates() {
+        popover.performClose(nil)
+        dependencies.updates.checkNow()
     }
     
     private func setupGlobalShortcut() {
