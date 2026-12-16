@@ -1,6 +1,6 @@
 @testable import Sottovoce
 
-actor FakeTextInjector: TextInjecting {
+actor FakeTextInjector: TextInjecting, MainExecutorActor {
     struct Injection: Equatable {
         let text: String
         let useClipboardFallback: Bool

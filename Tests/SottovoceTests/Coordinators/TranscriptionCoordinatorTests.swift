@@ -160,7 +160,7 @@ struct TranscriptionCoordinatorTests {
         #expect(harness.state == .idle)
     }
 
-    @Test func errorFallsBackToIdleAfterThreeSeconds() async {
+    @Test func errorIsStillShownAfterTwoAndAHalfSecondsThenClearsItself() async {
         await harness.transcriber.setModelLoaded(false)
         await harness.coordinator.startRecordingIfIdle()
         #expect(harness.state == .error("Model not loaded"))
@@ -186,7 +186,7 @@ struct TranscriptionCoordinatorTests {
         await harness.transcriber.hold(at: gate)
         await harness.coordinator.startRecordingIfIdle()
         let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
         #expect(harness.state == .transcribing)
 
         await harness.coordinator.toggleRecording()
@@ -213,7 +213,7 @@ struct TranscriptionCoordinatorTests {
         await harness.transcriber.hold(at: gate)
         await harness.coordinator.startRecordingIfIdle()
         let stop = Task { await harness.coordinator.stopRecordingAndTranscribe() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.cancel()
         #expect(harness.state == .idle)
@@ -244,7 +244,7 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.stopRecordingAndTranscribe()
         #expect(harness.state == .recording)
@@ -259,7 +259,7 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.cancel()
         await gate.open()
@@ -273,7 +273,7 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.cancel()
         await harness.coordinator.stopRecordingAndTranscribe()
@@ -287,7 +287,7 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.stopRecordingAndTranscribe()
         await harness.coordinator.cancel()
@@ -301,7 +301,7 @@ struct TranscriptionCoordinatorTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.startRecordingIfIdle()
         await gate.open()
@@ -315,7 +315,7 @@ struct TranscriptionCoordinatorTests {
         await harness.recorder.holdStart(at: gate)
         await harness.recorder.failStart(with: FakeError(message: "No input device"))
         let start = Task { await harness.coordinator.startRecordingIfIdle() }
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         await harness.coordinator.stopRecordingAndTranscribe()
         await gate.open()

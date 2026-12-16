@@ -16,11 +16,11 @@ struct HotkeyGestureControllerTests {
 
     @Test func holdRecordsUntilReleaseThenTranscribes() async {
         press(at: 0)
-        #expect(await harness.eventually { harness.state == .recording })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+        #expect(harness.state == .recording)
 
         release(at: 1.5)
-        #expect(await harness.eventually { await harness.injector.injections.count == 1 })
-        #expect(harness.state == .idle)
+        #expect(await finishedDictating())
         #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
     }
 
@@ -28,26 +28,41 @@ struct HotkeyGestureControllerTests {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)
         press(at: 0)
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         release(at: 1.5)
         await gate.open()
 
-        #expect(await harness.eventually { await harness.injector.injections.count == 1 })
-        #expect(harness.state == .idle)
+        #expect(await finishedDictating())
     }
 
     @Test func singleTapCancelsOnceTheDoubleTapWindowPasses() async {
         press(at: 0)
         release(at: 0.1)
-        #expect(await harness.eventually { harness.state == .recording })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
         clock.now = 1.0
 
-        #expect(await harness.eventually { harness.state == .idle })
         #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
+        #expect(harness.state == .idle)
     }
 
-    @Test func doubleTapKeepsRecordingUntilTheNextPress() async {
+    @Test func tapWindowEndingWhileTheStartIsHeldCancelsOnceStarted() async {
+        let gate = Gate()
+        await harness.recorder.holdStart(at: gate)
+        press(at: 0)
+        release(at: 0.1)
+        #expect(await gate.waitForArrival())
+        clock.now = 1.0
+        try? await Task.sleep(for: .milliseconds(600))
+
+        await gate.open()
+
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
+        #expect(harness.state == .idle)
+        #expect(await harness.transcriber.requests.isEmpty)
+    }
+
+    @Test func doubleTapIsStillRecordingAfterTheTapWindowWouldHaveEnded() async {
         await latch()
         clock.now = 2
         try? await Task.sleep(for: .milliseconds(600))
@@ -55,20 +70,21 @@ struct HotkeyGestureControllerTests {
         #expect(await harness.calls() == ["mute", "start"])
 
         press(at: 5)
-        #expect(await harness.eventually { await harness.injector.injections.count == 1 })
+        #expect(await finishedDictating())
         release(at: 5.1)
         #expect(harness.state == .idle)
     }
 
-    @Test func modifierOnlyStopWaitsForTheRelease() async {
+    @Test func modifierOnlyPressWhileLatchedDoesNotStopUntilItsRelease() async {
         await latch()
 
         press(at: 5, modifierOnly: true)
         try? await Task.sleep(for: .milliseconds(50))
         #expect(harness.state == .recording)
+        #expect(await harness.calls() == ["mute", "start"])
 
         release(at: 5.1)
-        #expect(await harness.eventually { await harness.injector.injections.count == 1 })
+        #expect(await finishedDictating())
     }
 
     @Test func modifierOnlyStopIsCancelledByAnotherShortcut() async {
@@ -77,16 +93,17 @@ struct HotkeyGestureControllerTests {
         press(at: 5, modifierOnly: true)
         controller.hotkeyInterrupted()
 
-        #expect(await harness.eventually { harness.state == .idle })
         #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
+        #expect(harness.state == .idle)
     }
 
     @Test func interruptedHoldCancels() async {
         press(at: 0, modifierOnly: true)
-        #expect(await harness.eventually { harness.state == .recording })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
 
         controller.hotkeyInterrupted()
-        #expect(await harness.eventually { harness.state == .idle })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore"] })
+        #expect(harness.state == .idle)
         #expect(await harness.transcriber.requests.isEmpty)
     }
 
@@ -94,35 +111,34 @@ struct HotkeyGestureControllerTests {
         let gate = Gate()
         await harness.transcriber.hold(at: gate)
         press(at: 0)
-        #expect(await harness.eventually { harness.state == .recording })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
         release(at: 2)
-        await gate.waitForArrival()
+        #expect(await gate.waitForArrival())
 
         press(at: 3)
         release(at: 4)
         await gate.open()
 
-        #expect(await harness.eventually { harness.state == .idle })
-        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await finishedDictating())
         #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
     }
 
     @Test func recordingStartedElsewhereStopsOnTheNextPress() async {
         await harness.coordinator.startRecordingIfIdle()
-        await Task.yield()
 
         press(at: 10)
-        #expect(await harness.eventually { await harness.injector.injections.count == 1 })
+        #expect(await finishedDictating())
     }
 
     @Test func recordingCancelledElsewhereIsForgotten() async {
         await latch()
         await harness.coordinator.cancel()
-        await settle()
+        #expect(await harness.calls() == ["mute", "start", "stop", "restore"])
+        #expect(harness.state == .idle)
 
         press(at: 10)
-        #expect(await harness.eventually { harness.state == .recording })
-        #expect(await harness.calls() == ["mute", "start", "stop", "restore", "mute", "start"])
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start", "stop", "restore", "mute", "start"] })
+        #expect(harness.state == .recording)
     }
 
     @Test func doubleTapWhoseStartFailedIsForgotten() async {
@@ -132,11 +148,11 @@ struct HotkeyGestureControllerTests {
         press(at: 0.2)
         release(at: 0.3)
         #expect(await harness.eventually { harness.state == .error("Model not loaded") })
-        await Task.yield()
 
         await harness.transcriber.setModelLoaded(true)
         press(at: 10)
-        #expect(await harness.eventually { harness.state == .recording })
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+        #expect(harness.state == .recording)
     }
 
     private func press(at time: TimeInterval, modifierOnly: Bool = false) {
@@ -149,18 +165,18 @@ struct HotkeyGestureControllerTests {
         controller.hotkeyReleased()
     }
 
-    /// Double-tap, then wait until the recording runs and its start has finished.
+    /// Double-tap, then wait until the recording has started.
     private func latch() async {
         press(at: 0)
         release(at: 0.1)
         press(at: 0.2)
         release(at: 0.3)
-        #expect(await harness.eventually { harness.state == .recording })
-        await settle()
+        #expect(await harness.eventually { await harness.calls() == ["mute", "start"] })
+        #expect(harness.state == .recording)
     }
 
-    /// Lets work already handed to the coordinator run to its end.
-    private func settle() async {
-        try? await Task.sleep(for: .milliseconds(100))
+    /// Whether one dictation got typed and the coordinator is back to idle.
+    private func finishedDictating() async -> Bool {
+        await harness.eventually { await harness.injector.injections.count == 1 && harness.state == .idle }
     }
 }
