@@ -8,9 +8,13 @@ struct PopoverHeader: View {
     var body: some View {
         HStack(spacing: PopoverMetrics.headerSpacing) {
             AppLogo(size: PopoverMetrics.logoSize)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Sottovoce")
-                    .font(.system(size: PopoverMetrics.titleSize, weight: .semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Sottovoce")
+                        .font(.system(size: PopoverMetrics.titleSize, weight: .semibold))
+                    Spacer(minLength: 4)
+                    ShortcutKeys(keycaps: keycaps)
+                }
                 HStack(spacing: 5) {
                     StatusDot(tone: status.tone)
                     Text(status.statusLine)
@@ -18,10 +22,10 @@ struct PopoverHeader: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Status")
+                .accessibilityValue(status.statusLine)
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 4)
-            ShortcutKeys(keycaps: keycaps)
         }
     }
 }

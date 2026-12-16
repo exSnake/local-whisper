@@ -14,10 +14,7 @@ struct ModelStatusRow: View {
                         .font(.system(size: PopoverMetrics.titleSize))
                         .lineLimit(1)
                     if case .progress(let fraction) = row.mark {
-                        ProgressView(value: fraction)
-                            .progressViewStyle(.linear)
-                            .controlSize(.small)
-                            .accessibilityLabel("Download")
+                        ModelProgressBar(fraction: fraction)
                     }
                     if let detail = row.detail {
                         Text(detail)
@@ -36,6 +33,7 @@ struct ModelStatusRow: View {
             }
             if let notice = row.notice {
                 StatusNotice(text: notice)
+                    .padding(.leading, PopoverMetrics.iconSize + 9)
             }
         }
         .popoverCard()
