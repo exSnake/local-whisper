@@ -106,7 +106,7 @@ actor TextInjectionService: TextInjecting {
         }
         try keys.press(
             keyCode,
-            flags: needsShift ? .maskShift : nil,
+            flags: needsShift ? .maskShift : [],
             source: source,
             hold: .milliseconds(2),
             settle: .milliseconds(2)

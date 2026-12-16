@@ -66,6 +66,19 @@ final class TextInjectionServiceTests {
         #expect(posted.all.allSatisfy { $0.tag == KeyEventPoster.syntheticEventTag && !$0.command })
     }
 
+    @Test func keypressModeSendsOnlyTheShiftEachCharacterNeeds() async throws {
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
+            let event = PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
+            event?.flags = [.maskCommand, .maskShift]
+            return event
+        })
+
+        try await service.injectText("aè!", useSimulateKeypresses: true, isDestinationUnchanged: { true })
+
+        #expect(posted.all.map(\.command) == Array(repeating: false, count: 6))
+        #expect(posted.all.map(\.shift) == [false, false, false, false, true, true])
+    }
+
     @Test func keypressModeMapsWhitespaceToTheirKeys() async throws {
         try await service.injectText(" \n\t", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [49, 36, 48])
