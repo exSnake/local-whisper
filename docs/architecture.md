@@ -195,7 +195,7 @@ Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shif
 
 ### Debugging Transcription
 
-`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also appended to `~/Library/Logs/Sottovoce.log`.
+`WhisperEngine` creates WhisperKit with `verbose: false` and `logLevel: .none`, since the SDK logs prompts and decoded text publicly. Load outcomes are also appended to `~/Library/Logs/Sottovoce.log`.
 
 ## Troubleshooting
 
