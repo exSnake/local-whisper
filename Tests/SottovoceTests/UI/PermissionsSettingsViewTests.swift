@@ -49,7 +49,7 @@ struct PermissionsSettingsViewTests {
             permissions: actions,
             indicator: OverlayModel(),
             shortcuts: shortcuts,
-            copyToClipboard: { _ in },
+            copyToClipboard: { _ in .copied },
             openSettings: {},
             quit: {}
         )
@@ -66,7 +66,7 @@ struct PermissionsSettingsViewTests {
             permissions: actions,
             indicator: OverlayModel(),
             shortcuts: shortcuts,
-            copyToClipboard: { _ in },
+            copyToClipboard: { _ in .copied },
             openSettings: {},
             quit: {}
         )

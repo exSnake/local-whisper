@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The last transcription with a button that copies it.
+/// The last transcription with a button that copies it and says whether the copy worked.
 struct LastTranscriptionCard: View {
     let text: String
-    let copy: (String) -> Void
-    @State private var copied = false
+    let copy: (String) -> CopyFeedback
+    @State private var feedback: CopyFeedback?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -12,10 +12,10 @@ struct LastTranscriptionCard: View {
             HStack {
                 PopoverSectionTitle(text: "Last transcription")
                 Spacer()
-                if copied {
-                    Text("Copied")
+                if let feedback {
+                    Text(feedback.text)
                         .font(.system(size: PopoverMetrics.statusSize, weight: .medium))
-                        .foregroundStyle(Color.svAccent)
+                        .foregroundStyle(feedback.needsAttention ? Color.svWarning : Color.svAccent)
                         .padding(.horizontal, 2)
                         .transition(.opacity)
                 }
@@ -41,11 +41,11 @@ struct LastTranscriptionCard: View {
     }
 
     private func copyText() {
-        copy(text)
-        withAnimation(reduceMotion ? nil : .default) { copied = true }
+        let result = copy(text)
+        withAnimation(reduceMotion ? nil : .default) { feedback = result }
         Task {
             try? await Task.sleep(for: .seconds(PopoverMetrics.copiedDuration))
-            withAnimation(reduceMotion ? nil : .default) { copied = false }
+            withAnimation(reduceMotion ? nil : .default) { feedback = nil }
         }
     }
 }

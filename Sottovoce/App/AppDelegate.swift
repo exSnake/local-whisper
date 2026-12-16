@@ -64,7 +64,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions: permissionActions,
                 indicator: indicator,
                 shortcuts: shortcutController,
-                copyToClipboard: { [clipboard = dependencies.clipboard] in _ = try? clipboard.write($0) },
+                copyToClipboard: { [clipboard = dependencies.clipboard] in CopyFeedback(writing: $0, to: clipboard) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )

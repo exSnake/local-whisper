@@ -8,7 +8,7 @@ struct PopoverContent: View {
     /// The indicator model, whose levels, start time and cancel command the dictation strip shows.
     let indicator: OverlayModel
     let permissions: PermissionActions
-    let copyToClipboard: (String) -> Void
+    let copyToClipboard: (String) -> CopyFeedback
     let openSettings: () -> Void
     let quit: () -> Void
 

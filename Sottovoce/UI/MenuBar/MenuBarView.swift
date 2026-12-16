@@ -13,7 +13,7 @@ struct MenuBarView: View {
     /// The shortcut in use, shared with Settings.
     @ObservedObject var shortcuts: ShortcutController
     /// Puts the given text on the clipboard.
-    let copyToClipboard: (String) -> Void
+    let copyToClipboard: (String) -> CopyFeedback
     /// Opens the Settings window.
     let openSettings: () -> Void
     /// Quits the app.

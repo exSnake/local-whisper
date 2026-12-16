@@ -37,7 +37,7 @@ struct PopoverSnapshotTests {
                 keycaps: [.label("⌃"), .label("⇧"), .label("Space")],
                 indicator: Self.recordingIndicator(),
                 permissions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {}),
-                copyToClipboard: { _ in },
+                copyToClipboard: { _ in .copied },
                 openSettings: {},
                 quit: {}
             ),
