@@ -18,10 +18,18 @@ actor FakeTextInjector: TextInjecting, MainExecutorActor {
         self.error = error
     }
 
-    func injectText(_ text: String, useSimulateKeypresses: Bool) async throws {
+    /// Keeps the text back with `DeliveryFailure.destinationChanged` when the destination moved.
+    func injectText(
+        _ text: String,
+        useSimulateKeypresses: Bool,
+        isDestinationUnchanged: @escaping @Sendable () async -> Bool
+    ) async throws {
         await log.record("inject")
         if let error {
             throw error
+        }
+        guard await isDestinationUnchanged() else {
+            throw DeliveryFailure.destinationChanged
         }
         injections.append(Injection(text: text, useSimulateKeypresses: useSimulateKeypresses))
     }

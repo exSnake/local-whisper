@@ -43,7 +43,7 @@ final class TextInjectionServiceTests {
         pasteboard.clearContents()
         pasteboard.setString("previous clipboard", forType: .string)
 
-        try await service.injectText("Ciao, mondo è bello", useSimulateKeypresses: false)
+        try await service.injectText("Ciao, mondo è bello", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
         #expect(pasteboard.string(forType: .string) == "Ciao, mondo è bello")
         #expect(posted.all == [
@@ -57,7 +57,7 @@ final class TextInjectionServiceTests {
         pasteboard.clearContents()
         pasteboard.setString("untouched", forType: .string)
 
-        try await service.injectText("Hi!", useSimulateKeypresses: true)
+        try await service.injectText("Hi!", useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         #expect(pasteboard.string(forType: .string) == "untouched")
         #expect(posted.all.map(\.keyCode) == [4, 4, 34, 34, 18, 18])
@@ -67,12 +67,12 @@ final class TextInjectionServiceTests {
     }
 
     @Test func keypressModeMapsWhitespaceToTheirKeys() async throws {
-        try await service.injectText(" \n\t", useSimulateKeypresses: true)
+        try await service.injectText(" \n\t", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [49, 36, 48])
     }
 
     @Test func keypressModeSkipsCharactersOutsideTheUSLayout() async throws {
-        try await service.injectText("è€a", useSimulateKeypresses: true)
+        try await service.injectText("è€a", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [0])
     }
 
@@ -82,7 +82,7 @@ final class TextInjectionServiceTests {
         let service = self.service
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            try await service.injectText("hello", useSimulateKeypresses: useSimulateKeypresses)
+            try await service.injectText("hello", useSimulateKeypresses: useSimulateKeypresses, isDestinationUnchanged: { true })
         }
 
         await #expect(throws: CancellationError.self) { try await task.value }
@@ -96,7 +96,7 @@ final class TextInjectionServiceTests {
         let gate = Gate()
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, sleep: { _ in await gate.pass() })
         let task = Task {
-            try await service.injectText("dictated", useSimulateKeypresses: false)
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
         }
         #expect(await gate.waitForArrival())
         #expect(pasteboard.string(forType: .string) == "dictated")
@@ -118,7 +118,7 @@ final class TextInjectionServiceTests {
         ]
         let text = String(pairs.flatMap { [$0.unshifted, $0.shifted] })
 
-        try await service.injectText(text, useSimulateKeypresses: true)
+        try await service.injectText(text, useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         let expected = pairs.flatMap { pair in
             [(pair.keyCode, true, false), (pair.keyCode, false, false), (pair.keyCode, true, true), (pair.keyCode, false, true)]
@@ -135,7 +135,7 @@ final class TextInjectionServiceTests {
         posted.whenKeyGoesDown { box.cancel() }
         let task = Task {
             await held.pass()
-            try await service.injectText("abc", useSimulateKeypresses: true)
+            try await service.injectText("abc", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         }
         box.hold(task)
         await held.open()
@@ -150,7 +150,7 @@ final class TextInjectionServiceTests {
         pasteboard.clearContents()
         pasteboard.setString("rich", forType: other)
 
-        try await service.injectText("plain", useSimulateKeypresses: false)
+        try await service.injectText("plain", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
         #expect(pasteboard.string(forType: other) == nil)
         #expect(pasteboard.string(forType: .string) == "plain")
@@ -160,7 +160,7 @@ final class TextInjectionServiceTests {
         let gate = Gate()
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, sleep: { _ in await gate.pass() })
         let task = Task {
-            try await service.injectText("dictated", useSimulateKeypresses: false)
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
         }
         #expect(await gate.waitForArrival())
         pasteboard.clearContents()
@@ -176,7 +176,7 @@ final class TextInjectionServiceTests {
         let letters = "abcdefghijklmnopqrstuvwxyz"
         let keyCodes: [Int64] = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6]
 
-        try await service.injectText(letters + letters.uppercased(), useSimulateKeypresses: true)
+        try await service.injectText(letters + letters.uppercased(), useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         let downs = posted.all.filter(\.isDown)
         #expect(downs.map(\.keyCode) == keyCodes + keyCodes)
@@ -184,12 +184,12 @@ final class TextInjectionServiceTests {
     }
 
     @Test func keypressModeWithNoMappedCharacterSendsNothingAndReturns() async throws {
-        try await service.injectText("日本語", useSimulateKeypresses: true)
+        try await service.injectText("日本語", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         #expect(posted.all.isEmpty)
     }
 
     @Test func pasteModeWritesTheClipboardWaits100msThenHoldsCommandVFor5ms() async throws {
-        try await service.injectText("dictated", useSimulateKeypresses: false)
+        try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
         let tag = KeyEventPoster.syntheticEventTag
         #expect(posted.timeline == [
@@ -213,13 +213,13 @@ final class TextInjectionServiceTests {
             }
         )
 
-        try await service.injectText("dictated", useSimulateKeypresses: false)
+        try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
         #expect(posted.timeline.first == .wait(.milliseconds(100)))
     }
 
     @Test func keypressModeHoldsEachKey2msAndPauses2msAfterIt() async throws {
-        try await service.injectText("aB", useSimulateKeypresses: true)
+        try await service.injectText("aB", useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         let tag = KeyEventPoster.syntheticEventTag
         #expect(posted.timeline == [
@@ -235,7 +235,7 @@ final class TextInjectionServiceTests {
     }
 
     @Test func keypressModeSkipsUnmappedCharactersWithoutPausing() async throws {
-        try await service.injectText("è\n\t", useSimulateKeypresses: true)
+        try await service.injectText("è\n\t", useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         #expect(posted.timeline.count == 8)
         #expect(posted.all.map(\.keyCode) == [36, 36, 48, 48])
@@ -246,7 +246,7 @@ final class TextInjectionServiceTests {
         let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, clipboard: ClipboardWriter(pasteboard: { board }))
 
         await #expect(throws: DeliveryFailure.clipboardRefused) {
-            try await service.injectText("dictated", useSimulateKeypresses: false)
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
         }
 
         #expect(board.calls == ["clear", "set dictated"])
@@ -263,7 +263,7 @@ final class TextInjectionServiceTests {
         )
 
         await #expect(throws: DeliveryFailure.clipboardChanged) {
-            try await service.injectText("dictated", useSimulateKeypresses: false)
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
         }
         #expect(posted.all.isEmpty)
     }
@@ -274,7 +274,7 @@ final class TextInjectionServiceTests {
             isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
         })
 
-        try await service.injectText("dictated", useSimulateKeypresses: false)
+        try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
 
         #expect(pasteboard.string(forType: .string) == "dictated")
         #expect(posted.timeline == [.wait(.milliseconds(100))])
@@ -286,9 +286,43 @@ final class TextInjectionServiceTests {
             keyCode == 11 && isDown == failingKeyDown ? nil : CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: isDown)
         })
 
-        try await service.injectText("abc", useSimulateKeypresses: true)
+        try await service.injectText("abc", useSimulateKeypresses: true, isDestinationUnchanged: { true })
 
         #expect(posted.all.map(\.keyCode) == [0, 0, 8, 8])
         #expect(posted.timeline.filter { if case .pause = $0 { true } else { false } }.count == 4)
+    }
+
+    @Test func pasteModeLeavesTheBoardAloneWhenTheDestinationAlreadyChanged() async {
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+
+        await #expect(throws: DeliveryFailure.destinationChanged) {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { false })
+        }
+
+        #expect(pasteboard.string(forType: .string) == "previous clipboard")
+        #expect(posted.timeline.isEmpty)
+    }
+
+    @Test func pasteModeSendsNoKeyWhenTheDestinationChangesDuringTheWait() async {
+        let posted = self.posted
+
+        await #expect(throws: DeliveryFailure.destinationChanged) {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { posted.timeline.isEmpty })
+        }
+
+        #expect(pasteboard.string(forType: .string) == "dictated")
+        #expect(posted.timeline == [.wait(.milliseconds(100))])
+    }
+
+    @Test func typingStopsBetweenCharactersWhenTheDestinationChanges() async {
+        let posted = self.posted
+
+        await #expect(throws: DeliveryFailure.destinationChanged) {
+            try await service.injectText("abc", useSimulateKeypresses: true, isDestinationUnchanged: { posted.all.count < 4 })
+        }
+
+        #expect(posted.all.map(\.keyCode) == [0, 0, 11, 11])
+        #expect(posted.all.map(\.isDown) == [true, false, true, false])
     }
 }
