@@ -7,11 +7,12 @@ struct HotkeyMatcherTests {
     private let controlShift: CGEventFlags = [.maskControl, .maskShift]
     private let chord = Shortcut(keyCode: nil, modifiers: [.maskControl, .maskShift])
     private let globe = Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])
+    private let controlShiftSpace = Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])
 
     // MARK: Key shortcut
 
     @Test func claimedPressRepeatAndReleaseNameTheirTransitions() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
 
         #expect(matcher.handle(keyDown(kVK_Space, controlShift)) == Outcome(consumed: true, transition: .keyPressed))
         #expect(matcher.handle(keyDown(kVK_Space, controlShift, autorepeat: true)) == .consume)
@@ -21,7 +22,7 @@ struct HotkeyMatcherTests {
     }
 
     @Test func modifiersReleasedFirstReportUpWithoutConsumingAndTheReleaseIsStillConsumed() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         _ = matcher.handle(keyDown(kVK_Space, controlShift))
 
         #expect(matcher.handle(flagsChanged(kVK_Shift, .maskControl)) == Outcome(consumed: false, transition: .keyModifiersReleased))
@@ -29,7 +30,7 @@ struct HotkeyMatcherTests {
     }
 
     @Test func unclaimedPressForgetsTheClaimSoItsReleasePasses() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         _ = matcher.handle(keyDown(kVK_Space, controlShift))
 
         #expect(matcher.handle(keyDown(kVK_Space)) == .pass)
@@ -122,7 +123,7 @@ struct HotkeyMatcherTests {
     // MARK: Capture, reset and rebinding
 
     @Test func captureCancelsAHeldHotkeyAndIgnoresEverythingUntilItEnds() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         #expect(matcher.beginCapture() == nil)
         matcher.endCapture(heldModifiers: [])
 
@@ -149,7 +150,7 @@ struct HotkeyMatcherTests {
     }
 
     @Test func tapResetReportsUpOnlyWhenHeld() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         #expect(matcher.resetHeldState() == nil)
 
         _ = matcher.handle(keyDown(kVK_Space, controlShift))
@@ -158,12 +159,23 @@ struct HotkeyMatcherTests {
     }
 
     @Test func stopForgetsTheHoldWithoutACallback() {
-        var matcher = HotkeyMatcher(shortcut: .default)
+        var matcher = HotkeyMatcher(shortcut: controlShiftSpace)
         _ = matcher.handle(keyDown(kVK_Space, controlShift))
 
-        matcher.stop()
+        #expect(matcher.stop() == nil)
         #expect(matcher.handle(keyUp(kVK_Space)) == .pass)
         #expect(matcher.resetHeldState() == nil)
+    }
+
+    @Test func stopCancelsAHeldOrJustReleasedChordOnly() {
+        var matcher = HotkeyMatcher(shortcut: chord)
+        #expect(matcher.stop() == nil)
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        #expect(matcher.stop() == .cancel)
+        _ = matcher.handle(flagsChanged(kVK_Shift, controlShift))
+        _ = matcher.handle(flagsChanged(kVK_Shift, .maskControl))
+        #expect(matcher.stop() == .cancel)
+        #expect(matcher.stop() == nil)
     }
 
     @Test func rebindingCancelsTheHoldAndClearsTheChordBlock() {
@@ -196,7 +208,7 @@ struct HotkeyMatcherTests {
         #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
 
         _ = matcher.handleFnMonitor(fnPressed: true, otherModifiersHeld: false)
-        _ = matcher.rebind(to: .default)
+        _ = matcher.rebind(to: controlShiftSpace)
         #expect(matcher.handleFnMonitor(fnPressed: false, otherModifiersHeld: false) == nil)
     }
 

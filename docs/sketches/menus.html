@@ -439,7 +439,7 @@ const logo=s=>`<svg width="${s}" height="${s}" aria-hidden="true"><use href="#lo
 const glyph=()=>`<svg viewBox="10 10 80 80" aria-hidden="true"><use href="#glyph"/></svg>`;
 const kc=k=>k==='globe'?`<span class="kc">${ic('globe')}</span>`:`<span class="kc">${k}</span>`;
 const keys=arr=>`<span class="keys">${arr.map(kc).join('')}</span>`;
-const SHORT=['⌃','⇧','Space'];
+const SHORT=['⌥','⌘'];
 const APS=[['ap-light','Light'],['ap-dark','Dark']];
 
 /* ---------- glyph strip ---------- */
@@ -571,7 +571,7 @@ function about(){
 }
 function presetsMenu(){
  const it=(c,l)=>`<div class="mi"><span class="c">${c?ic('check'):''}</span><span>${l}</span></div>`;
- return `<div class="dropdown" style="right:20px;top:120px">${it(true,`Globe key <span class="kc" style="margin-left:4px">${ic('globe')}</span>`)}${it(false,'⌃⇧Space')}${it(false,'⌥Space')}${it(false,'F5')}${it(false,'⌥⌘')}</div>`;
+ return `<div class="dropdown" style="right:20px;top:120px">${it(false,'⌥⌘')}${it(true,`Globe key <span class="kc" style="margin-left:4px">${ic('globe')}</span>`)}${it(false,'⌃⇧Space')}${it(false,'⌥Space')}${it(false,'F5')}</div>`;
 }
 function win(pane,v){
  const [id,title]=PANES.find(p=>p[0]===pane);

@@ -11,7 +11,7 @@ actor Gate {
     private var held: CheckedContinuation<Void, Never>?
     private var arrivalWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
-    init(holdLimit: Double = 5) {
+    init(holdLimit: Double = waitLimit * 2) {
         self.holdLimit = holdLimit
     }
 
@@ -29,7 +29,7 @@ actor Gate {
     }
 
     /// Whether some caller reached `pass()` within `timeout` seconds.
-    func waitForArrival(timeout: Double = 2) async -> Bool {
+    func waitForArrival(timeout: Double = waitLimit) async -> Bool {
         guard arrivals == 0 else { return true }
         let id = UUID()
         return await withCheckedContinuation { continuation in

@@ -7,8 +7,8 @@ struct Shortcut: Equatable {
     /// The modifiers that can form a modifier-only shortcut.
     static let chordModifiers: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
 
-    /// The shortcut used when none is saved or the saved one is unusable: Control, Shift and Space.
-    static let `default` = Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])
+    /// The shortcut used when none is saved or the saved one is unusable: Command and Option held together.
+    static let `default` = Shortcut(keyCode: nil, modifiers: [.maskCommand, .maskAlternate])
 
     /// Key code saved for a modifier-only shortcut. It fits in a `UInt16`, so builds that
     /// predate modifier-only shortcuts still load it, and no real key uses it.

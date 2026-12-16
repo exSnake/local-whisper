@@ -10,6 +10,8 @@ struct PermissionActions {
     let grantAccessibility: () -> Void
     /// Checks every permission again and publishes the result on the permissions service.
     let refresh: () async -> Void
+    /// Checks every permission, asking for Microphone and then Accessibility when missing. Asks once per launch.
+    let askAtLaunch: () async -> Void
 
     /// `openURL` opens a System Settings link and `promptForAccessibility` shows the Accessibility prompt.
     init(
@@ -24,6 +26,8 @@ struct PermissionActions {
         }
         grantAccessibility = promptForAccessibility
         refresh = { await permissions.checkAllPermissions() }
+        let launchRequest = LaunchPermissionRequest(permissions: permissions, promptForAccessibility: promptForAccessibility)
+        askAtLaunch = { await launchRequest.run() }
     }
 
     private nonisolated static func showAccessibilityPrompt() {

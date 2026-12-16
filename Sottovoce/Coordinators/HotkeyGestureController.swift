@@ -9,21 +9,27 @@ final class HotkeyGestureController {
     private let session: DictationSession
     private let commands: any DictationCommands
     private let now: () -> TimeInterval
+    private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var gesture = HotkeyGesture()
     private var deadlineWork: DispatchWorkItem?
     /// Action sequences from `perform` that contain a start and are still running.
     private var startsInFlight = 0
     private var cancellables = Set<AnyCancellable>()
     
-    /// `now` must be monotonic and in seconds.
+    /// `now` must be monotonic and in seconds. `schedule` runs the work on the main queue after the
+    /// given number of seconds.
     init(
         session: DictationSession,
         commands: any DictationCommands,
-        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
     ) {
         self.session = session
         self.commands = commands
         self.now = now
+        self.schedule = schedule
     }
     
     /// Start following the transcription state.
@@ -116,6 +122,6 @@ final class HotkeyGestureController {
             }
         }
         deadlineWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, deadline - now()), execute: work)
+        schedule(max(0, deadline - now()), work)
     }
 }

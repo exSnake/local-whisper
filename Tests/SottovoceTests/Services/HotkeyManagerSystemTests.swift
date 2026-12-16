@@ -12,6 +12,10 @@ struct HotkeyManagerSystemTests {
     private let system = FakeInputSystem()
     private let controlShift: CGEventFlags = [.maskControl, .maskShift]
 
+    init() {
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: UInt16(kVK_Space), modifiers: controlShift))
+    }
+
     // MARK: Start
 
     @Test func withoutAccessibilityTrustNoTapIsCreated() {
@@ -28,7 +32,7 @@ struct HotkeyManagerSystemTests {
 
     @Test func aStartRefusedWithoutTrustSucceedsOnceTrustIsGranted() {
         system.trusted = false
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         manager.start()
 
         system.trusted = true
@@ -56,7 +60,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func hidTapLeavesTheFnMonitorsOffForAShortcutWithoutGlobe() {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
 
         manager.start()
 
@@ -91,7 +95,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func startingTwiceCreatesOneTap() {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
 
         manager.start()
         #expect(manager.start())
@@ -103,7 +107,7 @@ struct HotkeyManagerSystemTests {
     // MARK: Tap callback
 
     @Test func consumedEventIsSwallowedAndOthersPassUnchanged() async {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
 
@@ -116,7 +120,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func syntheticEventPassesWithoutReachingTheShortcut() async {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
 
@@ -128,9 +132,32 @@ struct HotkeyManagerSystemTests {
         manager.stop()
     }
 
+    @Test func ourPasteAndTypingWhileCommandOptionIsHeldNeitherCancelNorEndTheChord() async {
+        let commandOption: CGEventFlags = [.maskCommand, .maskAlternate]
+        ShortcutStore(defaults: store.defaults).save(Shortcut(keyCode: nil, modifiers: commandOption))
+        let manager = loadedManager()
+        let callbacks = HotkeyCallbacks(observing: manager)
+        manager.start()
+
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Command, .maskCommand))
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Option, commandOption))
+        let synthetic = [
+            KeyEvents.keyDown(kVK_ANSI_V, .maskCommand), KeyEvents.keyUp(kVK_ANSI_V, .maskCommand),
+            KeyEvents.keyDown(kVK_ANSI_A), KeyEvents.keyUp(kVK_ANSI_A),
+        ]
+        for event in synthetic {
+            event.setIntegerValueField(.eventSourceUserData, value: KeyEventPoster.syntheticEventTag)
+            #expect(system.deliver(event.type, event) === event)
+        }
+        _ = system.deliver(.flagsChanged, KeyEvents.flagsChanged(kVK_Option, .maskCommand))
+
+        #expect(await callbacks.settled() == [.down, .up])
+        manager.stop()
+    }
+
     @Test(arguments: [CGEventType.tapDisabledByTimeout, .tapDisabledByUserInput])
     func disabledTapIsEnabledAgainAndAHeldHotkeyReleased(_ disabled: CGEventType) async {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
         _ = system.deliver(.keyDown, KeyEvents.keyDown(kVK_Space, controlShift))
@@ -144,7 +171,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func disabledTapWithNothingHeldReportsNothing() async {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
 
@@ -171,7 +198,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func stopForgetsAHeldHotkeyWithoutReportingIt() async {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
         _ = system.deliver(.keyDown, KeyEvents.keyDown(kVK_Space, controlShift))
@@ -183,7 +210,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func startAfterStopCreatesANewTap() {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         manager.start()
         manager.stop()
 
@@ -214,7 +241,7 @@ struct HotkeyManagerSystemTests {
     }
 
     @Test func switchingToGlobeStartsTheFnMonitorsAndSwitchingAwayRemovesThem() {
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         manager.start()
 
         manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
@@ -237,7 +264,7 @@ struct HotkeyManagerSystemTests {
 
     @Test func globeChosenBeforeTheTapStartsLeavesOnePairThatSwitchingAwayRemoves() async throws {
         system.trusted = false
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        let manager = loadedManager()
         let callbacks = HotkeyCallbacks(observing: manager)
         manager.start()
         manager.setHotkey(keyCode: UInt16(kVK_Function), modifiers: [])
@@ -290,12 +317,18 @@ struct HotkeyManagerSystemTests {
 
     // MARK: Helpers
 
+    /// A manager on the fake system with the saved shortcut loaded, Control, Shift and Space unless a test saved another.
+    private func loadedManager() -> HotkeyManager {
+        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
+        manager.loadSavedHotkey()
+        return manager
+    }
+
     /// Loaded from defaults so that setting the shortcut starts no monitor.
     private func globeManager() -> HotkeyManager {
         store.defaults.set(kVK_Function, forKey: "hotkeyKeyCode")
         store.defaults.set(UInt64(0), forKey: "hotkeyModifiers")
-        let manager = system.manager(store: ShortcutStore(defaults: store.defaults))
-        manager.loadSavedHotkey()
+        let manager = loadedManager()
         return manager
     }
 }

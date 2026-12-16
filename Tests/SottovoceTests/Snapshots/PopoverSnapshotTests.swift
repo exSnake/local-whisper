@@ -34,7 +34,7 @@ struct PopoverSnapshotTests {
         try SnapshotRenderer.write(
             PopoverContent(
                 status: status,
-                keycaps: [.label("⌃"), .label("⇧"), .label("Space")],
+                keycaps: [.label("⌥"), .label("⌘")],
                 indicator: Self.recordingIndicator(),
                 permissions: PermissionActions(permissions: PermissionsService(), openURL: { _ in }, promptForAccessibility: {}),
                 copyToClipboard: { _ in .copied },

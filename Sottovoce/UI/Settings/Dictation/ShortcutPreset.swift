@@ -9,10 +9,10 @@ struct ShortcutPreset: Identifiable, Equatable {
 
     /// The presets in menu order.
     static let all: [ShortcutPreset] = [
+        ShortcutPreset(title: "⌥⌘", shortcut: Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])),
         ShortcutPreset(title: "Globe key", shortcut: Shortcut(keyCode: UInt16(kVK_Function), modifiers: [])),
         ShortcutPreset(title: "⌃⇧Space", shortcut: Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])),
         ShortcutPreset(title: "⌥Space", shortcut: Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskAlternate])),
         ShortcutPreset(title: "F5", shortcut: Shortcut(keyCode: UInt16(kVK_F5), modifiers: [])),
-        ShortcutPreset(title: "⌥⌘", shortcut: Shortcut(keyCode: nil, modifiers: [.maskAlternate, .maskCommand])),
     ]
 }

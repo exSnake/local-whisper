@@ -14,8 +14,14 @@ struct DictationPaneStateTests {
 
     @Test func defaultShortcutMatchesItsPresetWithoutAFooter() {
         let pane = state(.default)
-        #expect(pane.currentPreset?.title == "⌃⇧Space")
+        #expect(pane.currentPreset?.title == "⌥⌘")
         #expect(pane.footer == .none)
+    }
+
+    @Test func theDefaultLeadsThePresetsAndControlShiftSpaceStaysOffered() {
+        #expect(ShortcutPreset.all.first?.shortcut == .default)
+        let controlShiftSpace = Shortcut(keyCode: UInt16(kVK_Space), modifiers: [.maskControl, .maskShift])
+        #expect(ShortcutPreset.all.contains { $0.shortcut == controlShiftSpace && $0.title == "⌃⇧Space" })
     }
 
     @Test func globeShortcutShowsTheKeyboardNote() {

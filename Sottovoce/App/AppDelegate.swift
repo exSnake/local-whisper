@@ -177,7 +177,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func initializeServices() async {
         dependencies.log.report("[AppDelegate] initializeServices() called")
         
-        await dependencies.permissionsService.checkAllPermissions()
+        await permissionActions.askAtLaunch()
         dependencies.log.report("[AppDelegate] Permissions checked - Mic: \(dependencies.permissionsService.microphoneGranted), Accessibility: \(dependencies.permissionsService.accessibilityGranted)")
         dependencies.permissionRecovery.begin()
         

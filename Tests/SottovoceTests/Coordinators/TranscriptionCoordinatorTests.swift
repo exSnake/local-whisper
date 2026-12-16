@@ -252,7 +252,7 @@ struct TranscriptionCoordinatorTests {
         harness.sleeper.advance(by: .seconds(2.5))
         #expect(harness.state == .error("Model not loaded"))
         harness.sleeper.advance(by: .seconds(0.5))
-        #expect(await harness.eventually(timeout: 2) { harness.state == .idle })
+        #expect(await harness.eventually { harness.state == .idle })
         #expect(harness.session.errorMessage == "Model not loaded yet. Please wait...")
     }
 

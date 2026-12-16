@@ -77,7 +77,7 @@ open Package.swift
 3. Read it where it is used through `AppDependencies.preferences`; for dictation, add a reader to `DictationSettings`
 
 ### Changing the default shortcut
-Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
+Edit `Shortcut.default` in `Models/Shortcut.swift`, and keep it first in `ShortcutPreset.all`. The default is `Command+Option` held together, a modifier-only shortcut. It applies to users with no saved shortcut; a shortcut chosen in Settings is saved and kept.
 
 ### Changing the default or fallback model
 Edit `defaultID(language:)` and `fallbackID(for:)` in `Models/ModelOption.swift`, and keep the default first in `ModelOption.all`. The default is Parakeet Ultra, or Whisper Large v3 Turbo for a saved language Parakeet does not transcribe. A failed load falls back to Whisper Large v3 Turbo, or to Parakeet Ultra when Turbo failed, once.

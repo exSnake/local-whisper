@@ -10,6 +10,13 @@ struct ShortcutStoreTests {
 
     private var store: ShortcutStore { ShortcutStore(defaults: isolated.defaults) }
 
+    @Test func nothingSavedGivesCommandOptionAndASavedShortcutIsKept() {
+        #expect(store.load(over: .default) == Shortcut(keyCode: nil, modifiers: [.maskCommand, .maskAlternate]))
+        let controlShiftSpace = Shortcut(keyCode: UInt16(kVK_Space), modifiers: controlShift)
+        store.save(controlShiftSpace)
+        #expect(store.load(over: .default) == controlShiftSpace)
+    }
+
     @Test func nothingSavedKeepsTheCurrentShortcut() {
         #expect(store.load(over: commandF5) == commandF5)
         #expect(store.load(over: .default) == .default)
@@ -56,7 +63,8 @@ struct ShortcutStoreTests {
 
     @Test func savedKeyWithoutModifiersKeepsTheCurrentModifiers() {
         isolated.defaults.set(kVK_F6, forKey: "hotkeyKeyCode")
-        #expect(store.load(over: .default) == Shortcut(keyCode: UInt16(kVK_F6), modifiers: controlShift))
+        let controlShiftSpace = Shortcut(keyCode: UInt16(kVK_Space), modifiers: controlShift)
+        #expect(store.load(over: controlShiftSpace) == Shortcut(keyCode: UInt16(kVK_F6), modifiers: controlShift))
     }
 
     @Test func invalidModifierOnlyShortcutFallsBackToTheDefault() {

@@ -16,6 +16,21 @@ struct HotkeyManagerEventTests {
         await play(scenario)
     }
 
+    @Test(arguments: HotkeyScenarios.commandOption)
+    func commandOption(_ scenario: HotkeyScenario) async {
+        let replay = await play(scenario)
+        if let recordings = scenario.recordings {
+            #expect(replay.starts == recordings.starts, "recordings started")
+            #expect(replay.isRecording == recordings.runningAtEnd, "recording running at the end")
+        }
+        #expect(!replay.hasPendingDeadline, "a gesture timer is left pending")
+    }
+
+    @Test(arguments: HotkeyScenarios.commandOptionMatrix)
+    func commandOptionMatrix(_ scenario: HotkeyScenario) async {
+        await commandOption(scenario)
+    }
+
     @Test(arguments: HotkeyScenarios.globeKey)
     func globeKey(_ scenario: HotkeyScenario) async {
         var replay = await play(scenario)
@@ -76,9 +91,12 @@ struct HotkeyManagerEventTests {
         manager.loadSavedHotkey()
         let callbacks = HotkeyCallbacks(observing: manager)
         let downstream = DownstreamListener()
-        var replay = GestureReplay()
+        var replay = GestureReplay(modifierOnly: scenario.shortcut.keyCode == nil)
 
         for (index, line) in scenario.lines.enumerated() {
+            if case .hold = line.step {
+                replay.hold()
+            }
             if case .pause = line.step {
                 let nothingLeft = replay.letTheTapWindowPass()
                 #expect(nothingLeft, "step \(index + 1): a recording is left latched or held")
@@ -89,7 +107,9 @@ struct HotkeyManagerEventTests {
             let fired = Array(await callbacks.settled().dropFirst(before))
 
             #expect(consumed == line.consumed, "step \(index + 1): \(line.step)")
-            #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            if scenario.checksCallbacks {
+                #expect(fired == line.fires, "step \(index + 1): \(line.step)")
+            }
             let stale = downstream.releasedModifiersStillShown
             #expect(stale.isEmpty, "step \(index + 1): another app sees released modifiers \(stale.rawValue) as held")
             replay.play(fired)
@@ -117,9 +137,11 @@ struct HotkeyManagerEventTests {
             manager.endShortcutCapture()
         case .tapReset:
             manager.resetHeldState()
+        case .stopMonitoring:
+            manager.stop()
         case .setHotkey(let keyCode, let modifiers):
             manager.setHotkey(keyCode: keyCode.map(UInt16.init), modifiers: modifiers)
-        case .keyDown, .keyUp, .flagsChanged, .pause:
+        case .keyDown, .keyUp, .flagsChanged, .pause, .hold:
             break
         }
         return false
