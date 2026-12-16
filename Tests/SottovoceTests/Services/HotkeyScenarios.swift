@@ -151,10 +151,26 @@ enum HotkeyScenarios {
             (.flagsChanged(kVK_Function, fn), true, [.down]),
             (.flagsChanged(kVK_Function, []), true, [.up]),
         ]),
-        HotkeyScenario("the Fn flag of another modifier triggers the Globe shortcut", globe, [
-            (.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn]), true, [.down]),
+        HotkeyScenario("Fn held with Shift passes and starts nothing until Fn is released", globe, [
+            (.flagsChanged(kVK_Shift, [.maskShift, .maskSecondaryFn]), false, []),
+            (.fnMonitor([.function, .shift]), false, []),
             (.flagsChanged(kVK_Shift, fn), false, []),
+            (.fnMonitor(.function), false, []),
+            (.flagsChanged(kVK_Function, []), false, []),
+            (.fnMonitor([]), false, []),
+        ]),
+        HotkeyScenario("Command and Globe pass and start nothing, then bare Globe works", globe, [
+            (.flagsChanged(kVK_Command, .maskCommand), false, []),
+            (.flagsChanged(kVK_Function, [.maskCommand, .maskSecondaryFn]), false, []),
+            (.fnMonitor([.command, .function]), false, []),
+            (.flagsChanged(kVK_Function, .maskCommand), false, []),
+            (.fnMonitor(.command), false, []),
+            (.flagsChanged(kVK_Command, []), false, []),
+            (.fnMonitor([]), false, []),
+            (.flagsChanged(kVK_Function, fn), true, [.down]),
+            (.fnMonitor(.function), false, []),
             (.flagsChanged(kVK_Function, []), true, [.up]),
+            (.fnMonitor([]), false, []),
         ]),
         HotkeyScenario("a modifier event without the Fn flag passes while Globe is up", globe, [
             (.flagsChanged(kVK_Shift, .maskShift), false, []),

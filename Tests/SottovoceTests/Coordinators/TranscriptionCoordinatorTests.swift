@@ -355,6 +355,23 @@ struct TranscriptionCoordinatorTests {
         #expect(await harness.calls() == ["mute", "start", "stop", "restore", "transcribe", "inject"])
     }
 
+    @Test func stopRequestedWhileStartingKeepsTheDestinationOfTheRequest() async {
+        let gate = Gate()
+        await harness.recorder.holdStart(at: gate)
+        let start = Task { await harness.coordinator.startRecordingIfIdle() }
+        #expect(await gate.waitForArrival())
+
+        await harness.coordinator.stopRecordingAndTranscribe()
+        harness.destination.destination = .fixture(app: 200, element: 3)
+        await harness.coordinator.stopRecordingAndTranscribe()
+        await gate.open()
+        await start.value
+
+        #expect(harness.session.deliveryFailure == .destinationChanged)
+        #expect(harness.session.lastTranscription == "hello world")
+        #expect(await harness.injector.injections.isEmpty)
+    }
+
     @Test func cancelRequestedWhileStartingRunsOnceStarted() async {
         let gate = Gate()
         await harness.recorder.holdStart(at: gate)

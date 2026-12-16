@@ -64,7 +64,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 permissions: permissionActions,
                 indicator: indicator,
                 shortcuts: shortcutController,
-                copyToClipboard: { [clipboard = dependencies.clipboard] in clipboard.write($0) },
+                copyToClipboard: { [clipboard = dependencies.clipboard] in _ = try? clipboard.write($0) },
                 openSettings: { [weak self] in self?.showSettings() },
                 quit: { NSApplication.shared.terminate(nil) }
             )
@@ -185,10 +185,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Task { [dependencies] in
-            await dependencies?.coordinator.restoreSystemAudio()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
+        guard let coordinator = dependencies?.coordinator else { return .terminateNow }
+        QuitGate(limit: .seconds(2)).run(
+            { await coordinator.restoreSystemAudio() },
+            then: { sender.reply(toApplicationShouldTerminate: true) }
+        )
         return .terminateLater
     }
     

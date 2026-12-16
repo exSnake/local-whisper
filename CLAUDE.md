@@ -80,7 +80,7 @@ open Package.swift
 Edit `Shortcut.default` in `Models/Shortcut.swift`. The default is `Control+Shift+Space`.
 
 ### Debugging transcription
-`WhisperEngine` creates WhisperKit with `verbose: true` and `logLevel: .debug`. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`. Dictated text, vocabulary terms and proxy addresses stay out of every diagnostic.
+`WhisperEngine` creates WhisperKit with `verbose: false` and `logLevel: .none`, since the SDK logs prompts and decoded text publicly. Load outcomes are also written to `~/Library/Logs/Sottovoce.log`. Both engines name a failed load by its error domain and code. Dictated text, vocabulary terms and proxy addresses stay out of every diagnostic.
 
 ## Dependencies
 

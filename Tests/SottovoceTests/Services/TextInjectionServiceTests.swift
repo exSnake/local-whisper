@@ -66,6 +66,19 @@ final class TextInjectionServiceTests {
         #expect(posted.all.allSatisfy { $0.tag == KeyEventPoster.syntheticEventTag && !$0.command })
     }
 
+    @Test func keypressModeSendsOnlyTheShiftEachCharacterNeeds() async throws {
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, makeEvent: { source, keyCode, isDown in
+            let event = PostedKeyEvents.layoutFreeEvent(source: source, keyCode: keyCode, isDown: isDown)
+            event?.flags = [.maskCommand, .maskShift]
+            return event
+        })
+
+        try await service.injectText("aè!", useSimulateKeypresses: true, isDestinationUnchanged: { true })
+
+        #expect(posted.all.map(\.command) == Array(repeating: false, count: 6))
+        #expect(posted.all.map(\.shift) == [false, false, false, false, true, true])
+    }
+
     @Test func keypressModeMapsWhitespaceToTheirKeys() async throws {
         try await service.injectText(" \n\t", useSimulateKeypresses: true, isDestinationUnchanged: { true })
         #expect(posted.all.filter(\.isDown).map(\.keyCode) == [49, 36, 48])
@@ -129,6 +142,47 @@ final class TextInjectionServiceTests {
 
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(pasteboard.string(forType: .string) == "dictated")
+        #expect(posted.all.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func cancellingDuringTheFirstDestinationCheckSendsNothing(useSimulateKeypresses: Bool) async {
+        pasteboard.clearContents()
+        pasteboard.setString("previous clipboard", forType: .string)
+        let service = self.service
+        let gate = Gate()
+        let task = Task {
+            try await service.injectText("dictated", useSimulateKeypresses: useSimulateKeypresses, isDestinationUnchanged: {
+                await gate.pass()
+                return true
+            })
+        }
+        #expect(await gate.waitForArrival())
+
+        task.cancel()
+        await gate.open()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(pasteboard.string(forType: .string) == "previous clipboard")
+        #expect(posted.all.isEmpty)
+    }
+
+    @Test func cancellingDuringTheDestinationCheckBeforeCommandVSendsNoKey() async {
+        let service = self.service
+        let posted = self.posted
+        let gate = Gate()
+        let task = Task {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: {
+                if !posted.timeline.isEmpty { await gate.pass() }
+                return true
+            })
+        }
+        #expect(await gate.waitForArrival())
+
+        task.cancel()
+        await gate.open()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
         #expect(posted.all.isEmpty)
     }
 
@@ -288,6 +342,16 @@ final class TextInjectionServiceTests {
             clipboard: ClipboardWriter(pasteboard: { board }),
             sleep: { _ in board.changeExternally() }
         )
+
+        await #expect(throws: DeliveryFailure.clipboardChanged) {
+            try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })
+        }
+        #expect(posted.all.isEmpty)
+    }
+
+    @Test func pasteModeSendsNoKeyWhenAnotherWriterReplacesTheTextRightAfterTheCopy() async {
+        let board = FakePasteboard(overwrittenAfterEachString: true)
+        let service = Self.makeService(posted: posted, pasteboardName: pasteboardName, clipboard: ClipboardWriter(pasteboard: { board }))
 
         await #expect(throws: DeliveryFailure.clipboardChanged) {
             try await service.injectText("dictated", useSimulateKeypresses: false, isDestinationUnchanged: { true })

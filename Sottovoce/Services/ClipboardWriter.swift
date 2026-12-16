@@ -13,12 +13,14 @@ struct ClipboardWriter: Sendable {
     }
 
     /// Clears every type on the board, then sets `text` as its string. Runs synchronously.
-    /// Returns the board's change count after the write, or `nil` when the board refused the text.
+    /// Returns the change count the clear gave this write. Throws `DeliveryFailure.clipboardRefused` when the board
+    /// refused the text and `DeliveryFailure.clipboardChanged` when another writer took the board during the write.
     @discardableResult
-    func write(_ text: String) -> Int? {
+    func write(_ text: String) throws(DeliveryFailure) -> Int {
         let board = pasteboard()
-        board.clearContents()
-        guard board.setString(text, forType: .string) else { return nil }
-        return board.changeCount
+        let owned = board.clearContents()
+        guard board.setString(text, forType: .string) else { throw .clipboardRefused }
+        guard board.changeCount == owned else { throw .clipboardChanged }
+        return owned
     }
 }

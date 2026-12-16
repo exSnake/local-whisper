@@ -1,4 +1,6 @@
+import Foundation
 import Testing
+import WhisperKit
 @testable import Sottovoce
 
 struct WhisperEnginePrivacyTests {
@@ -26,6 +28,28 @@ struct WhisperEnginePrivacyTests {
         #expect(loader.model.encodedTexts == [" \(secret)"])
         #expect(!console.all.isEmpty)
         #expect(!file.all.isEmpty)
+        #expect((console.all + file.all).allSatisfy { !$0.contains(secret) })
+    }
+
+    @Test func whisperKitLogsNothingWhileLoadingOrDecoding() {
+        let configuration = WhisperEngine.sdkConfiguration(modelFolder: "/models/small")
+        let options = WhisperEngine.decodingOptions(language: "en", promptTokens: [1, 2])
+
+        #expect(configuration.modelFolder == "/models/small")
+        #expect(!configuration.verbose)
+        #expect(configuration.logLevel == .none)
+        #expect(!options.verbose)
+    }
+
+    @Test func failedLoadLogsTheErrorCodeAndNothingTheErrorCarries() async {
+        let engine = WhisperEngine(
+            console: console.write,
+            appendToLog: file.write,
+            loadWhisperModel: { [secret] _, _ in throw URLError.proxyFailure(through: secret) }
+        )
+        await engine.loadModel(id: "openai_whisper-small_216MB")
+
+        #expect(file.all.contains { $0.contains("\(NSURLErrorDomain) \(NSURLErrorCannotConnectToHost)") })
         #expect((console.all + file.all).allSatisfy { !$0.contains(secret) })
     }
 }

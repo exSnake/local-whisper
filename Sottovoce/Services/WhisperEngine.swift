@@ -80,7 +80,7 @@ actor WhisperEngine: TranscriptionEngine {
             report("[WhisperEngine] ✅ Model \(modelName) loaded successfully in \(String(format: "%.2f", loadTime))s")
         } catch {
             downloadContinuation.yield(false)
-            report("[WhisperEngine] ❌ Failed to load model \(modelName): \(error)")
+            report("[WhisperEngine] ❌ Failed to load model \(modelName): \(ErrorCode(error))")
             
             if modelName != fallbackModelID {
                 report("[WhisperEngine] 🔄 Retrying with default model...")
@@ -161,10 +161,16 @@ actor WhisperEngine: TranscriptionEngine {
             useBackgroundSession: false,
             progressCallback: { progress($0.fractionCompleted) }
         )
-        return try await WhisperKit(
-            modelFolder: folder.path,
-            verbose: true,
-            logLevel: .debug,
+        return try await WhisperKit(sdkConfiguration(modelFolder: folder.path))
+    }
+
+    /// The WhisperKit configuration that loads the downloaded model in `modelFolder`. WhisperKit applies its
+    /// log level to the whole process and its logs carry prompts and decoded text, so the SDK logs nothing.
+    static func sdkConfiguration(modelFolder: String) -> WhisperKitConfig {
+        WhisperKitConfig(
+            modelFolder: modelFolder,
+            verbose: false,
+            logLevel: .none,
             prewarm: true,
             load: true,
             download: false

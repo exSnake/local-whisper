@@ -194,4 +194,17 @@ struct ParakeetEngineTests {
 
         #expect(await downloads(of: engine, count: 3) == [false, false, false])
     }
+
+    @Test func failedLoadLogsTheErrorCodeAndNothingTheErrorCarries() async {
+        let secret = "SENTINEL-7f3a"
+        let log = LineSink()
+        let engine = ParakeetEngine(
+            appendToLog: log.write,
+            loadParakeetModel: { _, _ in throw URLError.proxyFailure(through: secret) }
+        )
+        await engine.loadModel(id: ultra)
+
+        #expect(log.all.contains { $0.contains("\(NSURLErrorDomain) \(NSURLErrorCannotConnectToHost)") })
+        #expect(log.all.allSatisfy { !$0.contains(secret) })
+    }
 }

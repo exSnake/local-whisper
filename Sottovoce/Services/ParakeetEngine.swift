@@ -57,7 +57,7 @@ actor ParakeetEngine: TranscriptionEngine {
             progressContinuation.yield(1)
             appendToLog("[ParakeetEngine] Model \(id) loaded in \(start.duration(to: .now))")
         } catch {
-            appendToLog("[ParakeetEngine] Failed to load model \(id): \(error)")
+            appendToLog("[ParakeetEngine] Failed to load model \(id): \(ErrorCode(error))")
             progressContinuation.yield(0)
         }
     }
