@@ -35,6 +35,11 @@ final class ModelController: ObservableObject {
         }
     }
 
+    /// The catalog entry of the selected model.
+    var selectedOption: ModelOption? {
+        catalog.first { $0.id == preferences.selectedModel }
+    }
+
     /// Loads the selected model when the microphone is granted, and loads nothing otherwise.
     /// Returns once the load has ended.
     func loadAtLaunch(microphoneGranted: Bool) async {

@@ -184,6 +184,12 @@ final class ModelControllerTests {
         }
     }
 
+    @Test func selectedOptionFollowsTheSelectedModel() {
+        #expect(controller.selectedOption?.id == ModelOption.defaultID)
+        preferences.selectedModel = ModelOption.parakeetUltraID
+        #expect(controller.selectedOption?.engine == .parakeet)
+    }
+
     @Test func offersTheCatalogItWasGiven() {
         #expect(controller.catalog.map(\.id) == ModelOption.all.map(\.id))
     }

@@ -9,7 +9,7 @@ struct ModelSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Whisper Model")
+                    Text("Model")
                         .font(.title2)
                         .fontWeight(.semibold)
                     Text("Choose a model based on your needs. Larger models are more accurate but slower.")
@@ -81,6 +81,13 @@ struct ModelSettingsView: View {
                     }
                     .pickerStyle(.menu)
                     .frame(width: 200)
+                    .disabled(!acceptsLanguageChoice)
+                    
+                    if !acceptsLanguageChoice, let model = models.selectedOption {
+                        Text("\(model.name) detects the language of each recording.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 
                 VStack(alignment: .leading, spacing: 12) {
@@ -129,6 +136,10 @@ struct ModelSettingsView: View {
             }
             .padding(24)
         }
+    }
+    
+    private var acceptsLanguageChoice: Bool {
+        models.selectedOption?.acceptsLanguageChoice ?? true
     }
     
     private func selectModel(_ modelId: String) {
